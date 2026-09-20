@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { installExpressionEditorMethods } from '../public/legacy/assets/composition_builder/js/expression_editor_mixin.js';
+import { installExpressionEditorMethods } from '../src/modules/composition/editor/expression_editor_mixin.ts';
 
 class Editor {}
 installExpressionEditorMethods(Editor);
@@ -25,8 +25,9 @@ test('direction completion offers only RelativeLocation expressions and typed ve
 });
 
 test('direction and axis editors use one expression input without preset/manual controls', () => {
-  const source = readFileSync(new URL('../public/legacy/assets/composition_builder/js/main.js', import.meta.url), 'utf8');
-  assert.equal((source.match(/data-expression-type="RelativeLocation"/g) || []).length, 9);
+  const source = readFileSync(new URL('../src/components/composition/project/CompositionProjectInspector.vue', import.meta.url), 'utf8');
+  assert.match(source, /data-axis-field="axisExpr"/);
+  assert.match(source, /data-act="add-display-action"/);
   assert.ok(!source.includes('<span>to 预设</span>'));
   assert.ok(!source.includes('<span>轴向预设</span>'));
   assert.ok(!source.includes('>套用手动输入</button>'));

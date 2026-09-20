@@ -5,14 +5,14 @@ import * as THREE from 'three';
 import {
   createPointsBuilderReferenceGuide,
   normalizePointsBuilderState
-} from '../public/legacy/assets/points_builder/js/model.js';
+} from '../src/modules/pointsbuilder/editor/model.ts';
 import {
   createMeasuredReferenceGuide,
   createMirroredReferenceGuide,
   createReferenceGuideController,
   findReferenceGuideSnapCandidate,
   getReferenceGuideSnapPoints
-} from '../public/legacy/assets/points_builder/js/reference-guides.js';
+} from '../src/modules/pointsbuilder/editor/reference-guides.ts';
 
 test('reference guide normalization keeps editor-only geometry settings valid', () => {
   const guide = createPointsBuilderReferenceGuide({
@@ -249,7 +249,7 @@ test('reference-line projection stays inside the segment and endpoint snapping s
   );
 
   const mainSource = await readFile(
-    new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url),
+    new URL('../src/modules/pointsbuilder/editor/main.ts', import.meta.url),
     'utf8'
   );
   assert.match(mainSource, /reference_endpoint/);
@@ -418,10 +418,10 @@ test('deleting the selected guide captures one history entry and clears the sele
 
 test('both PointsBuilder entry pages expose the reference guide tab', async () => {
   const [standalone, composition, mainSource, gridSource] = await Promise.all([
-    readFile(new URL('../public/legacy/pointsbuilder.html', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/composition_pointsbuilder.html', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/shared/js/adaptive-grid.js', import.meta.url), 'utf8')
+    readFile(new URL('../src/pages/pointsbuilder/PointsBuilderEditor.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/pages/pointsbuilder/PointsBuilderEditor.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/pointsbuilder/editor/main.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/preview/editor/adaptive-grid.ts', import.meta.url), 'utf8')
   ]);
 
   for (const source of [standalone, composition]) {
@@ -443,10 +443,10 @@ test('both PointsBuilder entry pages expose the reference guide tab', async () =
 
 test('snap modes expose independent effective distances and keep reference lines as a fallback', async () => {
   const [standalone, composition, mainSource, topbarSource] = await Promise.all([
-    readFile(new URL('../public/legacy/pointsbuilder.html', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/composition_pointsbuilder.html', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/points_builder/js/main-topbar-boot.js', import.meta.url), 'utf8')
+    readFile(new URL('../src/pages/pointsbuilder/PointsBuilderEditor.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/pages/pointsbuilder/PointsBuilderEditor.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/pointsbuilder/editor/main.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/pointsbuilder/editor/main-topbar-boot.ts', import.meta.url), 'utf8')
   ]);
 
   const rangeInputs = [
@@ -487,7 +487,7 @@ test('snap modes expose independent effective distances and keep reference lines
 
 test('grid hover highlights one cell segment instead of an infinite line', async () => {
   const source = await readFile(
-    new URL('../public/legacy/assets/points_builder/js/grid-inspector.js', import.meta.url),
+    new URL('../src/modules/pointsbuilder/editor/grid-inspector.ts', import.meta.url),
     'utf8'
   );
 
@@ -499,9 +499,9 @@ test('grid hover highlights one cell segment instead of an infinite line', async
 
 test('reference guides are selected directly but moved only through the V offset tool', async () => {
   const [guideSource, mainSource, shortcutSource] = await Promise.all([
-    readFile(new URL('../public/legacy/assets/points_builder/js/reference-guides.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/points_builder/js/main-shortcuts.js', import.meta.url), 'utf8')
+    readFile(new URL('../src/modules/pointsbuilder/editor/reference-guides.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/pointsbuilder/editor/main.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/pointsbuilder/editor/main-shortcuts.ts', import.meta.url), 'utf8')
   ]);
 
   assert.match(guideSource, /getSelectedGuideId/);
@@ -519,10 +519,10 @@ test('reference guides are selected directly but moved only through the V offset
 
 test('measured guides and selected-guide duplication are wired into PointsBuilder commands', async () => {
   const [guideSource, mainSource, shortcutSource, distanceToolSource] = await Promise.all([
-    readFile(new URL('../public/legacy/assets/points_builder/js/reference-guides.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/points_builder/js/main-shortcuts.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/src/js/shared/preview-distance-tool.js', import.meta.url), 'utf8')
+    readFile(new URL('../src/modules/pointsbuilder/editor/reference-guides.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/pointsbuilder/editor/main.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/pointsbuilder/editor/main-shortcuts.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/preview/distance-tool.ts', import.meta.url), 'utf8')
   ]);
 
   assert.match(guideSource, /addGuideFromMeasurement/);

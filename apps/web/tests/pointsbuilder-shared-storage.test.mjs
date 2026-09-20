@@ -1,16 +1,17 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { documentDefinition } from './editor-migration-helpers.mjs';
 import {
   installStoragePrefixPatch,
   migratePointsBuilderSharedStorage,
   POINTS_BUILDER_SHARED_STORAGE_KEYS
-} from '../public/legacy/assets/src/js/shared/storage-prefix-bootstrap.js';
+} from '../src/modules/pointsbuilder/editor/storage-context.ts';
 import {
   getAutoStateStorageKey,
   loadAutoState,
   saveAutoState
-} from '../public/legacy/assets/points_builder/js/io.js';
+} from '../src/modules/pointsbuilder/editor/io.ts';
 import { GENERATOR_POINTS_BUILDER_KOTLIN_END_KEY } from '../src/modules/generator/pointsbuilder-bridge.js';
 
 const EXPECTED_SHARED_KEYS = [
@@ -146,24 +147,20 @@ test('embedded PointsBuilder contexts use the program-wide storage key set', asy
     generatorPage,
     pointsBuilderMain,
     pointsBuilderEntry,
-    compositionEntry,
-    pointsBuilderHtml,
-    compositionHtml
+    compositionEntry
   ] = await Promise.all([
-    readFile(new URL('../public/legacy/assets/src/js/pages/emitter-pointsbuilder-bootstrap.page.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/src/js/pages/composition-pointsbuilder-bootstrap.page.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/pointsbuilder/editor/emitter-context.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/pointsbuilder/editor/composition-context.ts', import.meta.url), 'utf8'),
     readFile(new URL('../src/pages/GeneratorPointsBuilderPage.vue', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/src/js/pages/pointsbuilder.page.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/src/js/pages/composition-pointsbuilder.page.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/pointsbuilder.html', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/composition_pointsbuilder.html', import.meta.url), 'utf8')
+    readFile(new URL('../src/modules/pointsbuilder/editor/main.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/pointsbuilder/editor/pointsbuilder.entry.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/pointsbuilder/editor/composition.entry.ts', import.meta.url), 'utf8')
   ]);
 
   for (const source of [emitterBootstrap, compositionBootstrap]) {
     assert.match(source, /migratePointsBuilderSharedStorage\(/);
     assert.match(source, /sharedKeys:\s*POINTS_BUILDER_SHARED_STORAGE_KEYS/);
-    assert.match(source, /storage-prefix-bootstrap\.js\?v=[0-9_]+/);
+    assert.match(source, /from "\.\/storage-context\.ts"/);
   }
   assert.equal(GENERATOR_POINTS_BUILDER_KOTLIN_END_KEY, 'egpb_pb_kotlin_end_v1');
   assert.match(
@@ -175,29 +172,23 @@ test('embedded PointsBuilder contexts use the program-wide storage key set', asy
   assert.match(pointsBuilderMain, /presetList = dedupePresetList\(\[\.\.\.sharedPresets, \.\.\.legacyStatePresets\]\)/);
   assert.match(pointsBuilderMain, /if \(hadLegacyStatePresets && legacyPresetMigrationComplete\) saveAutoState\(state\)/);
   assert.doesNotMatch(pointsBuilderMain, /state\.presets\s*=/);
-  /*
-   * Both PointsBuilder entries must load the *same* cache-busted main.js build,
-   * or the standalone page and the embedded one end up on different code with the
-   * same storage keys. Asserted as agreement rather than as a literal version:
-   * pinning the literal meant every routine cache bump failed this test, which
-   * trains people to edit the assertion instead of reading it.
-   */
-  const versionOf = (source) => source.match(/points_builder\/js\/main\.js\?v=([0-9_]+)/)?.[1];
-  const entryVersion = versionOf(pointsBuilderEntry);
-  assert.ok(entryVersion, 'the PointsBuilder entry must load a cache-busted main.js');
+  // Both entries resolve the same TypeScript module; Vite fingerprints it once.
+  const mainImport = (source) => source.match(/import\s*(?:\(\s*)?["'](\.\/main\.ts)["']/)?.[1];
+  const entryMain = mainImport(pointsBuilderEntry);
+  assert.ok(entryMain, 'the PointsBuilder entry must load main.ts');
   assert.equal(
-    versionOf(compositionEntry),
-    entryVersion,
-    'both PointsBuilder entries must load the same main.js build'
+    mainImport(compositionEntry),
+    entryMain,
+    'both PointsBuilder entries must load the same main.ts module'
   );
-  assert.match(pointsBuilderHtml, /pointsbuilder\.page\.js\?v=[0-9_]+/);
-  assert.match(compositionHtml, /composition-pointsbuilder\.page\.js\?v=[0-9_]+/);
+  assert.equal(documentDefinition('pointsbuilder.html').entry, 'pointsbuilder/editor/pointsbuilder.entry');
+  assert.equal(documentDefinition('composition_pointsbuilder.html').entry, 'pointsbuilder/editor/composition.entry');
 });
 
 test('PointsBuilder preset actions live on the preset page', async () => {
   const [pointsBuilderHtml, compositionHtml] = await Promise.all([
-    readFile(new URL('../public/legacy/pointsbuilder.html', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/composition_pointsbuilder.html', import.meta.url), 'utf8')
+    readFile(new URL('../src/pages/pointsbuilder/PointsBuilderEditor.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/pages/pointsbuilder/PointsBuilderEditor.vue', import.meta.url), 'utf8')
   ]);
 
   for (const source of [pointsBuilderHtml, compositionHtml]) {
@@ -211,7 +202,7 @@ test('PointsBuilder preset actions live on the preset page', async () => {
 
 test('PointsBuilder child group creation preserves an explicit default-group parent', async () => {
   const source = await readFile(
-    new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url),
+    new URL('../src/modules/pointsbuilder/editor/main.ts', import.meta.url),
     'utf8'
   );
   const createGroupStart = source.indexOf('function createPresetGroup(rawName = "", parentGroup = "", options = {})');

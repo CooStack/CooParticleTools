@@ -15,18 +15,16 @@ import { getElectronShell } from '../../services/shell/electron-shell.js';
  *     launch, so the origin changes and localStorage starts empty each time.
  *     Anything that must outlive a launch has to go through the shell's store.
  *
- * This is a deliberate near-duplicate of
- * public/legacy/assets/shared/js/glass-surface.js — the legacy builders live in
- * public/ and cannot import from src/, exactly as with the theme. Keep the two
- * in step; the key, the defaults and the limits must agree or a slider in one
- * tool will clamp differently from the same slider in another.
+ * The document-side implementation lives in theme/editor/glass-surface.ts.
+ * The shell additionally persists preferences through Electron. Keep their
+ * storage key, defaults and limits aligned across document boundaries.
  */
 
 const STORAGE_KEY = 'coo-particles:glass-surface';
 const PREFERENCE_KEY = 'glassSurface';
 
 /* Mirrors the @property initial-values in
- * public/legacy/assets/shared/css/glass-theme.css. */
+ * public/editors/assets/shared/css/glass-theme.css. */
 export const DEFAULT_GLASS_SURFACE = Object.freeze({ blur: 26, frost: 62 });
 
 export const GLASS_SURFACE_LIMITS = Object.freeze({

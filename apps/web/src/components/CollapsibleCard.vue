@@ -30,58 +30,65 @@
   </section>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 
 const props = defineProps({
   title: { type: String, default: '' },
   modelValue: { type: Boolean, default: undefined }
 });
-const emit = defineEmits(['update:modelValue', 'change']);
-const bodyRef = ref(null);
+const emit = defineEmits<{
+  'update:modelValue': [value: boolean];
+  change: [value: boolean];
+}>();
+const bodyRef = ref<HTMLDivElement | null>(null);
 const openState = ref(props.modelValue === undefined ? true : props.modelValue);
 const isOpen = computed(() => props.modelValue === undefined ? openState.value : props.modelValue);
 const bodyId = `collapsible-card-${Math.random().toString(36).slice(2, 10)}`;
 let animationFrame = 0;
 let transitionToken = 0;
-const transitionState = new WeakMap();
+type TransitionPhase = 'enter' | 'leave';
+interface TransitionState { token: number; phase: TransitionPhase }
+const transitionState = new WeakMap<HTMLElement, TransitionState>();
 
 watch(() => props.modelValue, (value) => {
   if (value !== undefined) openState.value = value;
 });
 
-function cancelAnimationFrameIfNeeded() {
+function cancelAnimationFrameIfNeeded(): void {
   if (!animationFrame) return;
   window.cancelAnimationFrame(animationFrame);
   animationFrame = 0;
 }
 
-function toggle() {
+function toggle(): void {
   const next = !isOpen.value;
   if (props.modelValue === undefined) openState.value = next;
   emit('update:modelValue', next);
   emit('change', next);
 }
 
-function beginTransition(element, phase) {
+function beginTransition(element: HTMLElement, phase: TransitionPhase): number {
   const token = ++transitionToken;
   transitionState.set(element, { token, phase });
   return token;
 }
 
-function isCurrentTransition(element, token, phase) {
+function isCurrentTransition(element: HTMLElement, token: number | undefined, phase: TransitionPhase): boolean {
   const state = transitionState.get(element);
   return Boolean(state && state.token === token && state.phase === phase);
 }
 
-function beforeEnter(element) {
+function beforeEnter(element: Element): void {
+  if (!(element instanceof HTMLElement)) return;
   cancelAnimationFrameIfNeeded();
   beginTransition(element, 'enter');
   element.style.height = '0px';
   element.style.opacity = '0';
 }
 
-function enter(element) {
+function enter(element: Element): void {
+  if (!(element instanceof HTMLElement)) return;
   cancelAnimationFrameIfNeeded();
   const token = transitionState.get(element)?.token;
   animationFrame = requestAnimationFrame(() => {
@@ -92,20 +99,23 @@ function enter(element) {
   });
 }
 
-function afterEnter(element) {
+function afterEnter(element: Element): void {
+  if (!(element instanceof HTMLElement)) return;
   if (transitionState.get(element)?.phase !== 'enter') return;
   element.style.height = 'auto';
   element.style.opacity = '';
 }
 
-function beforeLeave(element) {
+function beforeLeave(element: Element): void {
+  if (!(element instanceof HTMLElement)) return;
   cancelAnimationFrameIfNeeded();
   beginTransition(element, 'leave');
   element.style.height = `${element.scrollHeight}px`;
   element.style.opacity = '1';
 }
 
-function leave(element) {
+function leave(element: Element): void {
+  if (!(element instanceof HTMLElement)) return;
   cancelAnimationFrameIfNeeded();
   const token = transitionState.get(element)?.token;
   animationFrame = requestAnimationFrame(() => {
@@ -116,7 +126,8 @@ function leave(element) {
   });
 }
 
-function afterLeave(element) {
+function afterLeave(element: Element): void {
+  if (!(element instanceof HTMLElement)) return;
   if (transitionState.get(element)?.phase !== 'leave') return;
   element.style.height = '';
   element.style.opacity = '';

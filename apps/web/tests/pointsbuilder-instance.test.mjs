@@ -6,14 +6,14 @@ import { generateEmitterKotlin } from '../src/modules/generator/codegen.js';
 import { generatePointsBuilderKotlin } from '../src/modules/pointsbuilder/codegen.js';
 import { generatePointsBuilderKotlinParts } from '../src/modules/pointsbuilder/codegen.js';
 import { evalBuilder } from '../src/modules/pointsbuilder/builder-tools.js';
-import { createKindDefs } from '../public/legacy/assets/points_builder/js/kinds.js';
-import { installKotlinCodegenMethods } from '../public/legacy/assets/composition_builder/js/kotlin_codegen_mixin.js';
-import { createCardInputs } from '../public/legacy/assets/points_builder/js/cards.js';
+import { createKindDefs } from '../src/modules/pointsbuilder/editor/kinds.ts';
+import { installKotlinCodegenMethods } from '../src/modules/composition/editor/kotlin_codegen_mixin.ts';
+import { createCardInputs } from '../src/modules/pointsbuilder/editor/cards.ts';
 import {
   applyBuilderInstanceRenamesToCompositionState,
   collectCompositionBuilderInstanceRegistry,
   syncRegisteredBuilderSnapshotsFromRegistry
-} from '../public/legacy/assets/points_builder/js/instance-registry.js';
+} from '../src/modules/pointsbuilder/editor/instance-registry.ts';
 import {
   applyBuilderReferenceOverrides,
   createBuilderReferenceNode
@@ -232,9 +232,9 @@ test('同一实例 ID 可同时生成静态属性和构造函数', () => {
 
 test('实例卡片提供 Offset、列表式预设参数和稳定提交的完整接线', async () => {
   const [cardsSource, mainSource, styleSource] = await Promise.all([
-    readFile(new URL('../public/legacy/assets/points_builder/js/cards.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/points_builder/css/style.css', import.meta.url), 'utf8')
+    readFile(new URL('../src/modules/pointsbuilder/editor/cards.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/pointsbuilder/editor/main.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../public/editors/assets/points_builder/css/style.css', import.meta.url), 'utf8')
   ]);
 
   assert.match(cardsSource, /case "builder_reference":[\s\S]*?instanceIdInput\.readOnly = true/);
@@ -270,11 +270,11 @@ test('实例卡片提供 Offset、列表式预设参数和稳定提交的完整�
 
 test('N 添加菜单保持双列卡片并隐藏组效果，右键菜单提供创建入口', async () => {
   const [mainSource, pickerSource, cardsSource, pageSource, styleSource] = await Promise.all([
-    readFile(new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/points_builder/js/main-picker.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/points_builder/js/cards.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/pointsbuilder.html', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/points_builder/css/style.css', import.meta.url), 'utf8')
+    readFile(new URL('../src/modules/pointsbuilder/editor/main.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/pointsbuilder/editor/main-picker.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/pointsbuilder/editor/cards.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/pages/pointsbuilder/PointsBuilderEditor.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../public/editors/assets/points_builder/css/style.css', import.meta.url), 'utf8')
   ]);
 
   const createGroupSource = mainSource.match(/function createInstantiatedGroup\(ids\) \{[\s\S]*?\n    \}/)?.[0] || '';
@@ -300,7 +300,7 @@ test('N 添加菜单保持双列卡片并隐藏组效果，右键菜单提供创
 
 test('实例 V/R 快捷操作直接绑定原生 Offset 和 Rotation 参数', async () => {
   const mainSource = await readFile(
-    new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url),
+    new URL('../src/modules/pointsbuilder/editor/main.ts', import.meta.url),
     'utf8'
   );
 
@@ -311,7 +311,7 @@ test('实例 V/R 快捷操作直接绑定原生 Offset 和 Rotation 参数', asy
 
 test('环形放置 V/R 快捷操作直接修改自身参数，不创建包装组', async () => {
   const mainSource = await readFile(
-    new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url),
+    new URL('../src/modules/pointsbuilder/editor/main.ts', import.meta.url),
     'utf8'
   );
   const offsetBody = mainSource.match(/function applyOffsetDeltaToNode\(node, delta\) \{[\s\S]*?\n    \}\n\n    function convertBezierCurveEndOnlyToStartEnd/)?.[0] || '';
@@ -324,12 +324,12 @@ test('环形放置 V/R 快捷操作直接修改自身参数，不创建包装组
 
 test('环形实例使用标准参数编辑宿主、自动同步参数，并提供零引用实例清理', async () => {
   const [mainSource, cardsSource, pickerSource, styleSource, pointsBuilderHtml, compositionHtml] = await Promise.all([
-    readFile(new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/points_builder/js/cards.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/points_builder/js/main-picker.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/points_builder/css/style.css', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/pointsbuilder.html', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/composition_pointsbuilder.html', import.meta.url), 'utf8')
+    readFile(new URL('../src/modules/pointsbuilder/editor/main.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/pointsbuilder/editor/cards.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/pointsbuilder/editor/main-picker.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../public/editors/assets/points_builder/css/style.css', import.meta.url), 'utf8'),
+    readFile(new URL('../src/pages/pointsbuilder/PointsBuilderEditor.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/pages/pointsbuilder/PointsBuilderEditor.vue', import.meta.url), 'utf8')
   ]);
 
   assert.match(mainSource, /function renderEffectRingParams\(body, node\)[\s\S]*?body\.appendChild\(presetRingTool\)/);
@@ -604,10 +604,10 @@ test('索引式实例内部的注册式依赖仍会同步项目快照', () => {
 
 test('右栏提供独立实例 ID 页面，Composition 上下文发布跨 Builder 注册表', async () => {
   const [mainSource, compositionMainSource, pointsBuilderHtml, compositionHtml] = await Promise.all([
-    readFile(new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/composition_builder/js/main.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/pointsbuilder.html', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/composition_pointsbuilder.html', import.meta.url), 'utf8')
+    readFile(new URL('../src/modules/pointsbuilder/editor/main.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/composition/editor/main.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/pages/pointsbuilder/PointsBuilderEditor.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/pages/pointsbuilder/PointsBuilderEditor.vue', import.meta.url), 'utf8')
   ]);
 
   for (const html of [pointsBuilderHtml, compositionHtml]) {
@@ -765,7 +765,7 @@ test('环形放置使用环形对称轴旋转，不沿用预设默认 Y 轴把 X
 
 test('环形卡片展开为普通组时保留 axis → rotateTo 顺序和零轴回退', async () => {
   const source = await readFile(
-    new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url),
+    new URL('../src/modules/pointsbuilder/editor/main.ts', import.meta.url),
     'utf8'
   );
   const expansion = source.match(/function buildExpandedEffectRingGroup\(node\) \{[\s\S]*?\n    \}/)?.[0] || '';

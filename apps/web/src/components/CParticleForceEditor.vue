@@ -105,7 +105,7 @@ import {
 import {
   formatGeneratorVectorValue,
   parseGeneratorVectorValue
-} from '../modules/generator/parameter-values.js';
+} from '../modules/generator/parameter-values.ts';
 
 const props = defineProps({
   project: { type: Object, required: true },

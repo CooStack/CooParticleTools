@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import test from 'node:test';
 
-import { createExpressionRuntime } from '../public/legacy/assets/composition_builder/js/expression_runtime.js';
-import { normalizeAlphaHelperConfig } from '../public/legacy/assets/composition_builder/js/alpha_helper_utils.js';
-import { normalizeScaleHelperConfig } from '../public/legacy/assets/composition_builder/js/scale_helper_utils.js';
-import { translatedPoint } from '../public/legacy/assets/composition_builder/js/translation.js';
+import { createExpressionRuntime } from '../src/modules/composition/editor/expression_runtime.ts';
+import { normalizeAlphaHelperConfig } from '../src/modules/composition/editor/alpha_helper_utils.ts';
+import { normalizeScaleHelperConfig } from '../src/modules/composition/editor/scale_helper_utils.ts';
+import { translatedPoint } from '../src/modules/composition/editor/translation.ts';
 
 const source = readFileSync(
-  new URL('../public/legacy/assets/composition_builder/js/preview_runtime_mixin.js', import.meta.url),
+  new URL('../src/modules/composition/editor/preview_runtime_mixin.ts', import.meta.url),
   'utf8'
 );
-const executableSource = source
-  .replace(/^import\s+\*\s+as\s+THREE[^\n]*\n/, 'const THREE = {};\n')
+const executableSource = stripTypeScriptTypes(source)
+  .replace(/^import\s+\*\s+as\s+THREE[^\n]*\n/m, 'const THREE = {};\n')
   .replace(/^import\s+\{[\s\S]*?\}\s+from\s+"[^"]+";\r?\n/gm, '')
   .replaceAll('import.meta.url', '"file:///preview_runtime_mixin.js"')
   .replace('export function installPreviewRuntimeMethods', 'function installPreviewRuntimeMethods');
@@ -21,16 +22,16 @@ const installPreviewRuntimeMethods = new Function(
   `${executableSource}\nreturn installPreviewRuntimeMethods;`
 )(translatedPoint);
 const utilsSource = readFileSync(
-  new URL('../public/legacy/assets/src/js/compat/legacy-utils.global.js', import.meta.url),
+  new URL('../src/modules/editor-host/utils.global.ts', import.meta.url),
   'utf8'
 );
-new Function(utilsSource)();
+new Function(stripTypeScriptTypes(utilsSource))();
 const U = globalThis.Utils;
 const workerSource = readFileSync(
-  new URL('../public/legacy/assets/composition_builder/js/preview_render_cache_worker.js', import.meta.url),
+  new URL('../src/modules/composition/editor/preview_render_cache_worker.ts', import.meta.url),
   'utf8'
 );
-const executableWorkerSource = workerSource
+const executableWorkerSource = stripTypeScriptTypes(workerSource)
   .replace(/^import\s+["'][^"']+["'];\r?\n/gm, '')
   .replace(/^import\s+[\s\S]*?\s+from\s+["'][^"']+["'];\r?\n/gm, '')
   .replace(/const runtime = new WorkerPreviewRuntime\(\);[\s\S]*$/, 'return WorkerPreviewRuntime;');

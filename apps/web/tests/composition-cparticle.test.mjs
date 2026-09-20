@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-import { installKotlinCodegenMethods } from '../public/legacy/assets/composition_builder/js/kotlin_codegen_mixin.js';
-import { installTargetPresetMethods } from '../public/legacy/assets/composition_builder/js/target_preset_mixin.js';
-import { createBuilderTools } from '../public/legacy/assets/points_builder/js/builder.js';
-import { createKindDefs } from '../public/legacy/assets/points_builder/js/kinds.js';
+import { installKotlinCodegenMethods } from '../src/modules/composition/editor/kotlin_codegen_mixin.ts';
+import { installTargetPresetMethods } from '../src/modules/composition/editor/target_preset_mixin.ts';
+import { createBuilderTools } from '../src/modules/pointsbuilder/editor/builder.ts';
+import { createKindDefs } from '../src/modules/pointsbuilder/editor/kinds.ts';
 import {
   createCompositionCard,
   findCompositionNestedShapePaths,
@@ -15,12 +15,12 @@ import {
   normalizeCompositionCard,
   normalizeCompositionProject,
   normalizeCompositionShapeNode
-} from '../public/legacy/assets/composition_builder/js/model.js';
+} from '../src/modules/composition/editor/model.ts';
 import {
   applyCompositionPreset,
   createCompositionPreset,
   validateCompositionPreset
-} from '../public/legacy/assets/composition_builder/js/preset_store.js';
+} from '../src/modules/composition/editor/preset_store.ts';
 
 function normalizeHelper(raw, fallback) {
   return { ...(fallback || {}), ...(raw || {}) };
@@ -1054,9 +1054,10 @@ test('Composition does not generate legacy CParticle controller configuration', 
 });
 
 test('Composition editor keeps GPU and fades on the card root and leaf render settings on GPU children', async () => {
-  const [source, presetSource] = await Promise.all([
-    readFile(new URL('../public/legacy/assets/composition_builder/js/main.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/composition_builder/js/composition_preset_mixin.js', import.meta.url), 'utf8')
+  const [source, projectSource, presetSource] = await Promise.all([
+    readFile(new URL('../src/modules/composition/editor/main.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/composition/project/CompositionProjectInspector.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/composition/editor/composition_preset_mixin.ts', import.meta.url), 'utf8')
   ]);
   assert.doesNotMatch(source, /value="cparticle"[^>]*>C粒子</);
   assert.match(source, /CParticle RenderLayer/);
@@ -1072,7 +1073,7 @@ test('Composition editor keeps GPU and fades on the card root and leaf render se
   assert.match(source, /const isGpuCParticle = isCompositionCardUsingCParticle\(card\)/);
   assert.match(source, /const controllerBlock = isGpuCParticle/);
   assert.match(source, /data-card-field="useCParticle"/);
-  assert.match(source, /id="chkGlobalCParticle"[^>]*data-pf="useCParticle"/);
+  assert.match(projectSource, /id="chkGlobalCParticle"[^>]*data-pf="useCParticle"/);
   assert.match(source, /resolveLoadedCParticleConflicts\(\)/);
   assert.match(source, /normalizeStateShape\(this\.state\)/);
   assert.match(source, /GPU Composition/);

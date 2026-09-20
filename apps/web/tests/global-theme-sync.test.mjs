@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { APP_THEME_KEY, ALL_THEMES, normalizeTheme } from '../public/legacy/assets/shared/js/app-theme.js';
+import { APP_THEME_KEY, ALL_THEMES, normalizeTheme } from '../src/modules/theme/editor/app-theme.ts';
 
 const read = (relative) => readFile(new URL(relative, import.meta.url), 'utf8');
 
@@ -37,9 +37,9 @@ test('retired and short theme ids normalize instead of blanking the picker', () 
 
 test('no builder keeps a private theme key any more', async () => {
   const files = {
-    '../public/legacy/assets/points_builder/js/main.js': 'pb_theme_v2',
-    '../public/legacy/assets/emitter_generator/js/settings.js': 'pe_theme_v2',
-    '../public/legacy/assets/shader_builder/js/constants.js': 'sb_theme_v1'
+    '../src/modules/pointsbuilder/editor/main.ts': 'pb_theme_v2',
+    '../src/modules/generator/editor/settings.ts': 'pe_theme_v2',
+    '../src/modules/shaderbuilder/editor/constants.ts': 'sb_theme_v1'
   };
   for (const [file, retired] of Object.entries(files)) {
     const source = await read(file);
@@ -53,10 +53,10 @@ test('no builder keeps a private theme key any more', async () => {
 
 test('every builder subscribes to remote theme changes', async () => {
   for (const file of [
-    '../public/legacy/assets/points_builder/js/main.js',
-    '../public/legacy/assets/emitter_generator/js/settings.js',
-    '../public/legacy/assets/shader_builder/js/settings.js',
-    '../public/legacy/assets/composition_builder/js/main.js'
+    '../src/modules/pointsbuilder/editor/main.ts',
+    '../src/modules/generator/editor/settings.ts',
+    '../src/modules/shaderbuilder/editor/settings.ts',
+    '../src/modules/composition/editor/main.ts'
   ]) {
     const source = await read(file);
     assert.match(source, /watchAppTheme\(/, `${file} must react to a theme change made elsewhere`);
@@ -64,7 +64,7 @@ test('every builder subscribes to remote theme changes', async () => {
 });
 
 test('composition prefers the global store over the theme saved in the project', async () => {
-  const source = await read('../public/legacy/assets/composition_builder/js/main.js');
+  const source = await read('../src/modules/composition/editor/main.ts');
   // Theme is a per-machine preference, not a property of the composition.
   assert.match(source, /localStorage\.getItem\(APP_THEME_KEY\)/);
   assert.match(source, /normalizeWorkbenchTheme\(stored \|\| this\.state\.settings\.theme\)/);
@@ -91,7 +91,7 @@ test('the flat backdrop does not !important over the glass field', async () => {
    * four builders while the Vue shell (which does not load the file) looked
    * correct -- which is exactly why the builders read as flat panel stacks.
    */
-  const css = await read('../public/legacy/assets/shared/css/workbench-theme.css');
+  const css = await read('../public/editors/assets/shared/css/workbench-theme.css');
   assert.match(css, /body:not\(\[data-theme\^="glass-"\]\) \{/);
   // The grain overlay is the frosted-looking texture; it must stay off glass too.
   assert.match(css, /body:not\(\[data-theme\^="glass-"\]\)::before \{/);
@@ -108,7 +108,7 @@ test('the shader builder prefers the shared store over its settings blob', async
    * won on load (`theme: saved?.theme || themeSaved`), so this tool ignored the
    * global choice entirely.
    */
-  const source = await read('../public/legacy/assets/shader_builder/js/settings.js');
+  const source = await read('../src/modules/shaderbuilder/editor/settings.ts');
   assert.match(source, /const theme = themeSaved \|\| saved\?\.theme \|\| DEFAULT_SETTINGS\.theme;/);
   assert.doesNotMatch(source, /theme: saved\?\.theme \|\| themeSaved/);
 });

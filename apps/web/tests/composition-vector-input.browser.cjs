@@ -37,21 +37,12 @@ const fs = require('node:fs');
       app.generateCodeAndRender(true);
     });
     assert.ok((await page.locator('#kotlinOut').textContent()).includes('RelativeLocation(1.0, 2.0, 3.0)'));
-    // The other scopes share the same value/event contracts.
-    const counts = await page.evaluate(() => {
-      const app = globalThis.__compositionBuilderApp, card = app.getFocusedCard();
-      const action = { type: 'rotateToWithAngle', toExpr: 'RelativeLocation.yAxis()' };
-      return [
-        app.renderDisplayActionRow(action, 0),
-        app.renderShapeChildDisplayActionRow(card.id, action, 0),
-        app.renderTreeNodeDisplayActionRow(card.id, '[0]', action, 0)
-      ].map(html => {
-        const root = document.createElement('div');
-        root.innerHTML = html;
-        return root.querySelectorAll('[data-expression-type="RelativeLocation"]').length;
-      });
-    });
-    assert.deepEqual(counts, [1, 1, 1]);
+    // The project inspector is now rendered by Vue; verify its typed display
+    // action surface instead of invoking the removed string renderer.
+    await page.locator('#btnProjectEditorTab').click();
+    await page.locator('#projectSection [data-act="add-display-action"]').click();
+    assert.equal(await page.locator('#projectSection .display-row').count(), 1);
+    assert.equal(await page.locator('#projectSection .display-row input').count() > 0, true);
     fs.mkdirSync('test-results/composition-vector', { recursive: true });
     for (const width of [1600, 390]) {
       await page.setViewportSize({ width, height: 1000 });

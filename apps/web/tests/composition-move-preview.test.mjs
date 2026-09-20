@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compositionMoveMask, compositionMoveSnap } from '../public/legacy/assets/composition_builder/js/move-preview.js';
+import { compositionMoveMask, compositionMoveSnap } from '../src/modules/composition/editor/move-preview.ts';
 
 test('movement defaults to free, Ctrl snaps to tenths and Shift to hundredths', () => {
   assert.equal(compositionMoveSnap({}), null);

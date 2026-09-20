@@ -23,7 +23,7 @@ test('legacy route bridge emits Vue route names', async () => {
   };
 
   try {
-    await import(`../public/legacy/assets/src/js/compat/spa-router-bridge.js?test=${Date.now()}`);
+    await import(`../src/modules/editor-host/navigation.ts?test=${Date.now()}`);
     assert.equal(window.__legacySpaRoutes.workbench, '/workbench');
     assert.equal(window.__legacySpaRoutes['shader-builder'], '/shader-builder');
     assert.equal(window.__legacySpaRoutes.pointsbuilder, '/pointsbuilder');

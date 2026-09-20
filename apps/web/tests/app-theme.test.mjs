@@ -63,7 +63,7 @@ test('the app shell can pick and persist its own theme', async () => {
   assert.match(workbench, /writeAppTheme/);
 
   // Leaving a builder must hand the shell its own theme back, not clear it.
-  const frame = await read('../src/components/LegacyPageFrame.vue');
+  const frame = await read('../src/components/EditorPageFrame.vue');
   assert.match(frame, /restoreAppTheme\(\)/);
 });
 
@@ -91,7 +91,7 @@ test('scene tokens read by builder JS are literal colors, never color-mix()', as
   // THREE.Color. The computed value of a custom property keeps color-mix()
   // unevaluated, so a color-mix() here reaches THREE as an unparseable string
   // and silently breaks the 3D preview's grid / point colours.
-  const css = await read('../public/legacy/assets/shared/css/glass-theme.css');
+  const css = await read('../public/editors/assets/shared/css/glass-theme.css');
   const JS_READ = [
     '--grid-color',
     '--point-color',
@@ -121,7 +121,7 @@ test('scene tokens read by builder JS are literal colors, never color-mix()', as
 });
 
 test('every glass variant defines its own scene tokens', async () => {
-  const css = await read('../public/legacy/assets/shared/css/glass-theme.css');
+  const css = await read('../public/editors/assets/shared/css/glass-theme.css');
   // Each hue needs a per-mode override for the hue-dependent scene tokens, and
   // -neutral intentionally inherits the mode block's default.
   for (const hue of ['blue', 'green', 'violet']) {
@@ -157,7 +157,7 @@ test('every theme defines a scrim and an accent ink', async () => {
   // and a hardcoded ink fails WCAG AA on one mode or the other. Measured
   // contrast of ink-on-accent is >= 4.5 for all ten themes; these assertions
   // guard the tokens' existence so a new variant cannot silently omit them.
-  const glass = await read('../public/legacy/assets/shared/css/glass-theme.css');
+  const glass = await read('../public/editors/assets/shared/css/glass-theme.css');
   const theme = await read('../src/assets/styles/theme.css');
 
   for (const mode of ['dark', 'light']) {
@@ -196,7 +196,7 @@ test('secondary text meets WCAG AA in every theme family', async () => {
    * a well-meaning revert to a translucent value.
    */
   const theme = await read('../src/assets/styles/theme.css');
-  const glass = await read('../public/legacy/assets/shared/css/glass-theme.css');
+  const glass = await read('../public/editors/assets/shared/css/glass-theme.css');
 
   const solid = /^#[0-9a-fA-F]{6}$/;
   const mutedIn = (css, marker) => {
@@ -244,7 +244,7 @@ test('the theme is app-global: nothing writes a project-derived theme to the sha
    * project default, which then persisted -- so the theme also "reset to the
    * first one" on the next launch.
    */
-  const main = await read('../public/legacy/assets/composition_builder/js/main.js');
+  const main = await read('../src/modules/composition/editor/main.ts');
 
   const seedStart = main.indexOf('seedBuilderSandbox(');
   assert.notEqual(seedStart, -1, 'seedBuilderSandbox should still exist');
@@ -267,26 +267,26 @@ test('the theme is app-global: nothing writes a project-derived theme to the sha
 });
 
 test('every builder shares one theme key and one normalizer', async () => {
-  const shared = await read('../public/legacy/assets/shared/js/app-theme.js');
+  const shared = await read('../src/modules/theme/editor/app-theme.ts');
   // The single list the normalizer validates against must cover all ten themes.
   for (const id of [...FLAT_THEME_IDS, ...GLASS_THEME_IDS]) {
     assert.ok(shared.includes(`'${id}'`) || shared.includes(`"${id}"`), `shared list missing ${id}`);
   }
 
   for (const file of [
-    '../public/legacy/assets/points_builder/js/main.js',
-    '../public/legacy/assets/emitter_generator/js/settings.js',
-    '../public/legacy/assets/shader_builder/js/settings.js',
-    '../public/legacy/assets/composition_builder/js/main.js'
+    '../src/modules/pointsbuilder/editor/main.ts',
+    '../src/modules/generator/editor/settings.ts',
+    '../src/modules/shaderbuilder/editor/settings.ts',
+    '../src/modules/composition/editor/main.ts'
   ]) {
     const source = await read(file);
-    assert.match(source, /shared\/js\/app-theme\.js/, `${file} should use the shared theme module`);
+    assert.match(source, /theme\/editor\/app-theme\.ts/, `${file} should use the shared theme module`);
   }
 
   // No tool may keep its own private theme key any more.
   for (const [file, retired] of [
-    ['../public/legacy/assets/points_builder/js/main.js', 'pb_theme_v2'],
-    ['../public/legacy/assets/emitter_generator/js/settings.js', 'pe_theme_v2']
+    ['../src/modules/pointsbuilder/editor/main.ts', 'pb_theme_v2'],
+    ['../src/modules/generator/editor/settings.ts', 'pe_theme_v2']
   ]) {
     const source = await read(file);
     assert.doesNotMatch(source, new RegExp(`["'\`]${retired}["'\`]`), `${file} still defines ${retired}`);

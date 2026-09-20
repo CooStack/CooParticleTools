@@ -5,7 +5,7 @@
 <script setup>
 import { computed } from 'vue';
 const props = defineProps({ name: { type: String, required: true } });
-const url = computed(() => `${import.meta.env.BASE_URL}legacy/assets/shared/icons/lucide/${props.name}.svg`);
+const url = computed(() => `${import.meta.env.BASE_URL}editors/assets/shared/icons/lucide/${props.name}.svg`);
 </script>
 
 <style scoped>

@@ -1,7 +1,7 @@
 <template>
-  <LegacyPageFrame page="bezier.html" title="Bezier 工具" />
+  <EditorPageFrame page="bezier.html" title="Bezier 工具" />
 </template>
 
 <script setup>
-import LegacyPageFrame from '../components/LegacyPageFrame.vue';
+import EditorPageFrame from '../components/EditorPageFrame.vue';
 </script>

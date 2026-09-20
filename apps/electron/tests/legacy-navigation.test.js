@@ -39,3 +39,14 @@ test('external and unknown URLs are left unchanged', () => {
   const unknown = `${backendUrl}legacy/not-a-tool.html`;
   assert.equal(mapLegacyUrlToAppUrl(unknown, backendUrl), unknown);
 });
+
+test('migrated editor documents retain desktop navigation and query context', () => {
+  assert.equal(
+    mapLegacyUrlToAppUrl(`${backendUrl}editors/composition_pointsbuilder.html?card=card-1&target=root`, backendUrl),
+    `${backendUrl}composition-pointsbuilder?card=card-1&target=root`
+  );
+  assert.equal(
+    mapLegacyUrlToAppUrl(`${backendUrl}editors/pointsbuilder.html?pointsBuilderContext=generator#preview`, backendUrl),
+    `${backendUrl}pointsbuilder?pointsBuilderContext=generator#preview`
+  );
+});

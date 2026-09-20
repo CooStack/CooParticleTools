@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { numericScrubValue } from '../public/legacy/assets/shared/js/custom-select.js';
+import { numericScrubValue } from '../src/modules/controls/custom-select.ts';
 
 const customSelectSource = readFileSync(
-  new URL('../public/legacy/assets/shared/js/custom-select.js', import.meta.url),
+  new URL('../src/modules/controls/custom-select.ts', import.meta.url),
   'utf8'
 );
 

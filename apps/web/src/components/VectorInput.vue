@@ -7,8 +7,8 @@
         :value="pickerColorHex"
         aria-label="选择颜色"
         title="调色板"
-        @input="updateColorDraft($event.target.value)"
-        @change="commitColor($event.target.value)"
+        @input="updateColorDraft(eventValue($event))"
+        @change="commitColor(eventValue($event))"
       />
       <input
         class="vector-input__color-text input"
@@ -17,9 +17,9 @@
         :value="colorHex"
         placeholder="#RRGGBB"
         aria-label="颜色十六进制值"
-        @input="updateColorDraft($event.target.value)"
-        @keydown.enter.prevent="commitColor($event.target.value)"
-        @blur="commitColor($event.target.value)"
+        @input="updateColorDraft(eventValue($event))"
+        @keydown.enter.prevent="commitColor(eventValue($event))"
+        @blur="commitColor(eventValue($event))"
       />
     </div>
     <div class="vector-input__grid">
@@ -41,20 +41,24 @@
   </div>
 </template>
 
-<script setup>
-import { computed, ref, watch } from 'vue';
+<script setup lang="ts">
+import { computed, ref, watch, type PropType } from 'vue';
 import NumericInput from './NumericInput.vue';
 import {
   generatorHexToVectorValue,
   generatorVectorValueToHex,
   parseGeneratorVectorValue,
   updateGeneratorVectorComponent
-} from '../modules/generator/parameter-values.js';
+} from '../modules/generator/parameter-values.ts';
+
+type Axis = 'x' | 'y' | 'z';
+type NumericValue = string | number;
+type VectorValue = string | Record<string, unknown> | unknown[];
 
 const props = defineProps({
-  modelValue: { type: [String, Object, Array], default: '' },
+  modelValue: { type: [String, Object, Array] as PropType<VectorValue>, default: '' },
   type: { type: String, default: 'Vec3' },
-  labels: { type: Array, default: () => ['X', 'Y', 'Z'] },
+  labels: { type: Array as PropType<string[]>, default: () => ['X', 'Y', 'Z'] },
   colorMode: { type: Boolean, default: false },
   step: { type: [String, Number], default: 0.01 },
   min: { type: [String, Number], default: undefined },
@@ -63,9 +67,12 @@ const props = defineProps({
   scrub: { type: Boolean, default: true }
 });
 
-const emit = defineEmits(['update:modelValue', 'commit']);
+const emit = defineEmits<{
+  'update:modelValue': [value: string];
+  commit: [value: string];
+}>();
 const draftColorHex = ref('');
-const axes = computed(() => [
+const axes = computed<{ key: Axis; label: string }[]>(() => [
   { key: 'x', label: props.labels[0] || 'X' },
   { key: 'y', label: props.labels[1] || 'Y' },
   { key: 'z', label: props.labels[2] || 'Z' }
@@ -79,7 +86,7 @@ const vector = computed(() => parseGeneratorVectorValue(
 const colorHex = computed(() => draftColorHex.value || generatorVectorValueToHex(props.modelValue));
 const pickerColorHex = computed(() => isColorHex(colorHex.value) ? normalizeColorHex(colorHex.value) : generatorVectorValueToHex(props.modelValue));
 
-watch(() => [props.modelValue, props.colorMode], ([nextValue, nextMode], [prevValue, prevMode] = []) => {
+watch(() => [props.modelValue, props.colorMode] as const, ([nextValue, nextMode], [, prevMode]) => {
   if (nextMode !== prevMode) {
     draftColorHex.value = '';
     return;
@@ -88,33 +95,37 @@ watch(() => [props.modelValue, props.colorMode], ([nextValue, nextMode], [prevVa
   if (!draftColorHex.value || nextHex !== draftColorHex.value) draftColorHex.value = '';
 }, { flush: 'sync' });
 
-function updateAxis(axis, value) {
+function updateAxis(axis: Axis, value: NumericValue): string | undefined {
   if (value === '' || !Number.isFinite(Number(value))) return;
   const next = nextVectorValue(axis, value);
   emit('update:modelValue', next);
   return next;
 }
 
-function nextVectorValue(axis, value) {
+function nextVectorValue(axis: Axis, value: NumericValue): string {
   return updateGeneratorVectorComponent(props.type, props.modelValue, axis, value, {
     min: props.colorMode ? 0 : props.min,
     max: props.colorMode ? 1 : props.max
   });
 }
 
-function commitAxis(axis, value) {
+function commitAxis(axis: Axis, value: NumericValue): void {
   if (value === '' || !Number.isFinite(Number(value))) return;
   const next = nextVectorValue(axis, value);
   emit('commit', next);
 }
 
-function updateColorDraft(hex) {
+function eventValue(event: Event): string {
+  return event.target instanceof HTMLInputElement ? event.target.value : '';
+}
+
+function updateColorDraft(hex: string): void {
   const value = String(hex ?? '').trim();
   draftColorHex.value = value;
   if (isColorHex(value)) emit('update:modelValue', generatorHexToVectorValue(value));
 }
 
-function commitColor(value = '') {
+function commitColor(value = ''): void {
   const candidate = String(value || draftColorHex.value || '').trim();
   const hex = isColorHex(candidate) ? normalizeColorHex(candidate) : generatorVectorValueToHex(props.modelValue);
   if (!isColorHex(hex)) return;
@@ -124,11 +135,11 @@ function commitColor(value = '') {
   emit('commit', next);
 }
 
-function isColorHex(value) {
+function isColorHex(value: string): boolean {
   return /^#?[0-9a-fA-F]{6}$/.test(String(value || '').trim());
 }
 
-function normalizeColorHex(value) {
+function normalizeColorHex(value: string): string {
   const text = String(value || '').trim();
   return text.startsWith('#') ? text : `#${text}`;
 }

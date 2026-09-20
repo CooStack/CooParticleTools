@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Matrix4, Quaternion, Vector3 } from 'three';
-import { readAffineMatrix, matrixFromPointMapping, worldDeltaToLocalMatrix, affineKotlin } from '../public/legacy/assets/points_builder/js/affine-transform.js';
-import { createKindDefs } from '../public/legacy/assets/points_builder/js/kinds.js';
+import { readAffineMatrix, matrixFromPointMapping, worldDeltaToLocalMatrix, affineKotlin } from '../src/modules/pointsbuilder/editor/affine-transform.ts';
+import { createKindDefs } from '../src/modules/pointsbuilder/editor/kinds.ts';
 import { POINTS_NODE_KINDS } from '../src/modules/pointsbuilder/kinds.js';
 import { evalBuilder } from '../src/modules/pointsbuilder/builder-tools.js';
 import { generatePointsBuilderKotlin } from '../src/modules/pointsbuilder/codegen.js';
-import { normalizePointsBuilderState } from '../public/legacy/assets/points_builder/js/model.js';
-import { mergePointSelection, selectPointsInRect, nearestSelectablePoint } from '../public/legacy/assets/points_builder/js/point-selection.js';
-import { createDirectCardTransform } from '../public/legacy/assets/points_builder/js/direct-transform.js';
+import { normalizePointsBuilderState } from '../src/modules/pointsbuilder/editor/model.ts';
+import { mergePointSelection, selectPointsInRect, nearestSelectablePoint } from '../src/modules/pointsbuilder/editor/point-selection.ts';
+import { createDirectCardTransform } from '../src/modules/pointsbuilder/editor/direct-transform.ts';
 
 const directOptions = {
   mode: 'rotate',

@@ -5,7 +5,7 @@ import { getProjectDefinition } from '../src/modules/projects/project-types.js';
 import {
   hydrateLegacyPreferences,
   persistLegacyPreferences
-} from '../src/modules/projects/legacy-preferences.js';
+} from '../src/modules/projects/editor-preferences.ts';
 
 class MemoryStorage {
   constructor(entries = {}) {
@@ -135,7 +135,7 @@ test('PointsBuilder duplicate presets prefer the newer snapshot', async () => {
 
 test('embedded PointsBuilder pages hydrate the shared durable preset library', async () => {
   const source = await readFile(
-    new URL('../src/components/LegacyPageFrame.vue', import.meta.url),
+    new URL('../src/components/EditorPageFrame.vue', import.meta.url),
     'utf8'
   );
   assert.match(source, /composition_builder\.html/);
@@ -146,7 +146,7 @@ test('embedded PointsBuilder pages hydrate the shared durable preset library', a
 
 test('PointsBuilder renders dirty preset groups after the hidden preset page becomes active', async () => {
   const source = await readFile(
-    new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url),
+    new URL('../src/modules/pointsbuilder/editor/main.ts', import.meta.url),
     'utf8'
   );
 

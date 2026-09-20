@@ -14,3 +14,8 @@ dist/
 node_modules/
 apps/electron/out/
 apps/electron/dist/
+apps/web/legacy/
+apps/web/editors/
+.probe/
+test-results/
+recovery/

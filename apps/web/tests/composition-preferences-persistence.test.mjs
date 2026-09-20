@@ -4,17 +4,17 @@ import test from 'node:test';
 import {
   COMPOSITION_STORAGE_KEY,
   createCompositionProject
-} from '../public/legacy/assets/composition_builder/js/model.js';
+} from '../src/modules/composition/editor/model.ts';
 import {
   COMPOSITION_PREFERENCES_STORAGE_KEY,
   loadCompositionStateFromStorage,
   saveCompositionStateToStorage
-} from '../public/legacy/assets/composition_builder/js/preferences.js';
+} from '../src/modules/composition/editor/preferences.ts';
 import { getProjectDefinition } from '../src/modules/projects/project-types.js';
 import {
   hydrateLegacyPreferences,
   persistLegacyPreferences
-} from '../src/modules/projects/legacy-preferences.js';
+} from '../src/modules/projects/editor-preferences.ts';
 
 class MemoryStorage {
   constructor(entries = {}) {
@@ -153,7 +153,7 @@ test('Composition preferences persist when the larger project draft exceeds stor
 
 test('Composition pagehide persists preferences without overwriting a pending project draft', async () => {
   const source = await readFile(
-    new URL('../public/legacy/assets/composition_builder/js/main.js', import.meta.url),
+    new URL('../src/modules/composition/editor/main.ts', import.meta.url),
     'utf8'
   );
   const pagehideHandler = source.match(/window\.addEventListener\("pagehide",[\s\S]*?\n}\);/)?.[0] || '';

@@ -7,7 +7,7 @@ import {
   normalizePointsBuilderVariables,
   normalizePointsBuilderNodeTree,
   normalizePointsBuilderState
-} from '../public/legacy/assets/points_builder/js/model.js';
+} from '../src/modules/pointsbuilder/editor/model.ts';
 
 test('PointsBuilder node creation merges defaults into a complete extensible node', () => {
   const init = {

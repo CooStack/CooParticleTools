@@ -20,7 +20,7 @@ function mapLegacyUrlToAppUrl(rawUrl, backendUrl) {
     if (target.origin !== backend.origin) return raw;
 
     const path = target.pathname.replace(/\/+$/, '');
-    if (!path.toLowerCase().includes('/legacy/')) return raw;
+    if (!/\/(?:legacy|editors)\//i.test(path)) return raw;
 
     const pageName = path.slice(path.lastIndexOf('/') + 1).toLowerCase();
     const routeName = LEGACY_ROUTE_MAP[pageName];

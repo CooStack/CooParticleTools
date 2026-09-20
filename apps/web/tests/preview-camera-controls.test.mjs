@@ -8,7 +8,7 @@ const previewSource = readFileSync(
   'utf8'
 );
 const legacyAdaptiveGridSource = readFileSync(
-  new URL('../public/legacy/assets/shared/js/adaptive-grid.js', import.meta.url),
+  new URL('../src/modules/preview/editor/adaptive-grid.ts', import.meta.url),
   'utf8'
 );
 const canvasSource = readFileSync(

@@ -1,7 +1,7 @@
 /*
  * Progressive enhancement for selects rendered by the Vue shell.
  *
- * The legacy builders already share the implementation in public/ so keep one
+ * Editor documents share the implementation in modules/controls, keeping one
  * runtime copy instead of forking the dropdown behaviour. The native select
  * remains in the DOM (and therefore keeps Vue's v-model/change contract); only
  * its popup is replaced with the themed listbox.
@@ -16,11 +16,7 @@ const pendingRefreshTargets = new Set();
 
 async function loadInstaller() {
   if (!installerPromise) {
-    const moduleUrl = new URL(
-      'legacy/assets/shared/js/custom-select.js?v=20260828_2',
-      document.baseURI
-    ).href;
-    installerPromise = import(/* @vite-ignore */ moduleUrl)
+    installerPromise = import('../controls/custom-select.ts')
       .then((module) => ({
         install: module.installCustomSelects,
         refresh: module.refreshCustomSelect,

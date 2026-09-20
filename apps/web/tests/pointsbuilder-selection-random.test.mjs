@@ -6,11 +6,11 @@ import {
   resolveBezierBoxSelectionLevel,
   selectionRectIntersects,
   shouldUseFocusedPointColor
-} from '../public/legacy/assets/points_builder/js/card-selection.js';
+} from '../src/modules/pointsbuilder/editor/card-selection.ts';
 import {
   getRandomPresetGroupOptions,
   pickRandomPresetIdsForGroup
-} from '../public/legacy/assets/points_builder/js/preset-random.js';
+} from '../src/modules/pointsbuilder/editor/preset-random.ts';
 
 function fakeElement(classes = [], parentElement = null, options = {}) {
   const values = new Set(classes);

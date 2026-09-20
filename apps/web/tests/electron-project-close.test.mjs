@@ -31,7 +31,7 @@ test('project pages can respond to asynchronous close requests', async () => {
 test('file-backed editors inspect dirty state and save before closing', async () => {
   const [generator, legacyFrame] = await Promise.all([
     readFile(new URL('../src/pages/GeneratorPage.vue', import.meta.url), 'utf8'),
-    readFile(new URL('../src/components/LegacyPageFrame.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/EditorPageFrame.vue', import.meta.url), 'utf8'),
   ]);
 
   for (const source of [generator, legacyFrame]) {

@@ -1,7 +1,7 @@
 <template>
-  <LegacyPageFrame page="composition_builder.html" title="Composition 构建器" />
+  <EditorPageFrame page="composition_builder.html" title="Composition 构建器" />
 </template>
 
 <script setup>
-import LegacyPageFrame from '../components/LegacyPageFrame.vue';
+import EditorPageFrame from '../components/EditorPageFrame.vue';
 </script>

@@ -15,7 +15,7 @@ const base = process.env.WORKSPACE_TEST_URL || 'http://127.0.0.1:5175';
     page.on('pageerror', error => errors.push(error.message));
     for (const url of ['/generator', '/composition', '/pointsbuilder', '/shader-builder']) {
       await page.goto(base + url);
-      const ui = url === '/generator' ? page : page.frameLocator('.legacy-page-frame');
+      const ui = url === '/generator' ? page : page.frameLocator('.editor-page-frame');
       await ui.locator('[data-workspace-window="preview"] canvas').first().waitFor();
       await ui.getByRole('button', { name: '工作区', exact: true }).click();
       await ui.getByRole('button', { name: '自由布局', exact: true }).click();

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WorkspaceStore, WorkspaceWindow, parseWorkspace, validateLayouts, WORKSPACE_KEY } from '../public/legacy/assets/shared/js/workspace-model.js';
-import { constrainDockBounds, resizeDockBounds } from '../public/legacy/assets/shared/js/workspace-geometry.js';
+import { WorkspaceStore, WorkspaceWindow, parseWorkspace, validateLayouts, WORKSPACE_KEY } from '../src/modules/workspace/workspace-model.ts';
+import { constrainDockBounds, resizeDockBounds } from '../src/modules/workspace/workspace-geometry.ts';
 
 const memory = () => {
   const values = new Map();

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { createNodeHelpers } from '../public/legacy/assets/points_builder/js/nodes.js';
+import { createNodeHelpers } from '../src/modules/pointsbuilder/editor/nodes.ts';
 import {
   computeAxisMeasureResult,
   constrainMeasurePoint,
   resolveNearestMeasureAxis
-} from '../public/legacy/assets/src/js/shared/preview-distance-tool.js';
+} from '../src/modules/preview/distance-tool.ts';
 
 test('axis measurement chooses only the nearest axis allowed by the active plane', () => {
   const anchor = { x: 1, y: 4, z: 2 };
@@ -73,7 +73,7 @@ test('offset mirror is applied once across nested local builder coordinates', ()
 
 test('PointsBuilder wires M measurement axes, guide creation, and midpoint mirror state', async () => {
   const source = await readFile(
-    new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url),
+    new URL('../src/modules/pointsbuilder/editor/main.ts', import.meta.url),
     'utf8'
   );
 

@@ -1,6 +1,7 @@
 const { chromium } = require('C:/Users/CooStack/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const base = (process.env.COO_TEST_URL || 'http://127.0.0.1:7597').replace(/\/$/, '');
 
 (async () => {
   const browser = await chromium.launch({ headless: true, channel: 'msedge', args: ['--enable-webgl', '--ignore-gpu-blocklist'] });
@@ -8,7 +9,8 @@ const fs = require('node:fs');
   try {
     const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
     page.on('pageerror', (error) => errors.push(error.message));
-    await page.goto('http://127.0.0.1:5176/legacy/composition_builder.html?__perfDebug=1');
+    await page.goto(`${base}/editors/composition_builder.html?__perfDebug=1`);
+    await page.waitForFunction(() => document.documentElement.dataset.editorReady === 'true');
     await page.waitForFunction(() => !!globalThis.__compositionBuilderApp);
     await page.getByRole('button', { name: '添加合成', exact: true }).click();
     await page.locator('.composition-tree-row.selected').getByRole('button', { name: '添加子卡片', exact: true }).click();

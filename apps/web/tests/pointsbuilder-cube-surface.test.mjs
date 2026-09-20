@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import '../public/legacy/assets/src/js/compat/legacy-utils.global.js';
-import { normalizeEmbeddedPointsBuilderState } from '../public/legacy/assets/composition_builder/js/model.js';
+import '../src/modules/editor-host/utils.global.ts';
+import { normalizeEmbeddedPointsBuilderState } from '../src/modules/composition/editor/model.ts';
 import {
   emitBuilderKotlinFromState,
   evaluateBuilderState,
   normalizeBuilderState
-} from '../public/legacy/assets/emitter_generator/js/points_builder_bridge.js';
-import { createKindDefs } from '../public/legacy/assets/points_builder/js/kinds.js';
+} from '../src/modules/generator/editor/points_builder_bridge.ts';
+import { createKindDefs } from '../src/modules/pointsbuilder/editor/kinds.ts';
 import { generateCompositionKotlin, collectCompositionPreviewPoints } from '../src/modules/composition/codegen.js';
 import { createCompositionProject } from '../src/modules/composition/defaults.js';
 import { generateEmitterKotlin } from '../src/modules/generator/codegen.js';
@@ -199,7 +199,7 @@ test('legacy PointsBuilder applies and emits final-count ball cards', () => {
 
 test('legacy PointsBuilder exposes final-count ball card controls', () => {
   const source = readFileSync(
-    new URL('../public/legacy/assets/points_builder/js/cards.js', import.meta.url),
+    new URL('../src/modules/pointsbuilder/editor/cards.ts', import.meta.url),
     'utf8'
   );
   const editor = source.match(/case "add_ball_surface":[\s\S]*?break;/)?.[0] || '';
@@ -214,7 +214,7 @@ test('legacy PointsBuilder exposes final-count ball card controls', () => {
 
 test('legacy PointsBuilder exposes cube-surface card controls', () => {
   const source = readFileSync(
-    new URL('../public/legacy/assets/points_builder/js/cards.js', import.meta.url),
+    new URL('../src/modules/pointsbuilder/editor/cards.ts', import.meta.url),
     'utf8'
   );
   const editor = source.match(/case "add_cube_surface":[\s\S]*?break;/)?.[0] || '';
@@ -325,17 +325,17 @@ test('ball variants flow through Composition and Emitter previews and Kotlin', (
   assert.match(generatorKotlin, /\.addBallVolume\(4\.0, 7\)/);
 });
 
-test('Composition and Emitter load the versioned shared PointsBuilder kinds', () => {
+test('Composition and Emitter load the same bundled PointsBuilder kinds', () => {
   const compositionSource = readFileSync(
-    new URL('../public/legacy/assets/composition_builder/js/main.js', import.meta.url),
+    new URL('../src/modules/composition/editor/main.ts', import.meta.url),
     'utf8'
   );
   const emitterBridgeSource = readFileSync(
-    new URL('../public/legacy/assets/emitter_generator/js/points_builder_bridge.js', import.meta.url),
+    new URL('../src/modules/generator/editor/points_builder_bridge.ts', import.meta.url),
     'utf8'
   );
 
-  assert.match(compositionSource, /points_builder\/js\/kinds\.js\?v=20260828_1/);
-  assert.match(emitterBridgeSource, /points_builder\/js\/kinds\.js\?v=20260828_1/);
+  assert.match(compositionSource, /from "\.\.\/\.\.\/pointsbuilder\/editor\/kinds\.ts"/);
+  assert.match(emitterBridgeSource, /from "\.\.\/\.\.\/pointsbuilder\/editor\/kinds\.ts"/);
   assert.match(emitterBridgeSource, /normalizePointsBuilderState/);
 });

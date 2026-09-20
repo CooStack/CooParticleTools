@@ -63,7 +63,7 @@ import {
   normalizeGeneratorLongValue,
   parseGeneratorVectorValue,
   updateGeneratorVectorComponent
-} from '../modules/generator/parameter-values.js';
+} from '../modules/generator/parameter-values.ts';
 
 const props = defineProps({
   item: { type: Object, required: true },

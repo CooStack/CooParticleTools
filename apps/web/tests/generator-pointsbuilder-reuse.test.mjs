@@ -8,13 +8,13 @@ import { builderFormatters, generatePointsBuilderKotlin } from '../src/modules/p
 import { normalizePointsBuilderProject } from '../src/modules/pointsbuilder/defaults.js';
 import { applyNoiseOffset, buildFourierSeries } from '../src/modules/pointsbuilder/geometry.js';
 import { POINTS_NODE_KINDS } from '../src/modules/pointsbuilder/kinds.js';
-import { createBuilderTools as createLegacyBuilderTools } from '../public/legacy/assets/points_builder/js/builder.js';
-import { createKindDefs as createLegacyKindDefs } from '../public/legacy/assets/points_builder/js/kinds.js';
+import { createBuilderTools as createLegacyBuilderTools } from '../src/modules/pointsbuilder/editor/builder.ts';
+import { createKindDefs as createLegacyKindDefs } from '../src/modules/pointsbuilder/editor/kinds.ts';
 import {
   expressionValueTypeForRow,
   filterExpressionSuggestionsByType,
   filterVectorSuggestionsByType
-} from '../public/legacy/assets/points_builder/js/cards.js';
+} from '../src/modules/pointsbuilder/editor/cards.ts';
 import {
   createGeneratorPointsBuilderVariableContext,
   createGeneratorPointsBuilderSnapshot,
@@ -194,9 +194,9 @@ function read(relativePath) {
 
 test('generator PointsBuilder route reuses the standard PointsBuilder page', () => {
   const pageSource = read('../src/pages/GeneratorPointsBuilderPage.vue');
-  const pointsBuilderHtml = read('../public/legacy/pointsbuilder.html');
-  const pointsBuilderEntry = read('../public/legacy/assets/src/js/pages/pointsbuilder.page.js');
-  const legacyGenerator = read('../public/legacy/assets/emitter_generator/js/generate.js');
+  const pointsBuilderHtml = read('../src/pages/pointsbuilder/PointsBuilderEditor.vue');
+  const pointsBuilderEntry = read('../src/modules/pointsbuilder/editor/pointsbuilder.entry.ts');
+  const legacyGenerator = read('../src/modules/generator/editor/generate.ts');
 
   assert.match(pageSource, /page="pointsbuilder\.html"/);
   assert.match(pageSource, /:manage-project="false"/);
@@ -204,7 +204,7 @@ test('generator PointsBuilder route reuses the standard PointsBuilder page', () 
   assert.match(pointsBuilderHtml, /id="btnPointsBuilderHome"/);
   assert.match(pointsBuilderHtml, /id="btnPointsBuilderEmitterReturn"/);
   assert.match(pointsBuilderEntry, /pointsBuilderContext/);
-  assert.match(pointsBuilderEntry, /emitter-pointsbuilder-bootstrap\.page\.js/);
+  assert.match(pointsBuilderEntry, /import\("\.\/emitter-context\.ts"\)/);
   assert.match(legacyGenerator, /window\.location\.href = `\.\/pointsbuilder\.html/);
   assert.doesNotMatch(legacyGenerator, /assets\/emitter_generator\/pointsbuilder\.html/);
   assert.match(
@@ -212,7 +212,7 @@ test('generator PointsBuilder route reuses the standard PointsBuilder page', () 
     /localStorage\.setItem\(\s*GENERATOR_POINTS_BUILDER_VARIABLE_CONTEXT_KEY,[\s\S]*?if \(shouldReuseGeneratorPointsBuilderDraft/
   );
   assert.equal(
-    existsSync(new URL('../public/legacy/assets/emitter_generator/pointsbuilder.html', import.meta.url)),
+    existsSync(new URL('../public/editors/assets/emitter_generator/pointsbuilder.html', import.meta.url)),
     false
   );
 });
@@ -490,7 +490,7 @@ test('legacy-only PointsBuilder transforms and masks preserve execution order', 
 });
 
 test('legacy addBall editor writes the countPow parameter used by preview and Kotlin', () => {
-  const source = read('../public/legacy/assets/points_builder/js/cards.js');
+  const source = read('../src/modules/pointsbuilder/editor/cards.ts');
   const editor = source.match(/case "add_ball":[\s\S]*?break;/)?.[0] || '';
   assert.match(editor, /inputNum\(p\.countPow/);
   assert.match(editor, /p\.countPow = v/);

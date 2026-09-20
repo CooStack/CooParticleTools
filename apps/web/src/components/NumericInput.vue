@@ -14,8 +14,8 @@
       :max="max"
       :role="long ? undefined : 'spinbutton'"
       :aria-valuenow="long || !Number.isFinite(Number(draftValue)) ? undefined : String(Number(draftValue))"
-      :aria-valuemin="long ? undefined : min"
-      :aria-valuemax="long ? undefined : max"
+      :aria-valuemin="long || min === undefined ? undefined : Number(min)"
+      :aria-valuemax="long || max === undefined ? undefined : Number(max)"
       autocomplete="off"
       @input="handleInput"
       @blur="commit"
@@ -37,9 +37,12 @@
   </div>
 </template>
 
-<script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
-import { calculateGeneratorNumericScrubValue, normalizeGeneratorLongValue } from '../modules/generator/parameter-values.js';
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch, type PropType } from 'vue';
+import { calculateGeneratorNumericScrubValue, normalizeGeneratorLongValue } from '../modules/generator/parameter-values.ts';
+
+type NumericValue = string | number;
+interface ScrubState { startY: number; startValue: number; active: boolean }
 
 const props = defineProps({
   modelValue: { type: [String, Number], default: '' },
@@ -51,15 +54,19 @@ const props = defineProps({
   scrub: { type: Boolean, default: true },
   disabled: { type: Boolean, default: false },
   placeholder: { type: String, default: '' },
-  ariaLabel: { type: String, default: '' }
+  ariaLabel: { type: String, default: '' },
+  normalizeInput: { type: Function as PropType<(value: NumericValue) => NumericValue>, default: undefined }
 });
 
-const emit = defineEmits(['update:modelValue', 'commit']);
-const inputRef = ref(null);
+const emit = defineEmits<{
+  'update:modelValue': [value: NumericValue];
+  commit: [value: NumericValue];
+}>();
+const inputRef = ref<HTMLInputElement | null>(null);
 const draftValue = ref(String(props.modelValue ?? ''));
 const editing = ref(false);
 const lastCommitted = ref(String(props.modelValue ?? ''));
-let scrubState = null;
+let scrubState: ScrubState | null = null;
 
 const inputType = computed(() => props.long ? 'text' : 'number');
 const canStep = computed(() => props.scrub && !props.disabled && isNumericDraft(draftValue.value));
@@ -71,13 +78,16 @@ watch(() => props.modelValue, (value) => {
   }
 });
 
-function handleInput(event) {
+function handleInput(event: Event): void {
+  if (!(event.target instanceof HTMLInputElement)) return;
   editing.value = true;
-  draftValue.value = event.target.value;
+  const value = event.target.value;
+  draftValue.value = String(props.normalizeInput ? props.normalizeInput(value) : value);
+  if (props.normalizeInput) event.target.value = draftValue.value;
   emit('update:modelValue', draftValue.value);
 }
 
-function normalizedValue(value) {
+function normalizedValue(value: NumericValue): NumericValue {
   const text = String(value ?? '').trim();
   if (!text) return '';
   const numeric = Number(text);
@@ -87,17 +97,17 @@ function normalizedValue(value) {
   return numeric;
 }
 
-function isNumericDraft(value) {
+function isNumericDraft(value: NumericValue): boolean {
   return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(String(value ?? '').trim());
 }
 
-function scrubStep() {
+function scrubStep(): number {
   const numericStep = Math.abs(Number(props.step));
   if (props.integer) return Math.max(Number.isFinite(numericStep) && numericStep > 0 ? numericStep : 1, 1);
   return Number.isFinite(numericStep) && numericStep > 0 ? numericStep : 0.01;
 }
 
-function commit() {
+function commit(): void {
   const next = normalizedValue(draftValue.value);
   const serialized = String(next ?? '');
   if (!editing.value && serialized === lastCommitted.value) return;
@@ -108,7 +118,7 @@ function commit() {
   emit('commit', next);
 }
 
-function stepValue(direction) {
+function stepValue(direction: number): void {
   if (props.disabled || !canStep.value) return;
   const next = calculateGeneratorNumericScrubValue(Number(draftValue.value), direction, {
     step: scrubStep(),
@@ -123,10 +133,10 @@ function stepValue(direction) {
   emit('commit', value);
 }
 
-function startStepperScrub(event) {
+function startStepperScrub(event: PointerEvent): void {
   if (event.button !== 0 || !canStep.value) return;
   event.preventDefault();
-  event.currentTarget?.setPointerCapture?.(event.pointerId);
+  if (event.currentTarget instanceof HTMLElement) event.currentTarget.setPointerCapture?.(event.pointerId);
   scrubState = {
     startY: event.clientY,
     startValue: Number(draftValue.value),
@@ -137,7 +147,7 @@ function startStepperScrub(event) {
   window.addEventListener('pointercancel', finishScrub, { once: true });
 }
 
-function moveScrub(event) {
+function moveScrub(event: PointerEvent): void {
   if (!scrubState) return;
   const pixels = scrubState.startY - event.clientY;
   if (!scrubState.active && Math.abs(pixels) < 2) return;
@@ -156,7 +166,7 @@ function moveScrub(event) {
   emit('update:modelValue', value);
 }
 
-function finishScrub(event) {
+function finishScrub(event?: PointerEvent): void {
   if (!scrubState) return;
   const active = scrubState.active;
   scrubState = null;
@@ -169,7 +179,7 @@ function finishScrub(event) {
   }
 }
 
-function cancelScrub() {
+function cancelScrub(): void {
   if (!scrubState) return;
   scrubState = null;
   window.removeEventListener('pointermove', moveScrub);
@@ -177,7 +187,7 @@ function cancelScrub() {
   window.removeEventListener('pointercancel', finishScrub);
 }
 
-function handleKeydown(event) {
+function handleKeydown(event: KeyboardEvent): void {
   if (event.key === 'Enter') {
     event.preventDefault();
     commit();

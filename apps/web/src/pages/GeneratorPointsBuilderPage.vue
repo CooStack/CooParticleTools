@@ -1,5 +1,5 @@
 <template>
-  <LegacyPageFrame
+  <EditorPageFrame
     page="pointsbuilder.html"
     title="发射器 PointsBuilder"
     :frame-query="frameQuery"
@@ -12,7 +12,7 @@
 <script setup>
 import { computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import LegacyPageFrame from '../components/LegacyPageFrame.vue';
+import EditorPageFrame from '../components/EditorPageFrame.vue';
 import { createGeneratorProject, normalizeGeneratorProject } from '../modules/generator/defaults.js';
 import {
   createGeneratorPointsBuilderSnapshot,

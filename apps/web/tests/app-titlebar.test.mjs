@@ -36,7 +36,7 @@ test('full-height surfaces reserve room for the app chrome', async () => {
   // A surface still pinned to a bare 100vh would overflow behind the title bar.
   for (const file of [
     '../src/assets/styles/layout.css',
-    '../src/components/LegacyPageFrame.vue',
+    '../src/components/EditorPageFrame.vue',
     '../src/pages/WorkbenchPage.vue',
     '../src/pages/PluginsPage.vue',
     '../src/pages/GeneratorPage.vue',
@@ -66,17 +66,17 @@ test('the shell keeps the native overlay on the page colours', async () => {
 
 test('builders tell the shell which theme they switched to', async () => {
   const builders = [
-    '../public/legacy/assets/composition_builder/js/main.js',
-    '../public/legacy/assets/points_builder/js/main.js',
-    '../public/legacy/assets/shader_builder/js/settings.js',
-    '../public/legacy/assets/emitter_generator/js/settings.js'
+    '../src/modules/composition/editor/main.ts',
+    '../src/modules/pointsbuilder/editor/main.ts',
+    '../src/modules/shaderbuilder/editor/settings.ts',
+    '../src/modules/generator/editor/settings.ts'
   ];
   for (const builder of builders) {
     const source = await read(builder);
     assert.match(source, /coo-legacy-theme/, `${builder} does not broadcast its theme`);
   }
 
-  const frame = await read('../src/components/LegacyPageFrame.vue');
+  const frame = await read('../src/components/EditorPageFrame.vue');
   assert.match(frame, /coo-legacy-theme/);
   assert.match(frame, /function applyHostTheme/);
   // Leaving a builder must not leave its theme on the workbench.

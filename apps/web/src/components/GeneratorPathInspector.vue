@@ -109,7 +109,7 @@ import VectorInput from './VectorInput.vue';
 import CollapsibleCard from './CollapsibleCard.vue';
 import GeneratorPathBinding from './GeneratorPathBinding.vue';
 import { refreshShellCustomSelects } from '../modules/theme/custom-select.js';
-import { parseGeneratorVectorValue, formatGeneratorVectorValue } from '../modules/generator/parameter-values.js';
+import { parseGeneratorVectorValue, formatGeneratorVectorValue } from '../modules/generator/parameter-values.ts';
 import { createPathPresets, importPathPresets, exportPathPresets, buildPathSampler, evaluateParticlePath, pathConflicts, enableParticlePath, movePathPoint, movePathPoints, validateParticlePath, pathBackendErrors, linearizeParticlePath } from '../modules/generator/path.js';
 
 const props = defineProps({ project: Object, card: Object, selection: Object, draft: Object, panel: String, addShortcut: String });

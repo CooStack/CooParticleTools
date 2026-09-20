@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { documentShell, readDocumentTemplate } from './editor-migration-helpers.mjs';
 import {
   GENERATOR_THEME_OPTIONS,
   normalizeGeneratorProject
 } from '../src/modules/generator/defaults.js';
-import { GLASS_THEMES, normalizeWorkbenchTheme } from '../public/legacy/assets/composition_builder/js/theme.js';
+import { GLASS_THEMES, normalizeWorkbenchTheme } from '../src/modules/composition/editor/theme.ts';
 
 const FLAT_THEMES = ['dark-1', 'light-1'];
 
@@ -43,7 +44,7 @@ test('generator preserves glass themes through normalization', () => {
 
 test('composition theme selector offers the flat and glass themes', async () => {
   const html = await readFile(
-    new URL('../public/legacy/composition_builder.html', import.meta.url),
+    new URL('../src/pages/composition/CompositionEditor.vue', import.meta.url),
     'utf8'
   );
   const select = html.match(/<select id="themeSelect"[\s\S]*?<\/select>/)?.[0] || '';
@@ -74,14 +75,14 @@ test('every page that can select a glass theme also loads the glass stylesheet',
     'assets/composition_builder/bezier_tool.html'
   ];
   for (const page of pages) {
-    const html = await readFile(new URL(`../public/legacy/${page}`, import.meta.url), 'utf8');
+    const html = documentShell(page);
     assert.match(html, /glass-theme\.css/, `${page} does not load glass-theme.css`);
   }
 });
 
 test('the glass stylesheet defines all eight variants', async () => {
   const css = await readFile(
-    new URL('../public/legacy/assets/shared/css/glass-theme.css', import.meta.url),
+    new URL('../public/editors/assets/shared/css/glass-theme.css', import.meta.url),
     'utf8'
   );
   // Variants are composed from a mode block plus a hue block rather than eight
@@ -105,7 +106,7 @@ test('the pixel skin is gone and no page still links it', async () => {
     'assets/composition_builder/bezier_tool.html'
   ];
   for (const page of pages) {
-    const html = await readFile(new URL(`../public/legacy/${page}`, import.meta.url), 'utf8');
+    const html = documentShell(page) + await readDocumentTemplate(page);
     assert.doesNotMatch(html, /minecraft-theme\.css/, `${page} still links the pixel skin`);
     assert.doesNotMatch(html, /data-mc-theme/, `${page} still sets data-mc-theme`);
   }
@@ -116,7 +117,7 @@ test('preview colors survive the pixel skin removal', async () => {
   // points_builder/js/main.js, so both themes must still define them now that
   // minecraft-theme.css no longer supplies a fallback.
   const css = await readFile(
-    new URL('../public/legacy/assets/points_builder/css/style.css', import.meta.url),
+    new URL('../public/editors/assets/points_builder/css/style.css', import.meta.url),
     'utf8'
   );
   for (const theme of ['dark-1', 'light-1']) {
@@ -127,7 +128,7 @@ test('preview colors survive the pixel skin removal', async () => {
 
   // The glass variants supply them from their mode blocks instead.
   const glass = await readFile(
-    new URL('../public/legacy/assets/shared/css/glass-theme.css', import.meta.url),
+    new URL('../public/editors/assets/shared/css/glass-theme.css', import.meta.url),
     'utf8'
   );
   for (const mode of ['dark', 'light']) {
@@ -139,7 +140,7 @@ test('preview colors survive the pixel skin removal', async () => {
 
 test('the glass token chain is complete and symmetric across modes', async () => {
   const css = await readFile(
-    new URL('../public/legacy/assets/shared/css/glass-theme.css', import.meta.url),
+    new URL('../public/editors/assets/shared/css/glass-theme.css', import.meta.url),
     'utf8'
   );
 
@@ -178,15 +179,16 @@ test('the glass token chain is complete and symmetric across modes', async () =>
 test('composition Bezier tool inherits the active workbench theme', async () => {
   const [mainSource, toolSource] = await Promise.all([
     readFile(
-      new URL('../public/legacy/assets/composition_builder/js/main.js', import.meta.url),
+      new URL('../src/modules/composition/editor/main.ts', import.meta.url),
       'utf8'
     ),
     readFile(
-      new URL('../public/legacy/assets/src/js/pages/composition-bezier-tool.page.js', import.meta.url),
+      new URL('../src/modules/composition/bezier/useCompositionBezier.ts', import.meta.url),
       'utf8'
     )
   ]);
 
   assert.match(mainSource, /theme:\s*normalizeWorkbenchTheme\(this\.state\.settings\.theme\)/);
-  assert.match(toolSource, /document\.body\.setAttribute\("data-theme", theme\)/);
+  assert.match(toolSource, /document\.body\.setAttribute\('data-theme', parsed\.theme\)/);
+  assert.match(toolSource, /document\.body\.setAttribute\('data-theme', previousTheme\)/);
 });

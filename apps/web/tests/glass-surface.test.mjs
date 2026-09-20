@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { documentShell, readDocumentTemplate } from './editor-migration-helpers.mjs';
 import {
   DEFAULT_GLASS_SURFACE,
   GLASS_SURFACE_KEY,
   GLASS_SURFACE_LIMITS,
   normalizeGlassSurface
-} from '../public/legacy/assets/shared/js/glass-surface.js';
+} from '../src/modules/theme/editor/glass-surface.ts';
 
 const read = (relative) => readFile(new URL(relative, import.meta.url), 'utf8');
-const readGlassCss = () => read('../public/legacy/assets/shared/css/glass-theme.css');
+const readGlassCss = () => read('../public/editors/assets/shared/css/glass-theme.css');
 
 const LEGACY_PAGES = [
   'composition_builder.html',
@@ -20,11 +21,11 @@ const LEGACY_PAGES = [
 ];
 
 const PAGE_ENTRIES = [
-  'composition-builder.page.js',
-  'composition-pointsbuilder.page.js',
-  'generator.page.js',
-  'pointsbuilder.page.js',
-  'shader-builder.page.js'
+  'composition/editor/composition.entry.ts',
+  'pointsbuilder/editor/composition.entry.ts',
+  'generator/editor/generator.entry.ts',
+  'pointsbuilder/editor/pointsbuilder.entry.ts',
+  'shaderbuilder/editor/shader.entry.ts'
 ];
 
 /**
@@ -370,7 +371,7 @@ test('the pointer listener does not force a layout on every frame', async () => 
    * marks it dirty.
    */
   for (const file of [
-    '../public/legacy/assets/shared/js/glass-surface.js',
+    '../src/modules/theme/editor/glass-surface.ts',
     '../src/modules/theme/glass-surface.js'
   ]) {
     const source = await read(file);
@@ -390,7 +391,7 @@ test('the pointer listener does not force a layout on every frame', async () => 
 
 test('every tool that can pick a theme can also tune the glass', async () => {
   for (const page of LEGACY_PAGES) {
-    const html = await read(`../public/legacy/${page}`);
+    const html = await readDocumentTemplate(page);
     assert.match(html, /data-glass-pref="blur"/, `${page} is missing the blur slider`);
     assert.match(html, /data-glass-pref="frost"/, `${page} is missing the frost slider`);
     // The row is hidden under the flat themes, which is what this class keys off.
@@ -407,17 +408,16 @@ test('every tool that can pick a theme can also tune the glass', async () => {
 
 test('every legacy page installs the shared glass runtime', async () => {
   for (const entry of PAGE_ENTRIES) {
-    const source = await read(`../public/legacy/assets/src/js/pages/${entry}`);
-    assert.match(source, /shared\/js\/glass-surface\.js/, `${entry} should import the shared module`);
+    const source = await read(`../src/modules/${entry}`);
+    assert.match(source, /theme\/editor\/glass-surface\.ts/, `${entry} should import the shared module`);
     assert.match(source, /installGlassSurface\(\)/, `${entry} should install it`);
   }
 });
 
 test('the Vue copy of the store agrees with the legacy one', async () => {
   /*
-   * Two copies exist for the same reason the theme has two: the legacy builders
-   * live under public/ and cannot import from src/. They must agree, or the same
-   * slider would clamp differently depending on which tool you opened.
+   * The compatibility runtime and Vue module still expose separate entry points.
+   * They must agree, or the same slider would clamp differently across tools.
    */
   const vue = await read('../src/modules/theme/glass-surface.js');
 
@@ -553,7 +553,7 @@ test('every tool offers exactly the canonical theme list', async () => {
   const canonical = THEME_OPTIONS.map((theme) => theme.id);
 
   for (const page of LEGACY_PAGES) {
-    const html = await read(`../public/legacy/${page}`);
+    const html = await readDocumentTemplate(page);
     const at = html.indexOf('id="themeSelect"');
     assert.notEqual(at, -1, `${page} has no #themeSelect`);
     const block = html.slice(at, html.indexOf('</select>', at));
@@ -571,10 +571,10 @@ test('no tool keeps its own theme id list', async () => {
    * back as dark-1. One list, in the shared module.
    */
   for (const file of [
-    '../public/legacy/assets/points_builder/js/main.js',
-    '../public/legacy/assets/shader_builder/js/constants.js',
-    '../public/legacy/assets/shader_builder/js/settings.js',
-    '../public/legacy/assets/emitter_generator/js/settings.js'
+    '../src/modules/pointsbuilder/editor/main.ts',
+    '../src/modules/shaderbuilder/editor/constants.ts',
+    '../src/modules/shaderbuilder/editor/settings.ts',
+    '../src/modules/generator/editor/settings.ts'
   ]) {
     const source = await read(file);
     assert.doesNotMatch(
@@ -599,7 +599,7 @@ test('the two normalizers agree on every input', async () => {
    * be such an input: light-1 in a builder, dark-1 in the shell.
    */
   const [{ normalizeTheme, ALL_THEMES }, { normalizeThemeId, THEME_OPTIONS }] = await Promise.all([
-    import('../public/legacy/assets/shared/js/app-theme.js'),
+    import('../src/modules/theme/editor/app-theme.ts'),
     import('../src/modules/theme/options.js')
   ]);
 
@@ -635,7 +635,7 @@ test('no tool overrides the global theme with its own saved settings', async () 
    * guarded in app-theme.test.mjs: the theme is a device preference, so a payload
    * value may only be a fallback for a profile that has no global value yet.
    */
-  const source = await read('../public/legacy/assets/points_builder/js/main.js');
+  const source = await read('../src/modules/pointsbuilder/editor/main.ts');
   const at = source.indexOf('if (payload.theme)');
   assert.notEqual(at, -1, 'the payload theme branch should still exist');
   const branch = source.slice(at, at + 1200);
@@ -713,7 +713,7 @@ test('the custom dropdown keeps the native select contract', async () => {
    * drives the theme through `themeSelect.value` plus a 'change' listener, so the
    * original <select> has to stay in the DOM and keep emitting change.
    */
-  const source = await read('../public/legacy/assets/shared/js/custom-select.js');
+  const source = await read('../src/modules/controls/custom-select.ts');
 
   // A programmatic .value assignment does not fire change; it must be dispatched.
   assert.match(source, /dispatchEvent\(new Event\('change', \{ bubbles: true \}\)\)/);
@@ -731,7 +731,7 @@ test('the custom dropdown keeps the native select contract', async () => {
   assert.match(scrollHandler.slice(0, 400), /openInstance\.place\(\)/, 'scroll must reposition the panel');
 
   // Fixed positioning is what escapes the panels' `overflow: hidden`.
-  const css = await read('../public/legacy/assets/shared/css/custom-select.css');
+  const css = await read('../public/editors/assets/shared/css/custom-select.css');
   assert.match(css, /\.cp-select-panel\s*\{[^}]*position:\s*fixed/);
   // The modal itself is transformed, so a fixed descendant would use the modal
   // as its containing block. Portal the panel to <body> and keep clicks on the
@@ -741,7 +741,7 @@ test('the custom dropdown keeps the native select contract', async () => {
 
   // Every page that offers a theme must load the stylesheet.
   for (const page of LEGACY_PAGES) {
-    const html = await read(`../public/legacy/${page}`);
+    const html = documentShell(page);
     assert.match(html, /custom-select\.css/, `${page} does not load custom-select.css`);
   }
 });
@@ -754,10 +754,10 @@ test('every tool offers exactly the canonical theme list', async () => {
    * offered no glass variants at all, so with a glass theme active its select
    * matched nothing and touching it wrote a flat theme over the user's choice.
    */
-  const { ALL_THEMES } = await import('../public/legacy/assets/shared/js/app-theme.js');
+  const { ALL_THEMES } = await import('../src/modules/theme/editor/app-theme.ts');
 
   for (const page of LEGACY_PAGES) {
-    const html = await read(`../public/legacy/${page}`);
+    const html = await readDocumentTemplate(page);
     const at = html.indexOf('id="themeSelect"');
     assert.notEqual(at, -1, `${page} has no #themeSelect`);
     const block = html.slice(at, html.indexOf('</select>', at));
@@ -768,9 +768,9 @@ test('every tool offers exactly the canonical theme list', async () => {
 
   // And no tool may keep a private list that could drift again.
   for (const file of [
-    '../public/legacy/assets/points_builder/js/main.js',
-    '../public/legacy/assets/shader_builder/js/constants.js',
-    '../public/legacy/assets/emitter_generator/js/settings.js'
+    '../src/modules/pointsbuilder/editor/main.ts',
+    '../src/modules/shaderbuilder/editor/constants.ts',
+    '../src/modules/generator/editor/settings.ts'
   ]) {
     const source = stripComments(await read(file));
     assert.doesNotMatch(source, /['"]dark-2['"]/, `${file} still lists a retired theme id`);

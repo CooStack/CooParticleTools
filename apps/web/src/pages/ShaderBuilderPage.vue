@@ -1,7 +1,7 @@
 <template>
-  <LegacyPageFrame page="shader_builder.html" title="RendererAPI 着色器构建器" />
+  <EditorPageFrame page="shader_builder.html" title="RendererAPI 着色器构建器" />
 </template>
 
 <script setup>
-import LegacyPageFrame from '../components/LegacyPageFrame.vue';
+import EditorPageFrame from '../components/EditorPageFrame.vue';
 </script>

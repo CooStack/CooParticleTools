@@ -54,7 +54,7 @@ test('generator color picker and numeric scrub defer project writes until commit
 
 test('legacy emitter card clicks ignore shared custom-select controls', () => {
   const legacySource = readFileSync(
-    new URL('../public/legacy/assets/emitter_generator/js/generate.js', import.meta.url),
+    new URL('../src/modules/generator/editor/generate.ts', import.meta.url),
     'utf8'
   );
   assert.match(

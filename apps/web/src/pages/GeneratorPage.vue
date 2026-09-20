@@ -611,7 +611,7 @@ import GeneratorHotkeysModal from '../components/GeneratorHotkeysModal.vue';
 import CParticleForceEditor from '../components/CParticleForceEditor.vue';
 import CParticleResourceEditor from '../components/CParticleResourceEditor.vue';
 import CParticleMaskEditor from '../components/CParticleMaskEditor.vue';
-import { highlightKotlin } from '../utils/legacy-code-highlight.js';
+import { highlightKotlin } from '../utils/code-highlight.ts';
 import WorkspaceLayoutControls from '../components/WorkspaceLayoutControls.vue';
 import { onAppThemeChange, readAppTheme, watchAppTheme, writeAppTheme } from '../modules/theme/app-theme.js';
 import { refreshShellCustomSelects } from '../modules/theme/custom-select.js';
@@ -660,7 +660,7 @@ import {
   formatGeneratorVectorValue,
   filterGeneratorBindingsByType,
   filterGeneratorValueNameInput
-} from '../modules/generator/parameter-values.js';
+} from '../modules/generator/parameter-values.ts';
 import {
   collectGeneratorValueEntries,
   createGeneratorBindingResolver,
@@ -3800,7 +3800,7 @@ function normalizeVector(vector) {
 
 /*
  * Glass variants: the tokens themselves live in the shared
- * legacy/assets/shared/css/glass-theme.css (linked from index.html). These
+ * editors/assets/shared/css/glass-theme.css (linked from index.html). These
  * scoped rules only bridge the generator page's own variable names onto them —
  * scoped selectors carry a [data-v-*] attribute and would otherwise outrank the
  * shared sheet, including for the page backdrop.

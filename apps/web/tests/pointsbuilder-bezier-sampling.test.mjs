@@ -5,7 +5,7 @@ import {
   buildCubicBezier,
   generateEquidistantBezierCurveNodes
 } from '../src/modules/pointsbuilder/geometry.js';
-import { sampleAdaptiveBezierNodes } from '../public/legacy/assets/points_builder/js/bezier-sampling.js?v=20260826_1';
+import { sampleAdaptiveBezierNodes } from '../src/modules/pointsbuilder/editor/bezier-sampling.ts?v=20260826_1';
 
 const start = { x: 0, y: 0, z: 0 };
 const end = { x: 10, y: 0, z: 0 };

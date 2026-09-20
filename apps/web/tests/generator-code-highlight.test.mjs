@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { highlightKotlin } from '../src/utils/legacy-code-highlight.js';
+import { highlightKotlin } from '../src/utils/code-highlight.ts';
 
 test('Kotlin highlighter escapes source and emits syntax tokens', () => {
   const highlighted = highlightKotlin('class Demo { val text = "<script>"; fun run() = 12 }');
@@ -20,7 +20,7 @@ test('Generator code page renders highlighted Kotlin with scoped token styles', 
     'utf8'
   );
 
-  assert.match(source, /import \{ highlightKotlin \} from '\.\.\/utils\/legacy-code-highlight\.js';/);
+  assert.match(source, /import \{ highlightKotlin \} from '\.\.\/utils\/code-highlight\.ts';/);
   assert.match(source, /const highlightedKotlinOutput = computed\(\(\) => highlightKotlin\(kotlinOutput\.value\)\);/);
   assert.match(source, /<code v-html="highlightedKotlinOutput"><\/code>/);
   for (const token of ['kw', 'str', 'com', 'num', 'fn', 'type']) {

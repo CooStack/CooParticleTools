@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const mainUrl = new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url);
-const cardsUrl = new URL('../public/legacy/assets/points_builder/js/cards.js', import.meta.url);
-const filtersUrl = new URL('../public/legacy/assets/points_builder/js/filters.js', import.meta.url);
-const shortcutsUrl = new URL('../public/legacy/assets/points_builder/js/main-shortcuts.js', import.meta.url);
+const mainUrl = new URL('../src/modules/pointsbuilder/editor/main.ts', import.meta.url);
+const cardsUrl = new URL('../src/modules/pointsbuilder/editor/cards.ts', import.meta.url);
+const filtersUrl = new URL('../src/modules/pointsbuilder/editor/filters.ts', import.meta.url);
+const shortcutsUrl = new URL('../src/modules/pointsbuilder/editor/main-shortcuts.ts', import.meta.url);
 
 async function source(url) {
   return readFile(url, 'utf8');

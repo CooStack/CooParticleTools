@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { translationOf, translatedPoint, translatedBuilderExpression } from '../public/legacy/assets/composition_builder/js/translation.js';
-import { normalizeCompositionProject } from '../public/legacy/assets/composition_builder/js/model.js';
+import { translationOf, translatedPoint, translatedBuilderExpression } from '../src/modules/composition/editor/translation.ts';
+import { normalizeCompositionProject } from '../src/modules/composition/editor/model.ts';
 
 test('translations normalize finite local coordinates and preserve source points', () => {
   assert.deepEqual(translationOf({ translation: { x: 2, y: Infinity, z: '-3' } }), { x: 2, y: 0, z: -3 });

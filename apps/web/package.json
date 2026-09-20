@@ -8,15 +8,22 @@
     "build": "node ./scripts/build-safe.mjs",
     "build:github": "node ./scripts/build-safe.mjs",
     "preview": "vite preview",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "typecheck:entries": "vue-tsc --noEmit -p tsconfig.json",
+    "typecheck:domain": "tsc --noEmit -p tsconfig.domain.json",
+    "typecheck": "pnpm typecheck:entries && pnpm typecheck:domain"
   },
   "dependencies": {
     "three": "^0.183.2",
+    "three-editor": "npm:three@0.182.0",
     "vue": "^3.5.13",
     "vue-router": "^4.5.1"
   },
   "devDependencies": {
+    "@types/node": "^24.13.6",
     "@vitejs/plugin-vue": "^5.2.1",
-    "vite": "^6.2.2"
+    "typescript": "~5.9.3",
+    "vite": "^6.2.2",
+    "vue-tsc": "~3.1.8"
   }
 }

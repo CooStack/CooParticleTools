@@ -7,15 +7,15 @@ import {
   normalizePresetName,
   normalizePresetTreePath,
   validateCompositionPreset
-} from '../public/legacy/assets/composition_builder/js/preset_store.js';
-import { installCompositionPresetMethods } from '../public/legacy/assets/composition_builder/js/composition_preset_mixin.js';
-import { handleCompositionHistoryShortcut } from '../public/legacy/assets/composition_builder/js/history_hotkeys.js';
+} from '../src/modules/composition/editor/preset_store.ts';
+import { installCompositionPresetMethods } from '../src/modules/composition/editor/composition_preset_mixin.ts';
+import { handleCompositionHistoryShortcut } from '../src/modules/composition/editor/history_hotkeys.ts';
 import {
   cloneCompositionValue,
   normalizeCompositionCard,
   normalizeCompositionProject,
   normalizeCompositionShapeNode
-} from '../public/legacy/assets/composition_builder/js/model.js';
+} from '../src/modules/composition/editor/model.ts';
 
 function ids(prefix = 'id') {
   let index = 0;

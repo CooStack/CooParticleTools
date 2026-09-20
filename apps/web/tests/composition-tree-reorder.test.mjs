@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { reorderTreeSiblings } from '../public/legacy/assets/composition_builder/js/tree-reorder.js';
-import { renderVectorInput } from '../public/legacy/assets/shared/js/vector-input.js';
+import { reorderTreeSiblings } from '../src/modules/composition/editor/tree-reorder.ts';
+import { renderVectorInput } from '../src/modules/controls/vector-input.ts';
 
 function fixture() {
   const cards = [

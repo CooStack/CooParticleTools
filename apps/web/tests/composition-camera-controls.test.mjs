@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const source = readFileSync(
-  new URL('../public/legacy/assets/composition_builder/js/main.js', import.meta.url),
+  new URL('../src/modules/composition/editor/main.ts', import.meta.url),
   'utf8'
 );
 

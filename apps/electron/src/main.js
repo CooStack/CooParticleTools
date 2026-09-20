@@ -519,7 +519,7 @@ function shouldOpenExternally(rawUrl) {
 function isCompositionPointBuilderUrl(rawUrl) {
   try {
     const pathname = new URL(rawUrl).pathname;
-    return pathname.endsWith('/legacy/composition_pointsbuilder.html');
+    return /\/(?:legacy|editors)\/composition_pointsbuilder\.html$/.test(pathname);
   } catch {
     return false;
   }
@@ -528,7 +528,7 @@ function isCompositionPointBuilderUrl(rawUrl) {
 function isCompositionReferenceSamplerUrl(rawUrl) {
   try {
     const target = new URL(rawUrl);
-    return target.pathname.endsWith('/legacy/composition_builder.html')
+    return /\/(?:legacy|editors)\/composition_builder\.html$/.test(target.pathname)
       && target.searchParams.get('referenceSampler') === '1';
   } catch {
     return false;

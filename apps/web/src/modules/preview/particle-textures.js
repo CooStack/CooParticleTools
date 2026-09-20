@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 
 const FRAME_SIZE = 64;
-const LEGACY_BASE_URL = `${normalizeBase(import.meta.env.BASE_URL || '/')}legacy/`;
-const PARTICLE_DATA_INDEX_URL = `${LEGACY_BASE_URL}assets/particles/data/index.json`;
-const PARTICLE_DATA_BASE_URL = `${LEGACY_BASE_URL}assets/particles/data/`;
+const EDITOR_BASE_URL = `${normalizeBase(import.meta.env.BASE_URL || '/')}editors/`;
+const PARTICLE_DATA_INDEX_URL = `${EDITOR_BASE_URL}assets/particles/data/index.json`;
+const PARTICLE_DATA_BASE_URL = `${EDITOR_BASE_URL}assets/particles/data/`;
 
 const particleEntries = new Map();
 const readyCallbacks = new Set();
@@ -164,7 +164,7 @@ async function buildAtlas(entry) {
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
 
-  const results = await Promise.all(entry.textures.map((path) => loadImage(`${LEGACY_BASE_URL}${path}`)));
+  const results = await Promise.all(entry.textures.map((path) => loadImage(`${EDITOR_BASE_URL}${path}`)));
   let loadedFrames = 0;
   results.forEach((image, index) => {
     if (!image) return;

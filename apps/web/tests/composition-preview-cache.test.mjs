@@ -1,22 +1,27 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 import test from 'node:test';
-import { createExpressionRuntime } from '../public/legacy/assets/composition_builder/js/expression_runtime.js';
-import { computeAngleAnimatorAngle } from '../public/legacy/assets/composition_builder/js/preview_angle_animator.js';
-import { translatedPoint } from '../public/legacy/assets/composition_builder/js/translation.js';
+import { createExpressionRuntime } from '../src/modules/composition/editor/expression_runtime.ts';
+import { computeAngleAnimatorAngle } from '../src/modules/composition/editor/preview_angle_animator.ts';
+import { translatedPoint } from '../src/modules/composition/editor/translation.ts';
 
 const sourceUrl = new URL(
-  '../public/legacy/assets/composition_builder/js/preview_runtime_mixin.js',
+  '../src/modules/composition/editor/preview_runtime_mixin.ts',
   import.meta.url
 );
 const source = readFileSync(sourceUrl, 'utf8');
 const mainSource = readFileSync(
-  new URL('../public/legacy/assets/composition_builder/js/main.js', import.meta.url),
+  new URL('../src/modules/composition/editor/main.ts', import.meta.url),
   'utf8'
 );
-const executableSource = source
+const projectInspectorSource = readFileSync(
+  new URL('../src/components/composition/project/CompositionProjectInspector.vue', import.meta.url),
+  'utf8'
+);
+const executableSource = stripTypeScriptTypes(source)
   .replace(
-    /^import\s+\*\s+as\s+THREE[^\n]*\n/,
+    /^import\s+\*\s+as\s+THREE[^\n]*\n/m,
     'const THREE = { BufferAttribute: class BufferAttribute { constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.needsUpdate = false; } } };\n'
   )
   .replace(/^import\s+\{[\s\S]*?\}\s+from\s+"[^"]+";\r?\n/gm, '')
@@ -976,16 +981,16 @@ test('Sequenced GPU root condition uses replayed global age instead of becoming 
   assert.equal(attributes.aGpuMeta.array[1], 31);
   assert.equal(app.previewGpuActivePointCount, 0);
   assert.match(
-    mainSource,
-    /applyAnimateField\(item, t\.dataset\.compAnimateField, t\);\s*(?:\/\/[^\n]*\n\s*)?this\.afterValueMutate\(\{ rebuildPreview: true \}\);/
+    projectInspectorSource,
+    /data-comp-animate-field="condition"[\s\S]*?host\.updateAnimate\(index, 'condition', value\(\$event\)\)/
   );
   assert.match(
     mainSource,
-    /case "add-comp-animate"[\s\S]*?case "remove-comp-animate"[\s\S]*?const rebuildPreview = act === "add-comp-animate" \|\| act === "remove-comp-animate";/
+    /addProjectItem\(kind\)[\s\S]*?compositionAnimates\.push\(normalizeAnimate/
   );
   assert.match(
-    mainSource,
-    /if \(t\.dataset\.pf === "compositionType"\) \{[\s\S]*?this\.afterValueMutate\(\{ rebuildPreview: true, rerenderProject: true \}\);/
+    projectInspectorSource,
+    /data-pf="compositionType"[\s\S]*?@change="field\('compositionType', \$event\)"/
   );
 });
 
@@ -1315,7 +1320,10 @@ test('Sequenced preview keeps root angle-offset order aligned with generated rep
   assert.equal(app.previewRootVirtualTotal, 6);
 });
 
-test('preview rebuild requests coalesce and freeze lifecycle timing while queued', async () => {
+test('preview rebuild requests coalesce and freeze lifecycle timing while queued', (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let now = 500;
+  t.mock.method(performance, 'now', () => now);
   const app = new PreviewHarness();
   let builds = 0;
   app.buildPreviewNow = () => { builds += 1; };
@@ -1326,12 +1334,21 @@ test('preview rebuild requests coalesce and freeze lifecycle timing while queued
     app.rebuildPreview();
     app.rebuildPreview();
     assert.equal(app.previewBuildInProgress, true);
+    assert.equal(app.previewBuildQueued, true);
+    assert.equal(builds, 0);
     app.updatePreviewAnimation();
     assert.equal(app.previewAnimStart, 123);
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    now = 750;
+    // The stale request schedules a replacement callback. Drain both without
+    // racing that second callback against a real-time assertion deadline.
+    t.mock.timers.runAll();
     assert.equal(builds, 1);
     assert.equal(app.previewBuildInProgress, false);
-    assert.notEqual(app.previewAnimStart, 123);
+    assert.equal(app.previewBuildQueued, false);
+    assert.equal(app.previewBuildHandle, 0);
+    assert.equal(app.previewAnimStart, 750);
+    t.mock.timers.tick(1000);
+    assert.equal(builds, 1, 'no duplicate rebuild remains scheduled');
   } finally {
     if (previousWindow === undefined) delete globalThis.window;
     else globalThis.window = previousWindow;

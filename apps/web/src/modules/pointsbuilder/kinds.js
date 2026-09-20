@@ -1,5 +1,5 @@
 import { Vector3 } from 'three';
-import { readAffineMatrix, affineKotlin } from '../../../public/legacy/assets/points_builder/js/affine-transform.js';
+import { readAffineMatrix, affineKotlin } from './editor/affine-transform.ts';
 import {
   v,
   num,

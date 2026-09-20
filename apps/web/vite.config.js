@@ -1,5 +1,7 @@
 import { defineConfig, loadEnv } from 'vite';
 import vue from '@vitejs/plugin-vue';
+import { editorDocumentsPlugin } from './scripts/editor-documents.ts';
+import { codeTipSandboxPlugin } from './scripts/code-tip-sandbox.ts';
 
 function normalizeBase(rawBase = '/') {
   const text = String(rawBase || '/').trim();
@@ -27,7 +29,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: normalizeBase(env.VITE_APP_BASE || defaultBase),
-    plugins: [vue()],
+    plugins: [vue(), editorDocumentsPlugin(), codeTipSandboxPlugin()],
     server: {
       host: '0.0.0.0',
       port: 5173

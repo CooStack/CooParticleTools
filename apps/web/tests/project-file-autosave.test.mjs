@@ -28,7 +28,7 @@ test('desktop project creation requires a user-selected file location', async ()
 test('generator and legacy editors autosave file-backed project changes', async () => {
   const [generator, legacyFrame] = await Promise.all([
     readSource('../src/pages/GeneratorPage.vue'),
-    readSource('../src/components/LegacyPageFrame.vue'),
+    readSource('../src/components/EditorPageFrame.vue'),
   ]);
 
   assert.match(generator, /watch\(project,[\s\S]*?scheduleIndexedProjectSave\(\)/);
@@ -61,8 +61,8 @@ test('generator and legacy editors autosave file-backed project changes', async 
 test('composition and generator toolbars omit project import and export controls', async () => {
   const [generator, composition, compositionMain] = await Promise.all([
     readSource('../src/pages/GeneratorPage.vue'),
-    readSource('../public/legacy/composition_builder.html'),
-    readSource('../public/legacy/assets/composition_builder/js/main.js'),
+    readSource('../src/pages/composition/CompositionEditor.vue'),
+    readSource('../src/modules/composition/editor/main.ts'),
   ]);
 
   assert.doesNotMatch(generator, />导出 JSON<\/button>/);

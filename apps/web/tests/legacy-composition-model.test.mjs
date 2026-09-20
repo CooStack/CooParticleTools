@@ -9,8 +9,8 @@ import {
   normalizeCompositionShapeNode,
   getCompositionControllerVariableNameError,
   normalizeEmbeddedPointsBuilderState
-} from '../public/legacy/assets/composition_builder/js/model.js';
-import { normalizePointsBuilderState } from '../public/legacy/assets/points_builder/js/model.js';
+} from '../src/modules/composition/editor/model.ts';
+import { normalizePointsBuilderState } from '../src/modules/pointsbuilder/editor/model.ts';
 
 const perfProjectUrl = new URL(
   '../public/__perf__/MeteoriteMagicComposition.composition.json',

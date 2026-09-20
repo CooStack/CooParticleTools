@@ -1,17 +1,17 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import * as codeEditor from '../public/legacy/assets/composition_builder/js/code_editor.js';
+import * as codeEditor from '../src/modules/composition/editor/code_editor.ts';
 import {
   handleCompositionHistoryShortcut,
   isCompositionTextEditingTarget
-} from '../public/legacy/assets/composition_builder/js/history_hotkeys.js';
+} from '../src/modules/composition/editor/history_hotkeys.ts';
 
-const codeEditorUrl = new URL('../public/legacy/assets/composition_builder/js/code_editor.js', import.meta.url);
-const compositionMainUrl = new URL('../public/legacy/assets/composition_builder/js/main.js', import.meta.url);
-const compositionPresetUrl = new URL('../public/legacy/assets/composition_builder/js/composition_preset_mixin.js', import.meta.url);
-const compositionStyleUrl = new URL('../public/legacy/assets/composition_builder/css/style.css', import.meta.url);
-const compositionPageUrl = new URL('../public/legacy/composition_builder.html', import.meta.url);
+const codeEditorUrl = new URL('../src/modules/composition/editor/code_editor.ts', import.meta.url);
+const compositionMainUrl = new URL('../src/modules/composition/editor/main.ts', import.meta.url);
+const compositionPresetUrl = new URL('../src/modules/composition/editor/composition_preset_mixin.ts', import.meta.url);
+const compositionStyleUrl = new URL('../public/editors/assets/composition_builder/css/style.css', import.meta.url);
+const compositionPageUrl = new URL('../src/pages/composition/CompositionEditor.vue', import.meta.url);
 
 test('Composition completion is offered in code but suppressed in strings and comments', () => {
   assert.equal(typeof codeEditor.isJavaScriptCodeCompletionContext, 'function');
@@ -88,9 +88,10 @@ test('Composition shape navigation does not rebuild the preview', async () => {
 });
 
 test('Composition expression fields commit preview updates on blur instead of every input', async () => {
-  const [source, compileSource] = await Promise.all([
+  const [source, compileSource, projectSource] = await Promise.all([
     readFile(compositionMainUrl, 'utf8'),
-    readFile(new URL('../public/legacy/assets/composition_builder/js/code_compile_mixin.js', import.meta.url), 'utf8')
+    readFile(new URL('../src/modules/composition/editor/code_compile_mixin.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/components/composition/project/CompositionProjectInspector.vue', import.meta.url), 'utf8')
   ]);
 
   assert.match(source, /isDeferredExpressionTarget\(target\)/);
@@ -102,8 +103,7 @@ test('Composition expression fields commit preview updates on blur instead of ev
   assert.match(compileSource, /this\.flushDeferredExpressionRefresh\?\.\(target, \{ forceImmediate: true \}\)/);
   const controllerExprInputs = source.match(/<input class="[^\"]*expr-input[^\"]*"[^>]*data-(?:tree-node-cvar|cvar)-field="expr"/g) || [];
   assert.equal(controllerExprInputs.length, 4);
-  assert.match(source, /<input class="input expr-input"[^>]*data-var-field="value"/);
-  assert.match(source, /<input class="input expr-input"[^>]*data-const-field="value"/);
+  assert.match(projectSource, /class="input expr-input"[^>]*:value="item\.value"/);
   assert.match(source, /flushAllDeferredExpressionRefreshes\(\);\s*app\.saveStateNow\(\);/s);
 });
 
@@ -215,9 +215,10 @@ test('Composition card and child-node preset windows expose global preset manage
 });
 
 test('Legacy project iframe sends context without forwarding the load event as a window', async () => {
-  const source = await readFile(new URL('../src/components/LegacyPageFrame.vue', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../src/components/EditorPageFrame.vue', import.meta.url), 'utf8');
   assert.match(source, /@load="handleFrameLoad"/);
-  assert.match(source, /function handleFrameLoad\(\)\s*{\s*sendProjectContextToFrame\(\);/);
+  assert.match(source, /function handleFrameLoad\(\)\s*\{\s*const frameDocument = frameRef\.value\?\.contentDocument;\s*if \(frameDocument\?\.body\?\.dataset\.editorDocument\s*&& frameDocument\.documentElement\.dataset\.editorReady !== 'true'\) return;\s*sendProjectContextToFrame\(\);/);
+  assert.match(source, /if \(type === 'coo-editor-ready'\) \{\s*if \(event\.source === frameRef\.value\?\.contentWindow\) handleFrameLoad\(\);\s*return;/);
 });
 
 test('Composition history hotkeys bypass selects but preserve native text undo', async () => {
@@ -285,7 +286,7 @@ test('Composition history hotkeys bypass selects but preserve native text undo',
 
 test('deleting a Composition card records its history snapshot at the mutation boundary', async () => {
   const source = await readFile(
-    new URL('../public/legacy/assets/composition_builder/js/main.js', import.meta.url),
+    new URL('../src/modules/composition/editor/main.ts', import.meta.url),
     'utf8'
   );
   const deleteMethod = source.match(/deleteCardById\(cardId\) \{[\s\S]*?\n    \}/)?.[0] || '';
@@ -295,8 +296,8 @@ test('deleting a Composition card records its history snapshot at the mutation b
 
 test('Composition auto-save time slots live only in application preferences', async () => {
   const [html, source, preferencesModal] = await Promise.all([
-    readFile(new URL('../public/legacy/composition_builder.html', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/composition_builder/js/main.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/pages/composition/CompositionEditor.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/composition/editor/main.ts', import.meta.url), 'utf8'),
     readFile(new URL('../src/components/AppPreferencesModal.vue', import.meta.url), 'utf8')
   ]);
   const settingsModal = html.match(/<div id="settingsModal"[\s\S]*?<div id="hkMask"/)?.[0] || '';

@@ -2,8 +2,8 @@
 
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue';
-import { WorkspaceLayout } from '../../public/legacy/assets/shared/js/workspace-layout.js';
-import '../../public/legacy/assets/shared/css/workspace-layout.css';
+import { WorkspaceLayout } from '../modules/workspace/workspace-layout.ts';
+import '../../public/editors/assets/shared/css/workspace-layout.css';
 
 const host = ref(null);
 let workspace;

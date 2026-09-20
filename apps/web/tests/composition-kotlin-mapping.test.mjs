@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { documentDefinition, documentShell } from './editor-migration-helpers.mjs';
 
-import { createExpressionRuntime } from '../public/legacy/assets/composition_builder/js/expression_runtime.js';
-import { installKotlinCodegenMethods } from '../public/legacy/assets/composition_builder/js/kotlin_codegen_mixin.js';
+import { createExpressionRuntime } from '../src/modules/composition/editor/expression_runtime.ts';
+import { installKotlinCodegenMethods } from '../src/modules/composition/editor/kotlin_codegen_mixin.ts';
 import {
   getCompositionKotlinTarget,
   mapCompositionKotlinType,
   normalizeCompositionMapping,
   rewriteCompositionKotlinExpression
-} from '../public/legacy/assets/composition_builder/js/kotlin_mapping.js';
+} from '../src/modules/composition/editor/kotlin_mapping.ts';
 
 function normalizeHelper(raw, fallback) {
   return { ...(fallback || {}), ...(raw || {}) };
@@ -413,37 +414,34 @@ test('Composition Vec3d preview parsing supports dynamic numeric inputs', () => 
   );
 });
 
-test('Composition runtime modules use cache-busted Vec3d-aware sources', async () => {
-  const [htmlSource, pageSource, mainSource, modelSource, previewSource, workerSource] = await Promise.all([
-    readFile(new URL('../public/legacy/composition_builder.html', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/src/js/pages/composition-builder.page.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/composition_builder/js/main.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/composition_builder/js/model.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/composition_builder/js/preview_runtime_mixin.js', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/composition_builder/js/preview_render_cache_worker.js', import.meta.url), 'utf8')
+test('Composition runtime modules use bundled Vec3d-aware TypeScript sources', async () => {
+  const [pageSource, mainSource, modelSource, previewSource, workerSource] = await Promise.all([
+    readFile(new URL('../src/modules/composition/editor/composition.entry.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/composition/editor/main.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/composition/editor/model.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/composition/editor/preview_runtime_mixin.ts', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/composition/editor/preview_render_cache_worker.ts', import.meta.url), 'utf8')
   ]);
 
-  assert.match(htmlSource, /composition-builder\.page\.js\?v=[0-9_]+/);
-  assert.match(htmlSource, /composition_builder\/css\/style\.css\?v=20260823_1/);
-  assert.match(pageSource, /main\.js\?v=[0-9_]+/);
-  assert.match(mainSource, /model\.js\?v=20260827_2/);
-  assert.match(mainSource, /kotlin_codegen_mixin\.js\?v=20260827_3/);
-  assert.match(mainSource, /code_output_mixin\.js\?v=20260827_2/);
-  assert.match(mainSource, /preferences\.js\?v=20260729_3/);
-  assert.match(mainSource, /alpha_helper_utils\.js\?v=20260729_1/);
-  assert.match(mainSource, /composition_preset_mixin\.js\?v=20260729_4/);
-  assert.match(mainSource, /expression_runtime\.js\?v=20260729_3/);
-  assert.match(mainSource, /vector_value_utils\.js\?v=20260720_1/);
-  assert.match(mainSource, /preview_runtime_mixin\.js\?v=20260825_3/);
-  assert.match(mainSource, /kotlin_codegen_mixin\.js\?v=20260827_3/);
-  assert.match(mainSource, /expression_editor_mixin\.js\?v=20260729_3/);
-  assert.match(mainSource, /composition_vector_expression\.js\?v=20260729_3/);
-  assert.match(modelSource, /alpha_helper_utils\.js\?v=20260729_1/);
-  assert.match(modelSource, /vector_value_utils\.js\?v=20260720_1/);
-  assert.match(previewSource, /preview_render_cache_worker\.js\?v=20260826_1/);
-  assert.match(workerSource, /expression_runtime\.js\?v=20260729_3/);
-  assert.match(workerSource, /alpha_helper_utils\.js\?v=20260729_1/);
-  assert.match(workerSource, /preview_runtime_mixin\.js\?v=20260826_1/);
+  // Vite now fingerprints the module graph; dependency identity replaces manual
+  // query-string versions. Document head and entry wiring are checked separately.
+  assert.equal(documentDefinition('composition_builder.html').entry, 'composition/editor/composition.entry');
+  assert.match(documentShell('composition_builder.html'), /composition_builder\/css\/style\.css"/);
+  assert.match(pageSource, /import\s*(?:\(\s*)?["']\.\/main\.ts["']/);
+  for (const dependency of [
+    'model', 'kotlin_codegen_mixin', 'code_output_mixin', 'preferences',
+    'alpha_helper_utils', 'composition_preset_mixin', 'expression_runtime',
+    'vector_value_utils', 'preview_runtime_mixin', 'expression_editor_mixin',
+    'composition_vector_expression'
+  ]) {
+    assert.ok(mainSource.includes(`"./${dependency}.ts"`), `missing ${dependency} dependency`);
+  }
+  assert.match(modelSource, /from "\.\/alpha_helper_utils\.ts"/);
+  assert.match(modelSource, /from "\.\/vector_value_utils\.ts"/);
+  assert.match(previewSource, /new URL\("\.\/preview_render_cache_worker\.ts", import\.meta\.url\)/);
+  assert.match(workerSource, /from "\.\/expression_runtime\.ts"/);
+  assert.match(workerSource, /from "\.\/alpha_helper_utils\.ts"/);
+  assert.match(workerSource, /from "\.\/preview_runtime_mixin\.ts"/);
   assert.ok((previewSource.match(/src === "Vec3\.ZERO" \|\| src === "Vec3d\.ZERO"/g) || []).length >= 2);
   assert.ok((previewSource.match(/Vec3\|Vec3d\|RelativeLocation\|Vector3f/g) || []).length >= 2);
 });

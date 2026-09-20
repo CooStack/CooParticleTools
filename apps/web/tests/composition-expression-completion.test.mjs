@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { mergeCompletionGroups } from '../public/legacy/assets/composition_builder/js/code_editor.js';
-import { installExpressionEditorMethods } from '../public/legacy/assets/composition_builder/js/expression_editor_mixin.js';
-import { createExpressionRuntime } from '../public/legacy/assets/composition_builder/js/expression_runtime.js';
-import { getCompositionKotlinTarget } from '../public/legacy/assets/composition_builder/js/kotlin_mapping.js';
+import { mergeCompletionGroups } from '../src/modules/composition/editor/code_editor.ts';
+import { installExpressionEditorMethods } from '../src/modules/composition/editor/expression_editor_mixin.ts';
+import { createExpressionRuntime } from '../src/modules/composition/editor/expression_runtime.ts';
+import { getCompositionKotlinTarget } from '../src/modules/composition/editor/kotlin_mapping.ts';
 import {
   isCompositionCardUsingCParticle,
   isCompositionLeafParticleType
-} from '../public/legacy/assets/composition_builder/js/model.js';
+} from '../src/modules/composition/editor/model.ts';
 
 class FakeCompositionBuilderApp {}
 

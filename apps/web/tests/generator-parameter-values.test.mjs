@@ -30,7 +30,7 @@ import {
   normalizeGeneratorVectorValue,
   parseGeneratorVectorValue,
   updateGeneratorVectorComponent
-} from '../src/modules/generator/parameter-values.js';
+} from '../src/modules/generator/parameter-values.ts';
 
 test('numeric scrub follows field steps, modifiers and limits', () => {
   assert.equal(calculateGeneratorNumericScrubValue(10, 3, { step: 1 }), 13);

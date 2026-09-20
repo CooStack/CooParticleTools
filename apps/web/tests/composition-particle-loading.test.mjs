@@ -34,7 +34,7 @@ test('Composition particle metadata can load without eagerly decoding every text
   };
 
   try {
-    const loader = await import(`../public/legacy/assets/particles/particle_data_loader.js?lazy-test=${Date.now()}`);
+    const loader = await import(`../src/modules/preview/particles/particle_data_loader.ts?lazy-test=${Date.now()}`);
     await loader.loadAllParticleData({ lazyAtlases: true });
     assert.deepEqual(imageSources, []);
 
@@ -50,7 +50,7 @@ test('Composition particle metadata can load without eagerly decoding every text
 
 test('Composition preview syncs texture uniforms when the shader is first compiled', () => {
   const source = readFileSync(
-    new URL('../public/legacy/assets/composition_builder/js/main.js', import.meta.url),
+    new URL('../src/modules/composition/editor/main.ts', import.meta.url),
     'utf8'
   );
   const shaderRefIndex = source.indexOf('this._pointsShaderRef = shader;');

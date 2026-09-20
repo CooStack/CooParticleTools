@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const mainUrl = new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url);
+const mainUrl = new URL('../src/modules/pointsbuilder/editor/main.ts', import.meta.url);
 
 function functionBody(text, name, nextName) {
   const start = text.indexOf(`function ${name}(`);

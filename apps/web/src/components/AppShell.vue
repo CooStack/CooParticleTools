@@ -41,7 +41,7 @@ let lastPushed = '';
 /*
  * Keep native dialogs and menus on the same light/dark palette as the page. The
  * page theme can change from three places — the route, a builder's theme select
- * (relayed out of the iframe by LegacyPageFrame), and the generator's own
+ * (relayed out of the iframe by EditorPageFrame), and the generator's own
  * data-theme attribute — so watch the DOM rather than any single source.
  */
 async function syncChrome() {

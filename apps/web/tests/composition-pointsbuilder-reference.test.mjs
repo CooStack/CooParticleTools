@@ -2,11 +2,11 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const compositionMainUrl = new URL('../public/legacy/assets/composition_builder/js/main.js', import.meta.url);
-const previewRuntimeUrl = new URL('../public/legacy/assets/composition_builder/js/preview_runtime_mixin.js', import.meta.url);
-const pointsBuilderMainUrl = new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url);
-const storageBootstrapUrl = new URL('../public/legacy/assets/src/js/shared/storage-prefix-bootstrap.js', import.meta.url);
-const compositionBootstrapUrl = new URL('../public/legacy/assets/src/js/pages/composition-pointsbuilder-bootstrap.page.js', import.meta.url);
+const compositionMainUrl = new URL('../src/modules/composition/editor/main.ts', import.meta.url);
+const previewRuntimeUrl = new URL('../src/modules/composition/editor/preview_runtime_mixin.ts', import.meta.url);
+const pointsBuilderMainUrl = new URL('../src/modules/pointsbuilder/editor/main.ts', import.meta.url);
+const storageBootstrapUrl = new URL('../src/modules/pointsbuilder/editor/storage-context.ts', import.meta.url);
+const compositionBootstrapUrl = new URL('../src/modules/pointsbuilder/editor/composition-context.ts', import.meta.url);
 
 test('Composition PointsBuilder reference keeps the complete current card in the overlay', async () => {
   const source = await readFile(pointsBuilderMainUrl, 'utf8');
@@ -29,9 +29,9 @@ test('Composition PointsBuilder leaves editable points in Builder local coordina
 test('Composition PointsBuilder imports the shared theme list required during startup', async () => {
   const source = await readFile(pointsBuilderMainUrl, 'utf8');
 
-  assert.match(source, /import \{[^}]*\bALL_THEMES\b[^}]*\} from "\.\.\/\.\.\/shared\/js\/app-theme\.js/);
-  assert.match(source, /import \{[^}]*\bAPP_THEME_KEY\b[^}]*\} from "\.\.\/\.\.\/shared\/js\/app-theme\.js/);
-  assert.match(source, /import \{[^}]*\bwatchAppTheme\b[^}]*\} from "\.\.\/\.\.\/shared\/js\/app-theme\.js/);
+  assert.match(source, /import \{[^}]*\bALL_THEMES\b[^}]*\} from "\.\.\/\.\.\/theme\/editor\/app-theme\.ts/);
+  assert.match(source, /import \{[^}]*\bAPP_THEME_KEY\b[^}]*\} from "\.\.\/\.\.\/theme\/editor\/app-theme\.ts/);
+  assert.match(source, /import \{[^}]*\bwatchAppTheme\b[^}]*\} from "\.\.\/\.\.\/theme\/editor\/app-theme\.ts/);
   assert.match(source, /const THEME_ORDER = ALL_THEMES/);
   assert.match(source, /const finalId = normalizeTheme\(id\)/);
   assert.match(source, /watchAppTheme\(\(next\) => applyTheme\(next\)\)/);
@@ -175,8 +175,8 @@ test('Composition reference fallback restores live animation runtime state', asy
 
 test('Composition reference page owns static frame controls and can isolate the current card', async () => {
   const [htmlSource, cssSource, pointsBuilderSource] = await Promise.all([
-    readFile(new URL('../public/legacy/composition_pointsbuilder.html', import.meta.url), 'utf8'),
-    readFile(new URL('../public/legacy/assets/points_builder/css/style.css', import.meta.url), 'utf8'),
+    readFile(new URL('../src/pages/pointsbuilder/PointsBuilderEditor.vue', import.meta.url), 'utf8'),
+    readFile(new URL('../public/editors/assets/points_builder/css/style.css', import.meta.url), 'utf8'),
     readFile(pointsBuilderMainUrl, 'utf8')
   ]);
 
@@ -354,7 +354,7 @@ test('PointsBuilder return is bound to the opening card in every return path', a
   const [compositionSource, bootstrapSource, ioSource] = await Promise.all([
     readFile(compositionMainUrl, 'utf8'),
     readFile(compositionBootstrapUrl, 'utf8'),
-    readFile(new URL('../public/legacy/assets/points_builder/js/io.js', import.meta.url), 'utf8')
+    readFile(new URL('../src/modules/pointsbuilder/editor/io.ts', import.meta.url), 'utf8')
   ]);
 
   assert.match(compositionSource, /consumeBuilderReturnState\(\{ closeModal: true, pushHistory: true \}\)/);
@@ -405,7 +405,7 @@ test('PointsBuilder renders editable and Composition reference particles through
 test('CPU Composition reference snapshots preserve Composition colors, sizes, and alpha per frame', async () => {
   const [compositionSource, workerSource, pointsBuilderSource] = await Promise.all([
     readFile(compositionMainUrl, 'utf8'),
-    readFile(new URL('../public/legacy/assets/composition_builder/js/preview_render_cache_worker.js', import.meta.url), 'utf8'),
+    readFile(new URL('../src/modules/composition/editor/preview_render_cache_worker.ts', import.meta.url), 'utf8'),
     readFile(pointsBuilderMainUrl, 'utf8')
   ]);
 
@@ -423,7 +423,7 @@ test('CPU Composition reference snapshots preserve Composition colors, sizes, an
 });
 
 test('Nested Composition growth groups by Composition node rather than leaf CParticle path', async () => {
-  const source = await readFile(new URL('../public/legacy/assets/composition_builder/js/preview_runtime_mixin.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../src/modules/composition/editor/preview_runtime_mixin.ts', import.meta.url), 'utf8');
 
   assert.match(source, /levels\.push\(\{\s*node:\s*card,/);
   assert.match(source, /return \{\s*node,\s*scopeLevel:\s*depth,/);
@@ -433,7 +433,7 @@ test('Nested Composition growth groups by Composition node rather than leaf CPar
 });
 
 test('Nested CParticle leaf alpha participates in Composition reference opacity', async () => {
-  const source = await readFile(new URL('../public/legacy/assets/composition_builder/js/preview_runtime_mixin.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../src/modules/composition/editor/preview_runtime_mixin.ts', import.meta.url), 'utf8');
 
   assert.match(source, /const nodeType = String\(node\.type \|\| "single"\)/);
   assert.match(source, /node\.particleBackend === "cparticle"/);
@@ -478,7 +478,7 @@ test('Composition reference sampling preserves sequenced root visibility rules',
 });
 
 test('PointsBuilder collapse controls use chevrons instead of text arrows', async () => {
-  const source = await readFile(new URL('../public/legacy/assets/points_builder/js/cards.js', import.meta.url), 'utf8');
+  const source = await readFile(new URL('../src/modules/pointsbuilder/editor/cards.ts', import.meta.url), 'utf8');
 
   assert.match(source, /function chevronSvg\(collapsed\)/);
   assert.match(source, /treeToggleBtn\.innerHTML = chevronSvg\(nextCollapsed\)/);

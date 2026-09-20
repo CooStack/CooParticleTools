@@ -141,7 +141,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import WorkspaceNav from '../components/WorkspaceNav.vue';
 import { useModalFocus } from '../composables/useModalFocus.js';
-import { deploymentProfile } from '../config/deployment.js';
+import editorScriptPreloads from 'virtual:coo-editor-preloads';
 import { EDITOR_PAGE_LOADERS } from '../router/page-loaders.js';
 import {
   PROJECT_TYPES,
@@ -167,10 +167,7 @@ import {
 const route = useRoute();
 const router = useRouter();
 const projectRepository = getProjectRepository();
-const LEGACY_EDITOR_SCRIPT_PRELOADS = Object.freeze([
-  'legacy/assets/composition_builder/js/main.js?v=20260828_2',
-  'legacy/assets/points_builder/js/main.js?v=20260828_6'
-]);
+const LEGACY_EDITOR_SCRIPT_PRELOADS = Object.freeze(editorScriptPreloads);
 const projectTypes = PROJECT_TYPES;
 const projectTypeFilters = PROJECT_TYPE_FILTERS;
 const projectItems = ref([]);
@@ -202,7 +199,7 @@ function preloadLegacyEditorScripts() {
       .map((link) => link.href)
   );
   LEGACY_EDITOR_SCRIPT_PRELOADS.forEach((assetPath) => {
-    const href = new URL(`${deploymentProfile.appBase}${assetPath}`, window.location.origin).href;
+    const href = new URL(assetPath, window.location.href).href;
     if (existing.has(href)) return;
     const link = document.createElement('link');
     link.rel = 'preload';
