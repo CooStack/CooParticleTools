@@ -1175,6 +1175,7 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     setAxesVisible,
     setPointSize,
     setInterpolationDuration,
+    getInteractionContext: () => ({ scene, camera, controls, canvas: renderer.domElement }),
     dispose
   };
 }

@@ -17,6 +17,7 @@ import {
     normalizeAngleUnit
 } from "./angle_offset_utils.js";
 import { normalizeWorkbenchTheme } from "./theme.js";
+import { translationOf } from "./translation.js";
 
 export const COMPOSITION_STORAGE_KEY = "cb_state_v1";
 
@@ -536,6 +537,7 @@ function normalizeShapeBase(raw, index, options) {
     shape.type = normalizeDataType(shape.type);
     shape.bindMode = shape.bindMode === "point" ? "point" : "builder";
     shape.point = normalizePoint(shape.point);
+    shape.translation = translationOf(shape);
     shape.builderState = normalizeEmbeddedPointsBuilderState(shape.builderState, options);
     normalizeAxis(shape, "axis");
     shape.displayActions = Array.isArray(shape.displayActions)
@@ -652,6 +654,7 @@ export function normalizeCompositionCard(raw, index = 0, options = {}) {
     card.previewSolo = card.previewSolo === true;
     card.sectionCollapse = normalizeCompositionCardSectionCollapse(card.sectionCollapse);
     card.bindMode = card.bindMode === "point" ? "point" : "builder";
+    card.translation = translationOf(card);
     card.point = normalizePoint(card.point);
     card.builderState = normalizeEmbeddedPointsBuilderState(card.builderState, options);
     card.builderKotlinOverride = String(card.builderKotlinOverride || "");
@@ -777,6 +780,7 @@ export function createCompositionProject(init = {}, options = {}) {
             leftPanelTab: "cards",
             leftPanelWidth: 900,
             compositionLayerWidth: 300,
+            compositionInspectorWidth: 480,
             compositionLayersOpen: true,
             projectSectionHeight: 42
         },
@@ -862,6 +866,11 @@ export function normalizeCompositionProject(raw, options = {}) {
         420
     );
     project.settings.compositionLayersOpen = true;
+    project.settings.compositionInspectorWidth = clampNumber(
+        numberValue(project.settings.compositionInspectorWidth || 480),
+        320,
+        960
+    );
     project.settings.projectSectionHeight = clampNumber(
         numberValue(project.settings.projectSectionHeight || 42),
         20,

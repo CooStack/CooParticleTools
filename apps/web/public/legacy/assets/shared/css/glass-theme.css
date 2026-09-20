@@ -130,10 +130,10 @@
      * the field visible around the panels, the refracted rim, and the blur halo
      * — not from making the panel itself disappear.
      */
-    --glass-fill: rgba(16, 21, 30, calc(0.30 + var(--glass-frost) * 0.34));
-    --glass-fill-2: rgba(16, 21, 30, calc(0.40 + var(--glass-frost) * 0.36));
-    --glass-fill-3: rgba(18, 23, 33, calc(0.50 + var(--glass-frost) * 0.34));
-    --glass-sunken: rgba(6, 9, 14, calc(0.30 + var(--glass-frost) * 0.30));
+    --glass-fill: rgba(16, 21, 30, calc(0.26 + var(--glass-frost) * 0.28));
+    --glass-fill-2: rgba(16, 21, 30, calc(0.36 + var(--glass-frost) * 0.30));
+    --glass-fill-3: rgba(18, 23, 33, calc(0.48 + var(--glass-frost) * 0.28));
+    --glass-sunken: rgba(6, 9, 14, calc(0.26 + var(--glass-frost) * 0.24));
     /*
      * --glass-field-bg is the fill for text inputs and selects. It is a solid
      * opaque colour rather than the translucent --glass-sunken. A translucent
@@ -155,6 +155,19 @@
     --glass-rim-hi: rgba(255, 255, 255, 0.60);
     --glass-rim-lo: rgba(255, 255, 255, 0.07);
     --glass-rim-mid: rgba(255, 255, 255, 0.24);
+    --glass-rim-cool: rgba(91, 211, 255, 0.28);
+    --glass-rim-warm: rgba(255, 137, 214, 0.22);
+    --glass-spectrum-cool: rgba(91, 211, 255, 0.06);
+    --glass-spectrum-warm: rgba(255, 137, 214, 0.045);
+    --glass-chromatic-sheen: linear-gradient(
+        116deg,
+        transparent 6%,
+        var(--glass-spectrum-cool) 22%,
+        transparent 34%,
+        transparent 70%,
+        var(--glass-spectrum-warm) 84%,
+        transparent 96%
+    );
 
     /* Sheen across the surface, as if a light source were raking it. */
     --glass-sheen-1: rgba(255, 255, 255, 0.10);
@@ -196,16 +209,16 @@
 
     /* Dims the colour field so bare text on it stays legible, the way the
      * OS dims a wallpaper behind desktop text. Hue survives; range compresses. */
-    --glass-field-veil: rgba(7, 10, 16, 0.58);
-    --glass-field-bg: rgba(18, 23, 33, 0.92);
+    --glass-field-veil: rgba(7, 10, 16, 0.46);
+    --glass-field-bg: rgb(18, 23, 33);
 
     /* Strength of the three colour fields behind the glass. */
     --glass-blob-1: 34%;
     --glass-blob-2: 28%;
     --glass-blob-3: 22%;
 
-    --glass-blur: blur(var(--glass-blur-radius)) saturate(185%);
-    --glass-blur-2: blur(calc(var(--glass-blur-radius) * 0.55)) saturate(160%);
+    --glass-blur: blur(var(--glass-blur-radius)) saturate(185%) contrast(1.05) brightness(1.02);
+    --glass-blur-2: blur(calc(var(--glass-blur-radius) * 0.55)) saturate(160%) contrast(1.04);
 
     --accent: color-mix(in srgb, var(--glass-hue) 84%, white 16%);
     --accent-ink: #10141a;
@@ -256,10 +269,10 @@
     /* See the dark block: substrate first, transmitted tint second. Light glass
      * genuinely is a white material, so a white fill is right here — it was only
      * the dark mode that had the sign wrong. */
-    --glass-fill: rgba(255, 255, 255, calc(0.38 + var(--glass-frost) * 0.34));
-    --glass-fill-2: rgba(255, 255, 255, calc(0.48 + var(--glass-frost) * 0.34));
-    --glass-fill-3: rgba(255, 255, 255, calc(0.58 + var(--glass-frost) * 0.32));
-    --glass-sunken: rgba(255, 255, 255, calc(0.22 + var(--glass-frost) * 0.26));
+    --glass-fill: rgba(255, 255, 255, calc(0.30 + var(--glass-frost) * 0.26));
+    --glass-fill-2: rgba(255, 255, 255, calc(0.42 + var(--glass-frost) * 0.26));
+    --glass-fill-3: rgba(255, 255, 255, calc(0.52 + var(--glass-frost) * 0.25));
+    --glass-sunken: rgba(255, 255, 255, calc(0.20 + var(--glass-frost) * 0.22));
     /* Opaque, for the reason given in the dark block. */
     --glass-field-bg: rgb(250, 252, 255);
 
@@ -269,6 +282,19 @@
     --glass-rim-hi: rgba(255, 255, 255, 0.92);
     --glass-rim-lo: rgba(126, 148, 176, 0.26);
     --glass-rim-mid: rgba(255, 255, 255, 0.60);
+    --glass-rim-cool: rgba(66, 176, 255, 0.22);
+    --glass-rim-warm: rgba(255, 116, 199, 0.18);
+    --glass-spectrum-cool: rgba(66, 176, 255, 0.045);
+    --glass-spectrum-warm: rgba(255, 116, 199, 0.032);
+    --glass-chromatic-sheen: linear-gradient(
+        116deg,
+        transparent 6%,
+        var(--glass-spectrum-cool) 22%,
+        transparent 34%,
+        transparent 70%,
+        var(--glass-spectrum-warm) 84%,
+        transparent 96%
+    );
 
     --glass-sheen-1: rgba(255, 255, 255, 0.55);
     --glass-sheen-2: rgba(255, 255, 255, 0.13);
@@ -286,8 +312,8 @@
     --glass-shadow-2: 0 1px 2px rgba(43, 62, 88, 0.09);
     --glass-veil: rgba(255, 255, 255, 0.5);
 
-    --glass-field-veil: rgba(232, 238, 246, 0.55);
-    --glass-field-bg: rgba(248, 251, 255, 0.94);
+    --glass-field-veil: rgba(232, 238, 246, 0.38);
+    --glass-field-bg: rgb(250, 252, 255);
 
     /* Stronger than dark: over a light base a translucent hue field is diluted
      * to almost nothing (measured 0.03 saturation at dark's strengths). */
@@ -295,8 +321,8 @@
     --glass-blob-2: 48%;
     --glass-blob-3: 38%;
 
-    --glass-blur: blur(var(--glass-blur-radius)) saturate(175%);
-    --glass-blur-2: blur(calc(var(--glass-blur-radius) * 0.55)) saturate(150%);
+    --glass-blur: blur(var(--glass-blur-radius)) saturate(175%) contrast(1.04) brightness(1.01);
+    --glass-blur-2: blur(calc(var(--glass-blur-radius) * 0.55)) saturate(150%) contrast(1.03);
 
     /*
      * 66% (not a lighter mix) is deliberate: --accent-ink is white in light mode
@@ -427,9 +453,9 @@
     --btn-bg: var(--glass-fill-2);
     --btn-bg-hover: var(--glass-fill-3);
 
-    /* Keep the same Material-style corner scale as the Vue shell tokens. */
-    --radius: 16px;
-    --radius2: 12px;
+    /* Keep a generous outer lens with tighter nested controls. */
+    --radius: 18px;
+    --radius2: 13px;
     --radius3: 10px;
 
     --shadow: var(--glass-shadow);
@@ -530,13 +556,16 @@ body[data-theme^="glass-"],
 [data-theme^="glass-"] .snap-render-popover {
     border: 1px solid transparent;
     background:
+        var(--glass-chromatic-sheen) padding-box,
         linear-gradient(157deg, var(--glass-sheen-1) 0%, transparent 30%, transparent 68%, var(--glass-sheen-2) 100%) padding-box,
         linear-gradient(var(--glass-fill-2), var(--glass-fill-2)) padding-box,
         linear-gradient(148deg,
             var(--glass-rim-hi) 0%,
+            var(--glass-rim-cool) 16%,
             var(--glass-rim-lo) 24%,
             var(--glass-rim-lo) 56%,
             var(--glass-rim-mid) 78%,
+            var(--glass-rim-warm) 84%,
             var(--glass-rim-hi) 100%) border-box;
     backdrop-filter: var(--glass-blur);
     -webkit-backdrop-filter: var(--glass-blur);
@@ -573,13 +602,16 @@ body[data-theme^="glass-"],
 /* Nearest layer: most opaque, deepest shadow. */
 [data-theme^="glass-"] .modal {
     background:
+        var(--glass-chromatic-sheen) padding-box,
         linear-gradient(157deg, var(--glass-sheen-1) 0%, transparent 32%, transparent 66%, var(--glass-sheen-2) 100%) padding-box,
         linear-gradient(var(--glass-fill-3), var(--glass-fill-3)) padding-box,
         linear-gradient(148deg,
             var(--glass-rim-hi) 0%,
+            var(--glass-rim-cool) 16%,
             var(--glass-rim-lo) 24%,
             var(--glass-rim-lo) 56%,
             var(--glass-rim-mid) 78%,
+            var(--glass-rim-warm) 82%,
             var(--glass-rim-hi) 100%) border-box;
     box-shadow:
         inset 0 1px 0 0 var(--glass-inner-hi),
@@ -611,8 +643,10 @@ body[data-theme^="glass-"],
             transparent 100%) border-box,
         linear-gradient(148deg,
             var(--glass-rim-mid) 0%,
+            var(--glass-rim-cool) 14%,
             var(--glass-rim-lo) 26%,
             var(--glass-rim-lo) 60%,
+            var(--glass-rim-warm) 84%,
             var(--glass-rim-mid) 100%) border-box;
     box-shadow:
         inset 0 1px 0 0 var(--glass-inner-hi),
@@ -622,9 +656,15 @@ body[data-theme^="glass-"],
 [data-theme^="glass-"] .topbar,
 [data-theme^="glass-"] .generator-page .generator-topbar {
     background:
+        var(--glass-chromatic-sheen) padding-box,
         linear-gradient(180deg, var(--glass-sheen-1) 0%, transparent 62%) padding-box,
         linear-gradient(var(--glass-fill), var(--glass-fill)) padding-box,
-        linear-gradient(180deg, var(--glass-rim-hi) 0%, var(--glass-rim-lo) 62%, var(--glass-rim-mid) 100%) border-box;
+        linear-gradient(180deg,
+            var(--glass-rim-hi) 0%,
+            var(--glass-rim-cool) 16%,
+            var(--glass-rim-lo) 62%,
+            var(--glass-rim-warm) 84%,
+            var(--glass-rim-mid) 100%) border-box;
     box-shadow:
         inset 0 1px 0 0 var(--glass-inner-hi),
         0 6px 24px rgba(2, 5, 12, 0.14);
@@ -679,8 +719,10 @@ body[data-theme^="glass-"],
             transparent 100%) border-box,
         linear-gradient(148deg,
             var(--glass-rim-mid) 0%,
+            var(--glass-rim-cool) 14%,
             var(--glass-rim-lo) 28%,
             var(--glass-rim-lo) 62%,
+            var(--glass-rim-warm) 84%,
             var(--glass-rim-mid) 100%) border-box;
     box-shadow: inset 0 1px 0 0 var(--glass-inner-hi);
 }
@@ -706,8 +748,10 @@ body[data-theme^="glass-"],
             transparent 100%) border-box,
         linear-gradient(148deg,
             var(--glass-rim-hi) 0%,
+            var(--glass-rim-cool) 14%,
             var(--glass-rim-lo) 28%,
             var(--glass-rim-lo) 62%,
+            var(--glass-rim-warm) 84%,
             var(--glass-rim-mid) 100%) border-box;
     box-shadow:
         inset 0 1px 0 0 var(--glass-inner-hi),
@@ -769,8 +813,10 @@ body[data-theme^="glass-"],
             transparent 100%) border-box,
         linear-gradient(148deg,
             var(--glass-rim-mid) 0%,
+            var(--glass-rim-cool) 14%,
             var(--glass-rim-lo) 34%,
             var(--glass-rim-lo) 66%,
+            var(--glass-rim-warm) 84%,
             var(--glass-rim-mid) 100%) border-box;
     color: var(--glass-text);
     box-shadow: inset 0 1px 0 var(--glass-inner-hi);
@@ -795,8 +841,10 @@ body[data-theme^="glass-"],
             transparent 100%) border-box,
         linear-gradient(148deg,
             var(--glass-rim-hi) 0%,
+            var(--glass-rim-cool) 14%,
             var(--glass-rim-lo) 34%,
             var(--glass-rim-lo) 66%,
+            var(--glass-rim-warm) 84%,
             var(--glass-rim-mid) 100%) border-box;
 }
 

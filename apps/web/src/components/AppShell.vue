@@ -39,7 +39,7 @@ let themeObserver = null;
 let lastPushed = '';
 
 /*
- * Keep the native window-control overlay on the same colours as the page. The
+ * Keep native dialogs and menus on the same light/dark palette as the page. The
  * page theme can change from three places — the route, a builder's theme select
  * (relayed out of the iframe by LegacyPageFrame), and the generator's own
  * data-theme attribute — so watch the DOM rather than any single source.
@@ -54,7 +54,7 @@ async function syncChrome() {
   try {
     await shell.setTitleBarTheme(colors);
   } catch {
-    // Non-Windows platforms have no overlay to theme.
+    // The Electron window may already have closed.
   }
 }
 

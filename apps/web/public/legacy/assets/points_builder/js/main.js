@@ -25,12 +25,17 @@ import {
 } from "./model.js?v=20260827_2";
 import { toggleFullscreen } from "./viewer.js";
 import { createPickerModule } from "./main-picker.js?v=20260828_1";
-import { initGlobalShortcuts } from "./main-shortcuts.js?v=20260826_5";
-import { initTopbarAndBoot } from "./main-topbar-boot.js?v=20260505_1";
+import { initGlobalShortcuts } from "./main-shortcuts.js?v=20260831_6";
+import { initTopbarAndBoot } from "./main-topbar-boot.js?v=20260831_1";
+import { initPointsToolbar } from "./toolbar.js";
+import { createTransformGizmo } from "./transform-gizmo.js";
+import { readAffineMatrix, matrixFromPointMapping, worldDeltaToLocalMatrix } from "./affine-transform.js";
+import { pointSelectionKey, mergePointSelection, selectPointsInRect, nearestSelectablePoint } from "./point-selection.js";
+import { createDirectCardTransform } from "./direct-transform.js";
 import { createPreviewDistanceTool } from "../../src/js/shared/preview-distance-tool.js?v=20260826_4";
 import { getCompositionReferenceSnapshot } from "../../shared/js/composition-reference-storage.js?v=20260825_1";
 import { createAdaptiveGrid } from "../../shared/js/adaptive-grid.js?v=20260826_18";
-import { createReferenceGuideController } from "./reference-guides.js?v=20260827_1";
+import { createReferenceGuideController } from "./reference-guides.js?v=20260831_2";
 import { createGridInspector } from "./grid-inspector.js?v=20260826_2";
 import {
     getRandomPresetGroupOptions,
@@ -140,6 +145,7 @@ function initPointsBuilderMain() {
     }
     const btnLocalRotate = document.getElementById("btnLocalRotate");
     const btnHotkeys = document.getElementById("btnHotkeys");
+    const btnSnapTools = document.getElementById("btnSnapTools");
     const btnSnapRenderSettings = document.getElementById("btnSnapRenderSettings");
     const btnFullscreen = document.getElementById("btnFullscreen");
 
@@ -163,7 +169,9 @@ function initPointsBuilderMain() {
     const paramEditorSyncHint = document.getElementById("paramEditorSyncHint");
     const paramEditorHost = document.getElementById("paramEditorHost");
     const builderInstanceRegistryStatus = document.getElementById("builderInstanceRegistryStatus");
+    const builderInstanceRegistrySummary = document.getElementById("builderInstanceRegistrySummary");
     const builderInstanceRegistryList = document.getElementById("builderInstanceRegistryList");
+    const btnClearUnreferencedBuilderInstances = document.getElementById("btnClearUnreferencedBuilderInstances");
     const effectRingEditorParking = document.getElementById("effectRingEditorParking");
     const presetNameInput = document.getElementById("presetNameInput");
     const presetGroupInput = document.getElementById("presetGroupInput");
@@ -269,10 +277,12 @@ function initPointsBuilderMain() {
     const chkShowGeometryCenters = document.getElementById("chkShowGeometryCenters");
     const inpLineDivisionPoints = document.getElementById("inpLineDivisionPoints");
     const snapPriorityList = document.getElementById("snapPriorityList");
+    const snapModeCards = document.getElementById("snapModeCards");
     const btnResetCamera = document.getElementById("btnResetCamera");
     const themeSelect = document.getElementById("themeSelect");
     const chkSnapGrid = document.getElementById("chkSnapGrid");
     const chkSnapParticle = document.getElementById("chkSnapParticle");
+    const chkSnapReferenceGuides = document.getElementById("chkSnapReferenceGuides");
     const chkSnapReferenceEndpoints = document.getElementById("chkSnapReferenceEndpoints");
     const chkSnapGridKeyToggleMode = document.getElementById("chkSnapGridKeyToggleMode");
     const chkSnapParticleKeyToggleMode = document.getElementById("chkSnapParticleKeyToggleMode");
@@ -283,7 +293,20 @@ function initPointsBuilderMain() {
     const inpOffsetPreviewLimit = document.getElementById("inpOffsetPreviewLimit");
     const inpSnapStep = document.getElementById("inpSnapStep");
     const inpRotateSnapDeg = document.getElementById("inpRotateSnapDeg");
+    const inpSnapLineDivisionRange = document.getElementById("inpSnapLineDivisionRange");
+    const inpSnapReferenceGuideRange = document.getElementById("inpSnapReferenceGuideRange");
+    const inpSnapReferenceEndpointRange = document.getElementById("inpSnapReferenceEndpointRange");
+    const inpSnapGeometryCenterRange = document.getElementById("inpSnapGeometryCenterRange");
+    const inpSnapGridRange = document.getElementById("inpSnapGridRange");
     const inpSnapParticleRange = document.getElementById("inpSnapParticleRange");
+    const snapRangeInputs = {
+        line_division: inpSnapLineDivisionRange,
+        reference_guide: inpSnapReferenceGuideRange,
+        reference_endpoint: inpSnapReferenceEndpointRange,
+        geometry_center: inpSnapGeometryCenterRange,
+        grid: inpSnapGridRange,
+        particle: inpSnapParticleRange
+    };
     const statusLinePick = document.getElementById("statusLinePick");
     const statusSnapMode = document.getElementById("statusSnapMode");
     const statusPoints = document.getElementById("statusPoints");
@@ -1173,6 +1196,7 @@ function initPointsBuilderMain() {
         btnRightPresetsTab?.addEventListener("click", () => setRightPanelPage("presets"));
         btnRightInstancesTab?.addEventListener("click", () => setRightPanelPage("instances"));
         btnRightKotlinTab?.addEventListener("click", () => setRightPanelPage("kotlin"));
+        btnClearUnreferencedBuilderInstances?.addEventListener("click", clearUnreferencedBuilderSnapshots);
         setRightPanelPage(rightPanelPage);
     }
 
@@ -3556,6 +3580,11 @@ function initPointsBuilderMain() {
         paramStep: 0.5,
         snapStep: 0.125,
         rotateSnapDeg: 22.5,
+        lineDivisionSnapRange: 0.5,
+        referenceGuideSnapRange: 0.5,
+        referenceEndpointSnapRange: 0.5,
+        geometryCenterSnapRange: 0.5,
+        gridSnapRange: 0.5,
         particleSnapRange: 0.5,
         showAxes: true,
         showGrid: true,
@@ -3569,11 +3598,20 @@ function initPointsBuilderMain() {
         offsetPreviewLimit: -1,
         snapGridKeyToggleMode: false,
         snapParticleKeyToggleMode: false,
-        snapPriority: ["line_division", "reference_guide", "geometry_center", "grid", "particle"]
+        snapPriority: ["line_division", "reference_endpoint", "geometry_center", "grid", "particle", "reference_guide"]
     };
+    const LEGACY_DEFAULT_SNAP_PRIORITY = [
+        "line_division",
+        "reference_guide",
+        "reference_endpoint",
+        "geometry_center",
+        "grid",
+        "particle"
+    ];
     const SNAP_PRIORITY_DEFS = [
         { id: "line_division", label: "N分点" },
         { id: "reference_guide", label: "参考线" },
+        { id: "reference_endpoint", label: "参考端点" },
         { id: "geometry_center", label: "中心" },
         { id: "grid", label: "网格" },
         { id: "particle", label: "粒子点" }
@@ -3583,6 +3621,11 @@ function initPointsBuilderMain() {
     let paramStep = DEFAULT_SETTINGS_PAYLOAD.paramStep;
     let snapStep = DEFAULT_SETTINGS_PAYLOAD.snapStep;
     let rotateSnapDeg = DEFAULT_SETTINGS_PAYLOAD.rotateSnapDeg;
+    let lineDivisionSnapRange = DEFAULT_SETTINGS_PAYLOAD.lineDivisionSnapRange;
+    let referenceGuideSnapRange = DEFAULT_SETTINGS_PAYLOAD.referenceGuideSnapRange;
+    let referenceEndpointSnapRange = DEFAULT_SETTINGS_PAYLOAD.referenceEndpointSnapRange;
+    let geometryCenterSnapRange = DEFAULT_SETTINGS_PAYLOAD.geometryCenterSnapRange;
+    let gridSnapRange = DEFAULT_SETTINGS_PAYLOAD.gridSnapRange;
     let particleSnapRange = DEFAULT_SETTINGS_PAYLOAD.particleSnapRange;
     let offsetPreviewLimit = DEFAULT_SETTINGS_PAYLOAD.offsetPreviewLimit;
     let realtimeKotlin = DEFAULT_SETTINGS_PAYLOAD.realtimeKotlin;
@@ -3612,10 +3655,28 @@ function initPointsBuilderMain() {
         return Math.max(0.000001, n);
     }
 
-    function normalizeParticleSnapRange(v) {
+    function normalizeSnapRange(v, fallback = 0.5) {
         const n = parseFloat(v);
-        if (!Number.isFinite(n) || n <= 0) return DEFAULT_SETTINGS_PAYLOAD.particleSnapRange;
+        const safeFallback = Number.isFinite(Number(fallback)) && Number(fallback) > 0
+            ? Number(fallback)
+            : 0.5;
+        if (!Number.isFinite(n) || n <= 0) return safeFallback;
         return Math.max(0.000001, n);
+    }
+
+    function getSnapRange(id) {
+        if (id === "line_division") return lineDivisionSnapRange;
+        if (id === "reference_guide") return referenceGuideSnapRange;
+        if (id === "reference_endpoint") return referenceEndpointSnapRange;
+        if (id === "geometry_center") return geometryCenterSnapRange;
+        if (id === "grid") return gridSnapRange;
+        if (id === "particle") return particleSnapRange;
+        return DEFAULT_SETTINGS_PAYLOAD.particleSnapRange;
+    }
+
+    function syncSnapRangeInput(id, value) {
+        const input = snapRangeInputs[id];
+        if (input && input.value !== String(value)) input.value = String(value);
     }
 
     function normalizeOffsetPreviewLimit(v) {
@@ -3647,6 +3708,14 @@ function initPointsBuilderMain() {
         }
         for (const id of DEFAULT_SETTINGS_PAYLOAD.snapPriority) {
             if (seen.has(id)) continue;
+            if (id === "reference_endpoint") {
+                const guideIndex = out.indexOf("reference_guide");
+                if (guideIndex >= 0) {
+                    seen.add(id);
+                    out.splice(guideIndex + 1, 0, id);
+                    continue;
+                }
+            }
             seen.add(id);
             out.push(id);
         }
@@ -3661,7 +3730,7 @@ function initPointsBuilderMain() {
             if (el.id === "inpSnapStep") return;
             if (el.id === "inpRotateSnapDeg") return;
             if (el.id === "inpParamStep") return;
-            if (el.id === "inpSnapParticleRange") return;
+            if (el.dataset.snapRangeMode) return;
             if (el.id === "inpOffsetPreviewLimit") return;
             el.step = step;
         });
@@ -3696,13 +3765,36 @@ function initPointsBuilderMain() {
         if (rotateMode) refreshRotateStatus();
     }
 
-    function setParticleSnapRange(v, opts = {}) {
-        const next = normalizeParticleSnapRange(v);
-        particleSnapRange = next;
-        if (inpSnapParticleRange && inpSnapParticleRange.value !== String(next)) {
-            inpSnapParticleRange.value = String(next);
+    function setSnapRange(id, v, opts = {}) {
+        let next;
+        if (id === "line_division") {
+            next = normalizeSnapRange(v, DEFAULT_SETTINGS_PAYLOAD.lineDivisionSnapRange);
+            lineDivisionSnapRange = next;
+        } else if (id === "reference_guide") {
+            next = normalizeSnapRange(v, DEFAULT_SETTINGS_PAYLOAD.referenceGuideSnapRange);
+            referenceGuideSnapRange = next;
+        } else if (id === "reference_endpoint") {
+            next = normalizeSnapRange(v, DEFAULT_SETTINGS_PAYLOAD.referenceEndpointSnapRange);
+            referenceEndpointSnapRange = next;
+        } else if (id === "geometry_center") {
+            next = normalizeSnapRange(v, DEFAULT_SETTINGS_PAYLOAD.geometryCenterSnapRange);
+            geometryCenterSnapRange = next;
+        } else if (id === "grid") {
+            next = normalizeSnapRange(v, DEFAULT_SETTINGS_PAYLOAD.gridSnapRange);
+            gridSnapRange = next;
+        } else if (id === "particle") {
+            next = normalizeSnapRange(v, DEFAULT_SETTINGS_PAYLOAD.particleSnapRange);
+            particleSnapRange = next;
+        } else {
+            return;
         }
+        syncSnapRangeInput(id, next);
         if (!opts.skipSave) saveSettingsToStorage();
+        renderSnapModeCards();
+    }
+
+    function setParticleSnapRange(v, opts = {}) {
+        setSnapRange("particle", v, opts);
     }
 
     function setOffsetPreviewLimit(v, opts = {}) {
@@ -3769,6 +3861,7 @@ function initPointsBuilderMain() {
         rebuildPreviewAndKotlin();
         if (!opts.skipSave) saveSettingsToStorage();
         renderSnapPriorityList();
+        renderSnapModeCards();
     }
 
     function setLineDivisionPoints(v, opts = {}) {
@@ -3780,6 +3873,7 @@ function initPointsBuilderMain() {
         rebuildPreviewAndKotlin();
         if (!opts.skipSave) saveSettingsToStorage();
         renderSnapPriorityList();
+        renderSnapModeCards();
     }
 
     function setSnapPriorityOrder(value, opts = {}) {
@@ -3808,7 +3902,19 @@ function initPointsBuilderMain() {
 
     function isSnapPrioritySourceEnabled(id) {
         if (id === "line_division") return lineDivisionPoints > 0;
-        if (id === "reference_guide") return !!referenceGuideController?.hasEnabledSnapGuides?.();
+        if (id === "reference_guide") {
+            return (!chkSnapReferenceGuides || chkSnapReferenceGuides.checked)
+                && !!referenceGuideController?.hasEnabledSnapGuides?.();
+        }
+        if (id === "reference_endpoint") {
+            if (chkSnapReferenceEndpoints && !chkSnapReferenceEndpoints.checked) return false;
+            return Array.isArray(state?.guides) && state.guides.some((guide) => (
+                guide?.mode === "segment"
+                && guide.visible !== false
+                && guide.snapEnabled !== false
+                && guide.snapEndpoints !== false
+            ));
+        }
         if (id === "geometry_center") return !!geometryCenterPreviewEnabled;
         if (id === "grid") return !!(chkSnapGrid && chkSnapGrid.checked);
         if (id === "particle") return !!(chkSnapParticle && chkSnapParticle.checked);
@@ -3821,7 +3927,22 @@ function initPointsBuilderMain() {
             const count = Array.isArray(state?.guides)
                 ? state.guides.filter((guide) => guide?.visible !== false && guide?.snapEnabled !== false).length
                 : 0;
-            return count > 0 ? `${count}条` : "关闭";
+            return (!chkSnapReferenceGuides || chkSnapReferenceGuides.checked) && count > 0
+                ? `${count}条`
+                : "关闭";
+        }
+        if (id === "reference_endpoint") {
+            const count = Array.isArray(state?.guides)
+                ? state.guides.filter((guide) => (
+                    guide?.mode === "segment"
+                    && guide.visible !== false
+                    && guide.snapEnabled !== false
+                    && guide.snapEndpoints !== false
+                )).length
+                : 0;
+            return (!chkSnapReferenceEndpoints || chkSnapReferenceEndpoints.checked) && count > 0
+                ? `${count}条`
+                : "关闭";
         }
         if (id === "geometry_center") return geometryCenterPreviewEnabled ? "开启" : "关闭";
         if (id === "grid") return (chkSnapGrid && chkSnapGrid.checked) ? "开启" : "关闭";
@@ -3857,6 +3978,89 @@ function initPointsBuilderMain() {
             item.append(grip, title, state);
             snapPriorityList.appendChild(item);
         });
+    }
+
+    function isSnapModeEnabled(id) {
+        if (id === "line_division") return lineDivisionPoints > 0;
+        if (id === "reference_guide") return !chkSnapReferenceGuides || chkSnapReferenceGuides.checked;
+        if (id === "reference_endpoint") return !chkSnapReferenceEndpoints || chkSnapReferenceEndpoints.checked;
+        if (id === "geometry_center") return !!geometryCenterPreviewEnabled;
+        if (id === "grid") return !!(chkSnapGrid && chkSnapGrid.checked);
+        if (id === "particle") return !!(chkSnapParticle && chkSnapParticle.checked);
+        return false;
+    }
+
+    function getSnapModeCardDetail(id) {
+        if (id === "line_division") return lineDivisionPoints > 0 ? `${lineDivisionPoints}个分点` : "已关闭";
+        if (id === "reference_guide") {
+            const count = Array.isArray(state?.guides)
+                ? state.guides.filter((guide) => guide?.visible !== false && guide?.snapEnabled !== false).length
+                : 0;
+            return count > 0 ? `${count}条可用 · 投影吸附（不含端点）` : "暂无参考线";
+        }
+        if (id === "reference_endpoint") {
+            const count = Array.isArray(state?.guides)
+                ? state.guides.filter((guide) => (
+                    guide?.mode === "segment"
+                    && guide.visible !== false
+                    && guide.snapEnabled !== false
+                    && guide.snapEndpoints !== false
+                )).length
+                : 0;
+            return count > 0 ? `${count}条线段端点` : "暂无端点";
+        }
+        if (id === "geometry_center") return geometryCenterPreviewEnabled ? "已显示中心" : "已关闭";
+        if (id === "grid") return chkSnapGrid?.checked ? "按网格步长" : "已关闭";
+        if (id === "particle") return chkSnapParticle?.checked ? `范围 ${particleSnapRange}` : "已关闭";
+        return "";
+    }
+
+    function renderSnapModeCards() {
+        if (!snapModeCards) return;
+        snapModeCards.querySelectorAll("[data-snap-mode]").forEach((card) => {
+            const id = card.dataset.snapMode || "";
+            const enabled = isSnapModeEnabled(id);
+            card.classList.toggle("active", enabled);
+            card.setAttribute("aria-pressed", enabled ? "true" : "false");
+            const shell = card.closest("[data-snap-mode-shell]");
+            shell?.classList.toggle("active", enabled);
+            const detail = card.querySelector("[data-snap-mode-detail]");
+            if (detail) detail.textContent = getSnapModeCardDetail(id);
+            const rangeInput = shell?.querySelector(`[data-snap-range-mode="${id}"]`);
+            if (rangeInput && rangeInput.value !== String(getSnapRange(id))) {
+                rangeInput.value = String(getSnapRange(id));
+            }
+        });
+    }
+
+    function toggleSnapMode(id) {
+        if (id === "line_division") {
+            setLineDivisionPoints(lineDivisionPoints > 0 ? 0 : 1);
+        } else if (id === "geometry_center") {
+            chkShowGeometryCenters?.click();
+        } else if (id === "reference_guide") {
+            chkSnapReferenceGuides?.click();
+        } else if (id === "reference_endpoint") {
+            chkSnapReferenceEndpoints?.click();
+        } else if (id === "grid") {
+            chkSnapGrid?.click();
+        } else if (id === "particle") {
+            chkSnapParticle?.click();
+        }
+        renderSnapModeCards();
+        renderSnapPriorityList();
+    }
+
+    function bindSnapModeCards() {
+        if (!snapModeCards || snapModeCards.__pbBound) return;
+        snapModeCards.__pbBound = true;
+        snapModeCards.addEventListener("click", (ev) => {
+            const card = ev.target?.closest?.("[data-snap-mode]");
+            if (!card || !snapModeCards.contains(card)) return;
+            ev.preventDefault();
+            toggleSnapMode(card.dataset.snapMode || "");
+        });
+        renderSnapModeCards();
     }
 
     function bindSnapPriorityList() {
@@ -3913,6 +4117,11 @@ function initPointsBuilderMain() {
             paramStep,
             snapStep,
             rotateSnapDeg,
+            lineDivisionSnapRange,
+            referenceGuideSnapRange,
+            referenceEndpointSnapRange,
+            geometryCenterSnapRange,
+            gridSnapRange,
             particleSnapRange,
             showAxes: chkAxes ? !!chkAxes.checked : true,
             showGrid: chkGrid ? !!chkGrid.checked : true,
@@ -3949,6 +4158,21 @@ function initPointsBuilderMain() {
         if (payload.rotateSnapDeg !== undefined) {
             setRotateSnapDeg(payload.rotateSnapDeg, { skipSave: true });
         }
+        if (payload.lineDivisionSnapRange !== undefined) {
+            setSnapRange("line_division", payload.lineDivisionSnapRange, { skipSave: true });
+        }
+        if (payload.referenceGuideSnapRange !== undefined) {
+            setSnapRange("reference_guide", payload.referenceGuideSnapRange, { skipSave: true });
+        }
+        if (payload.referenceEndpointSnapRange !== undefined) {
+            setSnapRange("reference_endpoint", payload.referenceEndpointSnapRange, { skipSave: true });
+        }
+        if (payload.geometryCenterSnapRange !== undefined) {
+            setSnapRange("geometry_center", payload.geometryCenterSnapRange, { skipSave: true });
+        }
+        if (payload.gridSnapRange !== undefined) {
+            setSnapRange("grid", payload.gridSnapRange, { skipSave: true });
+        }
         if (payload.particleSnapRange !== undefined) {
             setParticleSnapRange(payload.particleSnapRange, { skipSave: true });
         }
@@ -3976,8 +4200,14 @@ function initPointsBuilderMain() {
         if (payload.snapParticleKeyToggleMode !== undefined) {
             setSnapParticleKeyToggleMode(payload.snapParticleKeyToggleMode, { skipSave: true });
         }
+        const isLegacyDefaultPriority = Array.isArray(payload.snapPriority)
+            && payload.snapPriority.length === LEGACY_DEFAULT_SNAP_PRIORITY.length
+            && payload.snapPriority.every((id, index) => id === LEGACY_DEFAULT_SNAP_PRIORITY[index]);
         if (payload.snapPriority !== undefined) {
-            setSnapPriorityOrder(payload.snapPriority, { skipSave: true });
+            setSnapPriorityOrder(
+                isLegacyDefaultPriority ? DEFAULT_SETTINGS_PAYLOAD.snapPriority : payload.snapPriority,
+                { skipSave: true }
+            );
         } else {
             setSnapPriorityOrder(DEFAULT_SETTINGS_PAYLOAD.snapPriority, { skipSave: true });
         }
@@ -4670,9 +4900,16 @@ function initPointsBuilderMain() {
         const entries = getBuilderInstanceRegistryEntries();
         const ownerKeys = new Set(entries.flatMap((entry) => entry.owners.map((owner) => `${owner.ownerId}:${owner.target}`)));
         const referenceCount = entries.reduce((sum, entry) => sum + entry.referenceCount, 0);
-        builderInstanceRegistryStatus.textContent = isCompositionPointsBuilder
+        const summary = isCompositionPointsBuilder
             ? `${entries.length} 个已注册 ID · ${ownerKeys.size} 个 PointsBuilder · ${referenceCount} 处引用`
             : `${entries.length} 个已注册 ID · ${referenceCount} 处引用`;
+        if (builderInstanceRegistrySummary) builderInstanceRegistrySummary.textContent = summary;
+        else builderInstanceRegistryStatus.textContent = summary;
+        const unreferencedCount = getUnreferencedBuilderSnapshotIds().length;
+        if (btnClearUnreferencedBuilderInstances) {
+            btnClearUnreferencedBuilderInstances.hidden = unreferencedCount === 0;
+            btnClearUnreferencedBuilderInstances.title = `清空 ${unreferencedCount} 个0引用实例`;
+        }
         builderInstanceRegistryList.replaceChildren();
         if (!entries.length) {
             const empty = document.createElement("div");
@@ -4681,11 +4918,6 @@ function initPointsBuilderMain() {
             builderInstanceRegistryList.appendChild(empty);
             return;
         }
-        const help = document.createElement("div");
-        help.className = "instance-registry-help pb-tooltip-anchor";
-        help.textContent = "失焦或按 Enter 应用重命名";
-        help.setAttribute("data-tip", "重命名会同步当前项目中所有普通实例、环形槽位和预设映射引用；Composition 会在返回时同步其他 PointsBuilder。");
-        builderInstanceRegistryList.appendChild(help);
         for (const entry of entries) {
             const item = document.createElement("article");
             item.className = "instance-registry-item";
@@ -5618,22 +5850,39 @@ function initPointsBuilderMain() {
         return counts;
     }
 
-    function cleanupUnreferencedBuilderSnapshots() {
+    function getUnreferencedBuilderSnapshotIds() {
         const snapshots = ensureBuilderSnapshotState();
-        const mappings = ensureBuilderPresetMappingState();
         const counts = collectBuilderSnapshotReferenceCounts();
         const projectReferenceCounts = isCompositionPointsBuilder
             ? new Map(getBuilderInstanceRegistryEntries().map((entry) => [entry.id, entry.referenceCount]))
             : new Map();
+        return Object.keys(snapshots).filter((id) => (
+            !counts.has(id) && (projectReferenceCounts.get(id) || 0) <= 0
+        ));
+    }
+
+    function cleanupUnreferencedBuilderSnapshots() {
+        const snapshots = ensureBuilderSnapshotState();
+        const mappings = ensureBuilderPresetMappingState();
         let removed = 0;
-        for (const id of Object.keys(snapshots)) {
-            if (counts.has(id) || (projectReferenceCounts.get(id) || 0) > 0) continue;
+        for (const id of getUnreferencedBuilderSnapshotIds()) {
             delete snapshots[id];
             removed += 1;
         }
         for (const presetId of Object.keys(mappings)) {
             if (!snapshots[mappings[presetId]]) delete mappings[presetId];
         }
+        return removed;
+    }
+
+    function clearUnreferencedBuilderSnapshots() {
+        if (!getUnreferencedBuilderSnapshotIds().length) return 0;
+        historyCapture("clear_unreferenced_builder_instances");
+        const removed = cleanupUnreferencedBuilderSnapshots();
+        if (!removed) return 0;
+        scheduleAutoSave();
+        renderAll();
+        showToast(`已清空 ${removed} 个0引用实例`, "success");
         return removed;
     }
 
@@ -5760,7 +6009,6 @@ function initPointsBuilderMain() {
                 : deepCloneJson(getPresetVariableDefaultValues(target.variables)) || {};
             if (!target.staticOverrides) target.staticOverrides = deepCloneJson(node.params.overrides) || {};
         }
-        cleanupUnreferencedBuilderSnapshots();
         scheduleAutoSave();
         renderAll();
         showToast(`已切换到实例：${nextId}`, "success");
@@ -5840,7 +6088,6 @@ function initPointsBuilderMain() {
                 if (!target.staticOverrides) target.staticOverrides = deepCloneJson(node.params.overrides) || {};
             }
         }
-        cleanupUnreferencedBuilderSnapshots();
         scheduleAutoSave();
         renderAll();
         showToast(`实例已重构为${mode === "indexed" ? "索引式" : mode === "linked" ? "联动式" : "注册式"}`, "success");
@@ -9742,6 +9989,8 @@ function initPointsBuilderMain() {
 
 
     function restoreSnapshot(snap) {
+        selectedEditPoints = [];
+        gizmoPointSelection = null;
         isRestoringHistory = true;
         try {
             stopLinePick?.(); // 取消拾取模式，避免状态错乱
@@ -9779,6 +10028,7 @@ function initPointsBuilderMain() {
     }
 
     function historyUndo() {
+        if (transformGizmo?.dragging) { transformGizmo.cancel(); return; }
         if (!undoStack.length) return;
         const snap = undoStack.pop();
         redoStack.push({ state: deepClone(state), focusedNodeId: focusedNodeId || null });
@@ -9786,6 +10036,7 @@ function initPointsBuilderMain() {
     }
 
     function historyRedo() {
+        if (transformGizmo?.dragging) { transformGizmo.cancel(); return; }
         if (!redoStack.length) return;
         const snap = redoStack.pop();
         undoStack.push({ state: deepClone(state), focusedNodeId: focusedNodeId || null });
@@ -9813,7 +10064,10 @@ function initPointsBuilderMain() {
         num,
         armHistoryOnFocus,
         historyCapture,
-        setActiveVecTarget: (target) => { activeVecTarget = target; },
+        setActiveVecTarget: (target) => {
+            activeVecTarget = target;
+            if (target?.obj && target?.keys) gizmoPointSelection = { type: "vector", target };
+        },
         getParamStep: () => paramStep,
         enableExprNumbers: () => getEffectiveNumericSuggestions().length > 0,
         getExprSuggestions: () => getEffectiveNumericSuggestions(),
@@ -10673,6 +10927,17 @@ function initPointsBuilderMain() {
     // Three.js
     // -------------------------
     let renderer, scene, camera, controls;
+    let transformGizmo = null;
+    let gizmoPointSelection = null;
+    let gizmoShift = false;
+    let syncPointsToolbar = null;
+    let gizmoCustomPivot = null;
+    let selectionMode = "cards";
+    let selectedEditPoints = [];
+    let editPointMarkers = null;
+    let editablePointCache = null;
+    let gizmoCenterPoints = null;
+    const gizmoCardCenters = new Map();
     let initialCameraState = null;
     let pointsObj = null;
     let compositionReferencePointsObj = null;
@@ -11655,6 +11920,26 @@ function initPointsBuilderMain() {
         return dx * dx + dz * dz;
     }
 
+    function findGridSnapCandidate(ref, step, maxDist = gridSnapRange, planeKey = getPlaneInfo().axis) {
+        const point = snapToGridOnPlane(ref, step, planeKey);
+        const limit = normalizeSnapRange(maxDist, gridSnapRange);
+        const d2 = dist2OnPlane(ref, point, planeKey);
+        if (d2 > limit * limit) return null;
+        return { point, d2 };
+    }
+
+    function isSnapPointWithinRange(ref, point, maxDist, planeKey) {
+        if (!ref || !point) return false;
+        const limit = normalizeSnapRange(maxDist);
+        if (dist2OnPlane(ref, point, planeKey) > limit * limit) return false;
+        const normalAxis = getPlaneNormalAxisKeyByPlane(planeKey || getPlaneInfo().axis);
+        const refNormal = Number(ref[normalAxis]);
+        const pointNormal = Number(point[normalAxis]);
+        return !Number.isFinite(refNormal)
+            || !Number.isFinite(pointNormal)
+            || Math.abs(pointNormal - refNormal) <= limit;
+    }
+
     function nearestPointCandidate(ref, maxDist = particleSnapRange, planeKey = getPlaneInfo().axis) {
         const referencePoints = compositionReferencePointsObj?.visible ? (lastCompositionReferencePoints || []) : [];
         if ((!lastPoints || lastPoints.length === 0) && referencePoints.length === 0) return null;
@@ -11721,39 +12006,53 @@ function initPointsBuilderMain() {
     function mapPickPointBase(hitVec3, particleSnap = null) {
         const raw = mapHitToPlaneRaw(hitVec3);
         const particleContext = normalizeParticleSnapContext(particleSnap);
-        const snapRange = particleSnapRange;
         const plane = getPlaneInfo().axis;
         for (const source of normalizeSnapPriority(snapPriority)) {
             if (source === "line_division") {
                 if (lineDivisionPoints <= 0) continue;
-                if (particleContext.point && particleContext.source === "line_division") return particleContext.point;
-                const cand = nearestHelperPointCandidate(raw, "line_division", snapRange, plane);
+                const cand = nearestHelperPointCandidate(raw, "line_division", lineDivisionSnapRange, plane);
                 if (cand && cand.point) return cand.point;
                 continue;
             }
             if (source === "reference_guide") {
-                const candidate = referenceGuideController?.findSnapCandidate?.(raw, plane, snapRange, {
+                if (chkSnapReferenceGuides && !chkSnapReferenceGuides.checked) continue;
+                const candidate = referenceGuideController?.findSnapCandidate?.(raw, plane, referenceGuideSnapRange, {
                     excludeIds: offsetTargetType === "guide" && offsetGuideId ? [offsetGuideId] : [],
-                    includeEndpoints: !chkSnapReferenceEndpoints || chkSnapReferenceEndpoints.checked
+                    projection: true,
+                    includeEndpoints: false
+                });
+                if (candidate?.point) return candidate.point;
+                continue;
+            }
+            if (source === "reference_endpoint") {
+                if (chkSnapReferenceEndpoints && !chkSnapReferenceEndpoints.checked) continue;
+                const candidate = referenceGuideController?.findSnapCandidate?.(raw, plane, referenceEndpointSnapRange, {
+                    excludeIds: offsetTargetType === "guide" && offsetGuideId ? [offsetGuideId] : [],
+                    onlyEndpoints: true
                 });
                 if (candidate?.point) return candidate.point;
                 continue;
             }
             if (source === "geometry_center") {
                 if (!geometryCenterPreviewEnabled) continue;
-                if (particleContext.point && particleContext.source === "geometry_center") return particleContext.point;
-                const cand = nearestHelperPointCandidate(raw, "geometry_center", snapRange, plane);
+                const cand = nearestHelperPointCandidate(raw, "geometry_center", geometryCenterSnapRange, plane);
                 if (cand && cand.point) return cand.point;
                 continue;
             }
             if (source === "grid") {
                 if (!(chkSnapGrid && chkSnapGrid.checked)) continue;
-                return snapToGridOnPlane(raw, getSnapStep(), plane);
+                const cand = findGridSnapCandidate(raw, getSnapStep(), gridSnapRange, plane);
+                if (cand && cand.point) return cand.point;
+                continue;
             }
             if (source === "particle") {
                 if (!(chkSnapParticle && chkSnapParticle.checked)) continue;
-                if (particleContext.point && (!particleContext.source || particleContext.source === "particle")) return particleContext.point;
-                const cand = nearestPointCandidate(raw, snapRange, plane);
+                if (particleContext.point
+                    && particleContext.source === "particle"
+                    && isSnapPointWithinRange(raw, particleContext.point, particleSnapRange, plane)) {
+                    return particleContext.point;
+                }
+                const cand = nearestPointCandidate(raw, particleSnapRange, plane);
                 if (cand && cand.point) return cand.point;
             }
         }
@@ -11948,6 +12247,32 @@ function initPointsBuilderMain() {
         controls.addEventListener("change", () => {
             if (focusedNodeId || bezierGuideNodeId) updateBezierGuidePreview();
         });
+        transformGizmo = createTransformGizmo({
+            scene, camera, renderer, orbit: controls,
+            onStart: beginGizmoTransform,
+            onChange: applyGizmoTransform,
+            onEnd: (session) => {
+                if (session.changed) renderAll();
+                rebindGizmoVectorSelection(session);
+                updateBezierGuidePreview();
+            },
+            onCancel: (session) => {
+                if (session.changed) {
+                    restoreTransformSnapshot(session.snapshot);
+                    undoStack.splice(session.undoLength);
+                    redoStack.splice(0, redoStack.length, ...session.redo);
+                    rebindGizmoVectorSelection(session);
+                }
+            }
+        });
+        window.addEventListener("keydown", (event) => { gizmoShift = event.shiftKey; });
+        window.addEventListener("keyup", (event) => { gizmoShift = event.shiftKey; });
+        window.addEventListener("blur", () => { gizmoShift = false; });
+        window.addEventListener("pagehide", () => transformGizmo?.dispose(), { once: true });
+        window.addEventListener("pagehide", () => {
+            editPointMarkers?.geometry.dispose();
+            editPointMarkers?.material.dispose();
+        }, { once: true });
         captureInitialCamera();
         axesHelper = new THREE.AxesHelper(5);
         scene.add(axesHelper);
@@ -11988,7 +12313,7 @@ function initPointsBuilderMain() {
         mouse = new THREE.Vector2();
         pickPlane = new THREE.Plane(getPlaneInfo().normal.clone(), 0);
         const isReferenceGuideInteractionBlocked = () => !!(
-            linePickMode
+            transformGizmo?.dragging || transformGizmo?.control.axis || linePickMode
             || pointPickMode
             || offsetMode
             || rotateMode
@@ -12017,6 +12342,7 @@ function initPointsBuilderMain() {
                     stopOffsetMode();
                 }
                 scheduleAutoSave();
+                renderSnapModeCards();
                 renderSnapPriorityList();
                 if (rightPanelPage === "params" && options.renderEditor !== false) {
                     scheduleParamEditorRender();
@@ -12054,6 +12380,7 @@ function initPointsBuilderMain() {
         updateLockPlaneGuideVisual();
 
         window.addEventListener("resize", onResize);
+        window.addEventListener("coo-workspace-resize", onResize);
         renderer.domElement.addEventListener("pointerdown", onPointerDown);
         renderer.domElement.addEventListener("pointermove", onPointerMove);
         renderer.domElement.addEventListener("pointerup", onPointerUp);
@@ -12065,7 +12392,7 @@ function initPointsBuilderMain() {
                 cancelBezierHandleDrag(ev, { restore: true, suppressClick: true });
             }
             if (bezierCreateState && ev && ev.pointerId === bezierCreateState.pointerId) {
-                cancelActiveTransformOperation();
+                finishBezierCreateDrag(ev, true);
             }
             if (bezierNodeMoveDrag && ev && ev.pointerId === bezierNodeMoveDrag.pointerId) {
                 cancelBezierNodeMoveDrag(ev, { restore: true, suppressClick: true });
@@ -12111,6 +12438,7 @@ function initPointsBuilderMain() {
         if (chkShowGeometryCenters) {
             chkShowGeometryCenters.addEventListener("change", () => {
                 setGeometryCenterPreviewEnabled(!!chkShowGeometryCenters.checked);
+                renderSnapModeCards();
             });
         }
         if (btnResetCamera) {
@@ -12126,12 +12454,25 @@ function initPointsBuilderMain() {
         }
         if (inpSnapStep) inpSnapStep.disabled = !(chkSnapGrid && chkSnapGrid.checked);
         bindSnapPriorityList();
+        bindSnapModeCards();
         renderSnapPriorityList();
         chkSnapGrid?.addEventListener("change", () => {
             if (inpSnapStep) inpSnapStep.disabled = !chkSnapGrid.checked;
+            renderSnapModeCards();
             renderSnapPriorityList();
         });
-        chkSnapParticle?.addEventListener("change", () => renderSnapPriorityList());
+        chkSnapParticle?.addEventListener("change", () => {
+            renderSnapModeCards();
+            renderSnapPriorityList();
+        });
+        chkSnapReferenceGuides?.addEventListener("change", () => {
+            renderSnapModeCards();
+            renderSnapPriorityList();
+        });
+        chkSnapReferenceEndpoints?.addEventListener("change", () => {
+            renderSnapModeCards();
+            renderSnapPriorityList();
+        });
         if (chkSnapGridKeyToggleMode) {
             chkSnapGridKeyToggleMode.addEventListener("change", () => {
                 setSnapGridKeyToggleMode(!!chkSnapGridKeyToggleMode.checked);
@@ -12410,6 +12751,14 @@ function initPointsBuilderMain() {
     function beginBezierHandleDrag(ev, meta, options = {}) {
         const nodeId = meta?.nodeId || bezierGuideNodeId;
         if (!ev || ev.button !== 0 || !nodeId || !meta || (meta.role !== "sh" && meta.role !== "eh")) return false;
+        if (transformGizmo) {
+            selectedEditPoints = [];
+            if (bezierCreateState) stopBezierCreate({ keepGuide: true });
+            gizmoPointSelection = { type: "handle", ...meta, nodeId, symmetric: options.symmetric === true };
+            transformGizmo.setMode("translate");
+            armCanvasClickSuppress(ev);
+            return true;
+        }
         const dom = renderer && renderer.domElement;
         if (dom?.setPointerCapture) {
             try { dom.setPointerCapture(ev.pointerId); } catch {}
@@ -12603,8 +12952,8 @@ function initPointsBuilderMain() {
             });
             bezierGuideCurveObj.geometry.setAttribute("position", new THREE.BufferAttribute(curveArray, 3));
             bezierGuideCurveObj.geometry.computeBoundingSphere();
-            // W 是钢笔工具：未按 Ctrl 时保留节点和曲柄控制点，但隐藏采样曲线。
-            bezierGuideCurveObj.visible = !createState || createState.previewArmed;
+            // W 进入选择/编辑态后始终保留曲线，Ctrl 只负责开始新增节点。
+            bezierGuideCurveObj.visible = true;
             const handleArray = [];
             guide.nodes.forEach((item, index) => {
                 const point = U.v(num(item.x), num(item.y), num(item.z));
@@ -12645,8 +12994,8 @@ function initPointsBuilderMain() {
                 )
                 : guide.c2;
             bezierGuideMeta = [
-                { role: "anchor", nodeId: guide.nodeId, point: guide.start },
-                { role: "anchor", nodeId: guide.nodeId, point: guide.end },
+                { role: "anchor", endpoint: "s", nodeId: guide.nodeId, point: guide.start },
+                { role: "anchor", endpoint: "e", nodeId: guide.nodeId, point: guide.end },
                 { role: "sh", nodeId: guide.nodeId, point: startHandle },
                 { role: "eh", nodeId: guide.nodeId, point: endHandle }
             ];
@@ -12668,8 +13017,8 @@ function initPointsBuilderMain() {
             curve.forEach((point, index) => { curveArray[index * 3] = point.x; curveArray[index * 3 + 1] = point.y; curveArray[index * 3 + 2] = point.z; });
             bezierGuideCurveObj.geometry.setAttribute("position", new THREE.BufferAttribute(curveArray, 3));
             bezierGuideCurveObj.geometry.computeBoundingSphere();
-            // 旧版两点贝塞尔也遵循相同的预览显示规则。
-            bezierGuideCurveObj.visible = !createState || createState.previewArmed;
+            // 旧版两点贝塞尔也遵循相同的选择/编辑态预览规则。
+            bezierGuideCurveObj.visible = true;
         }
 
         const pointPos = bezierGuidePointsObj.geometry.getAttribute("position");
@@ -12751,7 +13100,7 @@ function initPointsBuilderMain() {
         let best = null;
         let bestDist = Number.POSITIVE_INFINITY;
         for (const meta of bezierGuideAnchorMeta) {
-            if (!meta || meta.role !== "anchor" || !Number.isInteger(meta.nodeIndex)) continue;
+            if (!meta || meta.role !== "anchor" || (!Number.isInteger(meta.nodeIndex) && !meta.endpoint)) continue;
             const client = projectPointToClient(meta.point);
             if (!client) continue;
             const dist = Math.hypot((ev.clientX || 0) - client.x, (ev.clientY || 0) - client.y);
@@ -12804,6 +13153,9 @@ function initPointsBuilderMain() {
         const info = getPlaneInfo().label;
         const axisHint = transformConstraintVector ? `，约束 ${transformConstraintLabel()}` : "，拖动中可按 X/Y/Z 约束";
         if (bezierCreateState.phase === "pick_start") {
+            if (!bezierCreateState.targetNodeId && !bezierCreateState.nodeId) {
+                return `${info} Bezier 选择：拖动框选端点，Ctrl + 左键创建贝塞尔${axisHint}`;
+            }
             return `${info} Bezier 创建：Ctrl + 左键添加起点${axisHint}`;
         }
         if (bezierCreateState.phase === "pick_end") {
@@ -12812,7 +13164,7 @@ function initPointsBuilderMain() {
         }
         if (bezierCreateState.phase === "pick_next") {
             const count = Number(bezierCreateState.nodeCount) || 1;
-            return `${info} 空间贝塞尔创建：已添加 ${count} 个点，Ctrl + 左键继续添加，Esc / 右键双击结束${axisHint}`;
+            return `${info} 空间贝塞尔创建：已添加 ${count} 个点，Ctrl + 左键继续添加，拖动空白处框选端点，Esc / 右键双击结束${axisHint}`;
         }
         return `${info} Bezier 创建中`;
     }
@@ -13120,6 +13472,12 @@ function initPointsBuilderMain() {
 
     function selectBezierGuideNode(meta, options = {}) {
         const nodeId = meta?.nodeId || bezierGuideNodeId;
+        if (nodeId && meta?.endpoint) {
+            clearBezierNodeSelection({ refresh: false });
+            gizmoPointSelection = { type: "endpoint", nodeId, endpoint: meta.endpoint };
+            transformGizmo?.setMode("translate");
+            return true;
+        }
         if (!nodeId || !Number.isInteger(meta?.nodeIndex)) return false;
         clearCardSelectionForBezierNodes();
         if (options.additive !== true && isBezierNodeSelected(nodeId, meta.nodeIndex)) {
@@ -13191,6 +13549,14 @@ function initPointsBuilderMain() {
     function beginBezierNodeMoveDrag(ev, meta) {
         const nodeId = meta?.nodeId || bezierGuideNodeId;
         if (!nodeId || !Number.isInteger(meta?.nodeIndex) || !isBezierNodeSelected(nodeId, meta.nodeIndex)) return false;
+        if (transformGizmo) {
+            selectedEditPoints = [];
+            if (bezierCreateState) stopBezierCreate({ keepGuide: true });
+            gizmoPointSelection = null;
+            transformGizmo.setMode("translate");
+            armCanvasClickSuppress(ev);
+            return true;
+        }
         const mapped = getMappedPointFromEvent(ev);
         const selected = getSelectedBezierNodeContexts();
         if (!mapped || !selected.length) return false;
@@ -13301,6 +13667,7 @@ function initPointsBuilderMain() {
                 renderAll();
             } else {
                 state.nodeId = insertBezierCreateNode(state.start);
+                state.targetNodeId = state.nodeId;
             }
             state.nodeCount = 1;
             state.activeNodeIndex = 0;
@@ -13474,10 +13841,6 @@ function initPointsBuilderMain() {
                 bezierCreateState.start = { x: num(last.x), y: num(last.y), z: num(last.z) };
                 bezierCreateState.phase = "pick_next";
             }
-        } else {
-            const newNodeId = insertEmptyBezierCreateNode();
-            bezierCreateState.targetNodeId = newNodeId;
-            bezierCreateState.nodeId = newNodeId;
         }
         hideHoverMarker();
         refreshBezierCreateStatus();
@@ -14152,9 +14515,10 @@ function initPointsBuilderMain() {
     }
 
     function cancelActiveTransformOperation() {
+        if (transformGizmo?.cancel()) return true;
         if (bezierHandleDrag) return cancelBezierHandleDrag(null, {restore: true, suppressClick: true});
         if (bezierNodeMoveDrag) return cancelBezierNodeMoveDrag(null, {restore: true, suppressClick: true});
-        if (bezierCreateState) {
+        if (bezierCreateState && bezierCreateState.pointerId !== null && bezierCreateState.pointerId !== undefined) {
             const snapshot = bezierCreateState.operationSnapshot || bezierCreateState.dragSnapshot;
             if (snapshot) {
                 stopBezierCreate({keepGuide: false});
@@ -14554,6 +14918,8 @@ function initPointsBuilderMain() {
         const next = id || null;
         if (next) referenceGuideController?.selectGuide?.("", { source: "card" });
         if (focusedNodeId === next) return;
+        gizmoPointSelection = null;
+        gizmoCustomPivot = null;
         const prev = focusedNodeId;
         if (recordHistory && !isRestoringHistory && !suppressFocusHistory && !isRenderingCards) {
             historyCapture("focus_change");
@@ -14792,6 +15158,10 @@ function collectPostLinearTransformsForList(list, afterIndex) {
 
         if (i <= afterIndex) continue;
 
+        if (n.kind === "affine_transform") {
+            transforms.push({ type: "matrix", matrix: readAffineMatrix(n.params?.matrix).invert() });
+            continue;
+        }
         if (n.kind === "rotate_as_axis") {
             const rad = U.angleToRad(num(n.params?.deg), n.params?.degUnit);
             const axisVec = n.params?.useCustomAxis
@@ -14823,7 +15193,9 @@ function applyInverseTransformsToDelta(delta, transforms) {
     const v = new THREE.Vector3(delta.x, delta.y, delta.z);
     for (let i = transforms.length - 1; i >= 0; i--) {
         const t = transforms[i];
-        if (t.type === "scale") {
+        if (t.type === "matrix") {
+            v.applyMatrix3(new THREE.Matrix3().setFromMatrix4(t.matrix));
+        } else if (t.type === "scale") {
             v.multiplyScalar(t.inv);
         } else if (t.type === "rot") {
             v.applyQuaternion(t.inv);
@@ -14848,6 +15220,10 @@ function collectPostPointTransformsForList(list, afterIndex) {
 
         if (i <= afterIndex) continue;
 
+        if (n.kind === "affine_transform") {
+            transforms.push({ type: "matrix", matrix: readAffineMatrix(n.params?.matrix).invert() });
+            continue;
+        }
         if (n.kind === "rotate_as_axis") {
             const rad = U.angleToRad(num(n.params?.deg), n.params?.degUnit);
             const axisVec = n.params?.useCustomAxis
@@ -14890,7 +15266,9 @@ function applyInversePointTransforms(point, transforms) {
     const v = new THREE.Vector3(point.x, point.y, point.z);
     for (let i = transforms.length - 1; i >= 0; i--) {
         const t = transforms[i];
-        if (t.type === "scale") {
+        if (t.type === "matrix") {
+            v.applyMatrix4(t.matrix);
+        } else if (t.type === "scale") {
             v.multiplyScalar(t.inv);
         } else if (t.type === "rot") {
             v.applyQuaternion(t.inv);
@@ -15000,6 +15378,10 @@ function collectPostPointForwardTransformsForList(list, afterIndex) {
 
         if (i <= afterIndex) continue;
 
+        if (n.kind === "affine_transform") {
+            transforms.push({ type: "matrix", matrix: readAffineMatrix(n.params?.matrix) });
+            continue;
+        }
         if (n.kind === "rotate_as_axis") {
             const rad = U.angleToRad(num(n.params?.deg), n.params?.degUnit);
             const axisVec = n.params?.useCustomAxis
@@ -15061,7 +15443,9 @@ function applyForwardPointTransforms(point, transforms) {
     if (!point || !transforms || !transforms.length) return point;
     const v = new THREE.Vector3(point.x, point.y, point.z);
     for (const t of transforms) {
-        if (t.type === "translate") {
+        if (t.type === "matrix") {
+            v.applyMatrix4(t.matrix);
+        } else if (t.type === "translate") {
             v.set(v.x + num(t.x), v.y + num(t.y), v.z + num(t.z));
         } else if (t.type === "scale") {
             v.multiplyScalar(t.factor);
@@ -15755,6 +16139,15 @@ function buildPreviewSelectionIds(ids, additive = false) {
 function getPreviewSelectionFocusId(ids) {
     const list = Array.isArray(ids) ? ids : [];
     for (const id of list) {
+        const node = findNodeContextById(id)?.node;
+        if (!node || !Array.isArray(node.params?.nodes) || !node.params.nodes.length) continue;
+        if (node.kind === "add_bezier_curve_multi"
+            || node.kind === "apply_bezier_distribution"
+            || node.kind === "add_bezier_circle_preset") {
+            return id;
+        }
+    }
+    for (const id of list) {
         const ctx = findNodeContextById(id);
         if (ctx && ctx.node && isBuilderContainerKind(ctx.node.kind)) return id;
     }
@@ -15789,9 +16182,10 @@ function applyViewBoxSelection(ownerIds, options = {}) {
     }
     const focusId = getPreviewSelectionFocusId(ids);
     focusCardById(focusId, true, false, false);
+    updateBezierGuidePreview();
 }
 
-function finishViewBoxSelection(ev) {
+    function finishViewBoxSelection(ev) {
     if (!viewBoxPending || !ev || ev.pointerId !== viewBoxPending.pointerId) return false;
     const additive = !!(viewBoxPending.ctrlKey || viewBoxPending.shiftKey);
     const altSelect = !!viewBoxPending.altKey;
@@ -15801,12 +16195,17 @@ function finishViewBoxSelection(ev) {
     clearViewBoxState(pointerId);
     if (!active || !rect) return false;
     if ((rect.right - rect.left) < 3 && (rect.bottom - rect.top) < 3) return false;
+    if (selectionMode === "points") {
+        applyEditPointSelection(selectPointsInRect(collectEditablePoints(), rect, projectPointToClient), additive);
+        armCanvasClickSuppress(ev);
+        return true;
+    }
     const selection = collectViewBoxSelection(rect);
     const bezierNodesByOwner = bezierCreateState
         ? collectBezierNodeSelectionsInRect(rect)
         : new Map();
     const selectionLevel = resolveBezierBoxSelectionLevel(selection.ownerIds, bezierNodesByOwner);
-    if (selectionLevel === "nodes") {
+        if (selectionLevel === "nodes") {
         clearCardSelectionForBezierNodes();
         setBezierNodeSelections(bezierNodesByOwner, { additive });
         if (altSelect && bezierNodesByOwner.size) deleteSelectedBezierNode();
@@ -16044,8 +16443,7 @@ function startMoveForTargetIds(ids) {
     }
     const focusId = valid[0];
     focusCardById(focusId, false, false, true);
-    if (valid.length > 1) startOffsetMode(focusId, { ids: valid });
-    else startOffsetMode(focusId);
+    activateGizmoTool("translate");
 }
 
 function normalizeAxisForRotate(axis, fallback = null) {
@@ -16150,6 +16548,7 @@ function resolveReusableOffsetAncestor(path) {
 }
 
 const BUILTIN_ROTATE_PARAM_BINDINGS = {
+    effect_ring: { valueKey: "startDeg", unitKey: "startDegUnit" },
     add_half_circle: { valueKey: "rotateDeg", unitKey: "rotateDegUnit", enableKey: "useRotate" },
     add_radian_center: { valueKey: "rotateDeg", unitKey: "rotateDegUnit", enableKey: "useRotate" },
     add_radian: { valueKey: "rotateDeg", unitKey: "rotateDegUnit", enableKey: "useRotate" },
@@ -16202,6 +16601,13 @@ function resolveBuiltinRotateBindingForRow(row) {
         }), {
             axis: normalizeAxisForRotate(U.v(num(p.rotationAxisX), num(p.rotationAxisY, 1), num(p.rotationAxisZ)))
         });
+    }
+    if (row.ctx.node.kind === EFFECT_RING_KIND) {
+        return Object.assign(makeRotateParamBinding(row.id, {
+            valueKey: "startDeg",
+            unitKey: "startDegUnit",
+            sourceIds: [row.id]
+        }), { axis: U.v(0, 1, 0) });
     }
     const cfg = BUILTIN_ROTATE_PARAM_BINDINGS[row.ctx.node.kind];
     if (!cfg) return null;
@@ -16523,6 +16929,15 @@ function startLocalRotateForTargetIds(ids) {
             y: num(anchorWorld?.y),
             z: num(anchorWorld?.z)
         };
+        if (transformGizmo) {
+            clearBezierNodeSelection({ refresh: false });
+            gizmoPointSelection = null;
+            setCardSelectionIds(latest.ids, { replace: true, focus: false, syncWithParamSync: false });
+            activateGizmoTool("rotate");
+            gizmoCustomPivot = { ids: latest.ids.slice().sort().join(","), position: worldAnchor };
+            syncTransformGizmo();
+            return;
+        }
         const localAnchor = mapWorldPointToInsertLocalPoint(
             worldAnchor,
             latest.firstList,
@@ -16924,8 +17339,22 @@ function openActionMenuForBlankNoSelection(ev) {
         onSelect: () => startMoveForTargetIds(ids)
     });
     items.push({
-        label: "添加旋转",
-        onSelect: () => addRotateForTargetIds(ids)
+        label: "旋转",
+        onSelect: () => {
+            setCardSelectionIds(ids, { replace: true, focus: false, syncWithParamSync: false });
+            gizmoPointSelection = null;
+            clearBezierNodeSelection({ refresh: false });
+            activateGizmoTool("rotate");
+        }
+    });
+    items.push({
+        label: "缩放",
+        onSelect: () => {
+            setCardSelectionIds(ids, { replace: true, focus: false, syncWithParamSync: false });
+            gizmoPointSelection = null;
+            clearBezierNodeSelection({ refresh: false });
+            activateGizmoTool("scale");
+        }
     });
     items.push({
         label: "本地旋转",
@@ -17010,6 +17439,7 @@ function onCanvasContextMenu(ev) {
 }
 
 function onCanvasClick(ev) {
+    if (transformGizmo?.blocks(ev)) return;
     // ✅ 直线拾取用 pointerdown 处理，但浏览器仍会在 pointerup 后补一个 click。
     // 如果不屏蔽，这个 click 会走到下面的“点到空白处清空焦点”，导致聚焦丢失。
     if (shouldSuppressCanvasClick(ev)) return;
@@ -17022,6 +17452,11 @@ function onCanvasClick(ev) {
 
     blurActiveElementForCanvas();
 
+    if (selectionMode === "points") {
+        const hit = nearestSelectablePoint(collectEditablePoints(), ev, projectPointToClient);
+        applyEditPointSelection(hit ? [hit] : [], !!(ev.ctrlKey || ev.shiftKey));
+        return;
+    }
     if (offsetMode) {
         const mapped = getMappedPointFromEvent(ev);
         if (mapped) applyOffsetAtPoint(mapped);
@@ -17061,6 +17496,8 @@ function onCanvasDblClick(ev) {
 
     function animate() {
         requestAnimationFrame(animate);
+        syncTransformGizmo();
+        syncPointsToolbar?.();
         applyArrowPan();
         updateAxisLabelScale();
         controls.update();
@@ -17216,9 +17653,11 @@ function onCanvasDblClick(ev) {
 
     function startPointPickForVecTarget(target) {
         if (!target || !target.obj || !target.keys) return false;
-        setPointPickTarget(target);
         activeVecTarget = target;
-        return startPointPick({ target });
+        gizmoPointSelection = { type: "vector", target };
+        selectedEditPoints = [];
+        activateGizmoTool("translate");
+        return true;
     }
 
     function setPointPickCallbackRotate(enabled) {
@@ -17743,6 +18182,7 @@ function collectSyntheticVecTargetsForNode(node) {
         if (offsetMode) stopOffsetMode();
         if (rotateMode) stopRotateMode({ silent: true });
         if (pointPickMode) stopPointPick();
+        if (bezierCreateState) stopBezierCreate();
         setLockPlaneActive(false);
         lastPickBasePoint = null;
         lastPickMappedPoint = null;
@@ -17800,6 +18240,7 @@ function collectSyntheticVecTargetsForNode(node) {
         if (offsetMode) stopOffsetMode();
         if (rotateMode) stopRotateMode({ silent: true });
         if (linePickMode) stopLinePick();
+        if (bezierCreateState) stopBezierCreate();
         setLockPlaneActive(false);
         lastPickBasePoint = null;
         lastPickMappedPoint = null;
@@ -18048,6 +18489,13 @@ function collectSyntheticVecTargetsForNode(node) {
 
     function applyOffsetDeltaToNode(node, delta) {
         if (!node || !node.kind) return false;
+        if (node.kind === EFFECT_RING_KIND) {
+            const p = node.params || (node.params = {});
+            p.offsetX = num(p.offsetX) + delta.x;
+            p.offsetY = num(p.offsetY) + delta.y;
+            p.offsetZ = num(p.offsetZ) + delta.z;
+            return true;
+        }
         if (NATIVE_OFFSET_TARGET_KINDS.has(node.kind)) {
             return applyNodeOffsetParams(node, delta);
         }
@@ -18131,7 +18579,8 @@ function collectSyntheticVecTargetsForNode(node) {
     function startOffsetMode(nodeId, options = {}) {
         hideActionMenu();
         hideQuickSyncPanel();
-        if (bezierHandleDrag || bezierNodeMoveDrag || bezierCreateState) return;
+        if (bezierHandleDrag || bezierNodeMoveDrag) return;
+        if (bezierCreateState) stopBezierCreate();
         const requestedGuideId = String(options.guideId || "");
         const nextTargetType = requestedGuideId ? "guide" : "node";
         const usableIds = [];
@@ -18377,6 +18826,13 @@ function collectSyntheticVecTargetsForNode(node) {
 
     function syncRotateCardUiForTarget(targetId, degValue, unitValue = "deg", valueKey = "deg", unitKey = null) {
         if (!targetId || !elCardsRoot) return false;
+        const targetNode = findNodeContextById(targetId)?.node;
+        if (targetNode?.kind === EFFECT_RING_KIND && valueKey === "startDeg") {
+            if (presetRingStartDeg && presetRingStartDeg.value !== String(degValue)) {
+                presetRingStartDeg.value = String(degValue);
+            }
+            return true;
+        }
         const card = elCardsRoot.querySelector(`.card[data-id="${targetId}"]`);
         if (!card) return false;
         const safeUnitKey = unitKey || `${valueKey}Unit`;
@@ -18739,6 +19195,7 @@ function collectSyntheticVecTargetsForNode(node) {
     }
 
     function onPointerMove(ev) {
+        if (transformGizmo?.blocks(ev)) return;
         rememberPointPickMenuAnchor(ev);
         updateActionMenuRightTrack(ev);
         if (bezierNodeMoveDrag) {
@@ -18762,8 +19219,7 @@ function collectSyntheticVecTargetsForNode(node) {
             const state = bezierCreateState;
             const mapped = getMappedPointFromEvent(ev);
             if (!mapped) {
-                if (state.pointerId === null) setBezierCreatePreviewArmed(false);
-                else hideHoverMarker();
+                if (state.pointerId !== null && state.pointerId !== undefined) hideHoverMarker();
                 return;
             }
             if (state.pointerId === null && !ev.ctrlKey) {
@@ -18818,6 +19274,7 @@ function collectSyntheticVecTargetsForNode(node) {
     }
 
     function onPointerUp(ev) {
+        if (transformGizmo?.blocks(ev)) return;
         rememberPointPickMenuAnchor(ev);
         endActionMenuRightTrack(ev);
         if (bezierNodeMoveDrag && ev && ev.button === 0 && ev.pointerId === bezierNodeMoveDrag.pointerId) {
@@ -18889,6 +19346,7 @@ function collectSyntheticVecTargetsForNode(node) {
     }
 
     function onPointerDown(ev) {
+        if (transformGizmo?.blocks(ev)) return;
         rememberPointPickMenuAnchor(ev);
         const bezierCtrlCreate = !!(bezierCreateState && ev.button === 0 && ev.ctrlKey);
         if (!bezierCtrlCreate) beginActionMenuRightTrack(ev);
@@ -18906,16 +19364,41 @@ function collectSyntheticVecTargetsForNode(node) {
                 if (isRightLike(ev)) return;
                 return;
             }
+            const controlHit = pickBezierGuideControlFromEvent(ev);
+            const anchorHit = controlHit?.type === "anchor" ? controlHit.meta : null;
+            const targetId = bezierCreateState.targetNodeId || bezierCreateState.nodeId;
+            const targetNodes = targetId ? getBezierCreateNodes(targetId) : null;
+            const canCloseBezier = ev.ctrlKey && anchorHit && targetId && targetNodes
+                && targetNodes.length > 1
+                && bezierCreateState.phase === "pick_next"
+                && (anchorHit.nodeIndex === 0 || anchorHit.nodeIndex === targetNodes.length - 1);
+            if (canCloseBezier) {
+                const targetCtx = findNodeContextById(targetId);
+                if (targetCtx?.node && isEditableBezierNodeKind(targetCtx.node.kind)
+                    && Array.isArray(targetCtx.node.params?.nodes)
+                    && targetCtx.node.kind !== "add_bezier_circle_preset") {
+                    historyCapture("bezier_toggle_closed");
+                    const params = targetCtx.node.params || (targetCtx.node.params = {});
+                    params.closed = !params.closed;
+                    if (params.closed) connectBezierClosure(targetCtx);
+                    rebuildPreviewAndKotlin();
+                    renderAll();
+                    stopBezierCreate({ keepGuide: true });
+                    return;
+                }
+            }
             if (ev.ctrlKey) {
-                const target = getFocusedBezierEditContext();
-                if (!target || target.node.id !== bezierCreateState.targetNodeId) return;
+                if (targetId) {
+                    const target = findNodeContextById(targetId);
+                    if (!target?.node || !isEditableBezierNodeKind(target.node.kind)
+                        || !Array.isArray(target.node.params?.nodes)) return;
+                }
                 const mapped = getMappedPointFromEvent(ev);
                 if (!mapped) return;
                 setBezierCreatePreviewArmed(true, mapped);
                 beginBezierCreateDrag(mapped, ev);
                 return;
             }
-            const controlHit = pickBezierGuideControlFromEvent(ev);
             if (controlHit?.type === "anchor" && ev.altKey) {
                 armCanvasClickSuppress(ev);
                 selectBezierGuideNode(controlHit.meta);
@@ -18926,21 +19409,6 @@ function collectSyntheticVecTargetsForNode(node) {
                 beginBezierHandleDrag(ev, controlHit.meta, { symmetric: !!ev.altKey });
                 return;
             }
-            const anchorHit = controlHit?.type === "anchor" ? controlHit.meta : null;
-            if (anchorHit && bezierCreateState.targetNodeId && bezierCreateState.phase === "pick_next"
-                && anchorHit.nodeIndex === 0) {
-                const targetCtx = findNodeContextById(bezierCreateState.targetNodeId);
-                if (targetCtx?.node && targetCtx.node.kind !== "add_bezier_circle_preset") {
-                    historyCapture("bezier_toggle_closed");
-                    const params = targetCtx.node.params || (targetCtx.node.params = {});
-                    params.closed = !params.closed;
-                    if (params.closed) connectBezierClosure(targetCtx.node);
-                    rebuildPreviewAndKotlin();
-                    renderAll();
-                    stopBezierCreate({ keepGuide: true });
-                    return;
-                }
-            }
             if (anchorHit) {
                 armCanvasClickSuppress(ev);
                 hideActionMenu();
@@ -18948,6 +19416,10 @@ function collectSyntheticVecTargetsForNode(node) {
                 beginBezierNodeMoveDrag(ev, anchorHit);
                 return;
             }
+            beginViewBoxPending(ev);
+            return;
+        }
+        if (selectionMode === "points" && !linePickMode && !pointPickMode && !offsetMode && !rotateMode) {
             beginViewBoxPending(ev);
             return;
         }
@@ -19140,6 +19612,7 @@ function collectSyntheticVecTargetsForNode(node) {
     let rebuildTimer = null;
 
     function rebuildPreviewAndKotlin() {
+        editablePointCache = null;
         if (rebuildTimer) cancelAnimationFrame(rebuildTimer);
         rebuildTimer = requestAnimationFrame(() => {
             syncAllBuilderSnapshotEdits();
@@ -19150,6 +19623,7 @@ function collectSyntheticVecTargetsForNode(node) {
             pointOwnerByIndex = buildPointOwnerByIndex(res.points.length, res.segments);
             const geometryCenters = collectGeometryCenterPreviewPoints(scopeCtx);
             setPoints(res.points, res.previewPoints || [], geometryCenters, res.maskPreviewPoints || []);
+            updateEditPointMarkers();
             // setPoints 内部会根据 focusedNodeId 重新上色
             kotlinDirty = true;
             if (realtimeKotlin) scheduleKotlinOut();
@@ -19158,7 +19632,6 @@ function collectSyntheticVecTargetsForNode(node) {
     }
 
     function renderAll() {
-        cleanupUnreferencedBuilderSnapshots();
         if (activeParameterizedInstanceNodeId
             && !findNodeContextById(activeParameterizedInstanceNodeId)?.node) {
             closePresetRingTool();
@@ -19179,6 +19652,8 @@ function collectSyntheticVecTargetsForNode(node) {
         }
         updateBezierGuidePreview();
         rebuildPreviewAndKotlin();
+        renderSnapModeCards();
+        if (rightPanelPage === "instances") renderBuilderInstanceRegistry();
     }
 
     const pickerModule = createPickerModule({
@@ -19351,6 +19826,12 @@ function collectSyntheticVecTargetsForNode(node) {
     if (typeof setCardSelectionIds === "function") {
         const rawSetCardSelectionIds = setCardSelectionIds;
         setCardSelectionIds = (ids, options = {}) => {
+            if (Array.from(ids || []).length && options.keepPointSelection !== true) {
+                selectedEditPoints = [];
+                gizmoPointSelection = null;
+                selectionMode = "cards";
+                if (editPointMarkers) editPointMarkers.visible = false;
+            }
             if (!(options && options.keepPointSelection === true)) clearViewBoxPointSelection();
             if (!(options && options.keepBezierNodeSelection === true)) clearBezierNodeSelection({ refresh: false });
             return rawSetCardSelectionIds(ids, options);
@@ -19398,6 +19879,13 @@ function collectSyntheticVecTargetsForNode(node) {
     } = filterSystem);
 
     initGlobalShortcuts({
+        activateGizmoTool,
+        activatePointSelection: () => {
+            const target = document.activeElement?.__vecTarget;
+            setSelectionMode("points");
+            if (target) gizmoPointSelection = { type: "vector", target };
+            activateGizmoTool("translate");
+        },
         handleHotkeyCaptureKeydown,
         btnSaveJson,
         getRotateMode: () => rotateMode,
@@ -19527,9 +20015,437 @@ function collectSyntheticVecTargetsForNode(node) {
             importPresetPayload,
             normalizePresetList,
             getPresetEffectiveVariableInfo,
-            clonePresetWithVariableValues
+            clonePresetWithVariableValues,
+            getGizmo: () => transformGizmo,
+            getPoints: () => lastPoints,
+            projectPoint: projectPointToClient,
+            selectCard: (id) => {
+                clearBezierNodeSelection({ refresh: false });
+                gizmoPointSelection = null;
+                setCardSelectionIds([id], { replace: true, focus: false });
+                focusCardById(id, false, false, true);
+            },
+            selectHandle: (nodeId, nodeIndex, role) => {
+                gizmoPointSelection = { type: "handle", nodeId, nodeIndex, role };
+                updateBezierGuidePreview();
+            },
+            selectBezierNode: (nodeId, nodeIndex) => {
+                gizmoPointSelection = null;
+                selectBezierGuideNode({ nodeId, nodeIndex });
+            },
+            getGizmoTargets,
+            getSelectionMode: () => selectionMode,
+            getEditablePoints: collectEditablePoints,
+            selectEditPoints: applyEditPointSelection,
+            undo: historyUndo,
+            redo: historyRedo
         });
     }
+
+    function toolbarTargetIds() {
+        const ids = Array.from(getCardSelectionIds?.() || []);
+        return normalizeOutermostActionTargetIds(ids.length ? ids : (focusedNodeId ? [focusedNodeId] : []));
+    }
+
+    function collectEditablePoints() {
+        if (editablePointCache) return editablePointCache;
+        const result = [];
+        const append = (descriptor, local) => {
+            if (!local || !["x", "y", "z"].every((axis) => Number.isFinite(Number(local[axis])))) return;
+            result.push({ ...descriptor, position: mapBezierGuidePointToDisplay(local, descriptor.nodeId) });
+        };
+        const visit = (list) => {
+            for (const node of list || []) {
+                const p = node.params || {};
+                const guide = getBezierGuideDataByNodeId(node.id);
+                if (guide?.nodes) {
+                    guide.nodes.forEach((item, index) => {
+                        append({ type: "node", nodeId: node.id, index }, item);
+                        for (const role of ["sh", "eh"]) {
+                            const offset = getBezierGuideHandleOffset(guide.nodes, index, role, guide.closed);
+                            append({ type: "handle", nodeId: node.id, nodeIndex: index, role }, U.add(item, offset));
+                        }
+                    });
+                } else if (guide) {
+                    append({ type: "endpoint", nodeId: node.id, endpoint: "s" }, guide.start);
+                    append({ type: "endpoint", nodeId: node.id, endpoint: "e" }, guide.end);
+                    append({ type: "handle", nodeId: node.id, role: "sh" }, guide.c1);
+                    append({ type: "handle", nodeId: node.id, role: "eh" }, guide.c2);
+                } else {
+                    let groups = OFFSET_PARAM_GROUPS[node.kind] || [];
+                    if (NATIVE_OFFSET_TARGET_KINDS.has(node.kind)) groups = [["ox", "oy", "oz"]];
+                    if (node.kind === EFFECT_RING_KIND) groups = [["offsetX", "offsetY", "offsetZ"]];
+                    if (!groups.length && node.kind.startsWith("add_") && !isBuilderContainerKind(node.kind)) {
+                        groups = collectSyntheticVecTargetsForNode(node)
+                            .filter((target) => /^(?:[ostep]|p\d)?x$/.test(target.keys.x))
+                            .map((target) => ["x", "y", "z"].map((axis) => target.keys[axis]));
+                    }
+                    for (const keys of groups) {
+                        const local = Object.fromEntries(["x", "y", "z"].map((axis, index) => [axis, Number(p[keys[index]] ?? 0)]));
+                        append({ type: "parameter", nodeId: node.id, keys }, local);
+                    }
+                }
+                visit(node.children);
+            }
+        };
+        const scope = getCurrentCardScopeContext?.();
+        visit(scope?.list || state.root.children);
+        editablePointCache = result;
+        return result;
+    }
+
+    function updateEditPointMarkers() {
+        if (!scene) return;
+        if (!editPointMarkers) {
+            editPointMarkers = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({
+                size: 10, sizeAttenuation: false, vertexColors: true, depthTest: false, depthWrite: false
+            }));
+            editPointMarkers.renderOrder = 900;
+            editPointMarkers.frustumCulled = false;
+            scene.add(editPointMarkers);
+        }
+        editPointMarkers.visible = selectionMode === "points";
+        if (!editPointMarkers.visible) return;
+        const points = collectEditablePoints();
+        const selected = new Set(selectedEditPoints.map(pointSelectionKey));
+        const colors = [];
+        const positions = [];
+        for (const point of points) {
+            positions.push(point.position.x, point.position.y, point.position.z);
+            const color = selected.has(pointSelectionKey(point)) ? bezierSelectedColor : bezierAnchorColor;
+            colors.push(color.r, color.g, color.b);
+        }
+        editPointMarkers.geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+        editPointMarkers.geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+        editPointMarkers.geometry.computeBoundingSphere();
+    }
+
+    function applyEditPointSelection(points, additive = false) {
+        const selection = mergePointSelection(selectedEditPoints, points, additive);
+        clearCardSelectionIds?.();
+        gizmoPointSelection = null;
+        if (selection.length && focusedNodeId !== selection[0].nodeId) setFocusedNode(selection[0].nodeId, false);
+        selectedEditPoints = selection;
+        clearBezierNodeSelection({ refresh: false });
+        transformGizmo?.setMode("translate");
+        updateEditPointMarkers();
+        syncTransformGizmo();
+    }
+
+    function setSelectionMode(mode) {
+        stopToolbarModes();
+        if (selectionMode === mode) return;
+        const owners = [...new Set(selectedEditPoints.map((point) => point.nodeId))];
+        selectionMode = mode === "points" ? "points" : "cards";
+        selectedEditPoints = [];
+        gizmoPointSelection = null;
+        clearBezierNodeSelection({ refresh: false });
+        if (selectionMode === "cards" && owners.length) {
+            setCardSelectionIds(owners, { replace: true, focus: false });
+        }
+        updateEditPointMarkers();
+        syncTransformGizmo();
+    }
+
+    function getGizmoTargets() {
+        const point = gizmoPointSelection;
+        if (point?.nodeId && !findNodeContextById(point.nodeId)) gizmoPointSelection = null;
+        if (point?.type === "endpoint") {
+            const guide = getBezierGuideDataByNodeId(point.nodeId);
+            const anchor = point.endpoint === "s" ? guide?.start : guide?.end;
+            if (anchor) return [{ ...point, position: mapBezierGuidePointToDisplay(anchor, point.nodeId) }];
+        }
+        if (point?.type === "handle" && findNodeContextById(point.nodeId)) {
+            const position = getBezierHandleWorldPointByDragState(point);
+            if (position) return [{ ...point, position }];
+        }
+        if (point?.type === "vector") {
+            const target = point.target;
+            const nodeId = resolvePointPickTargetNodeId(target);
+            if (nodeId && target.inputs?.x?.isConnected !== false) {
+                const node = findNodeContextById(nodeId)?.node;
+                const guide = getBezierGuideDataByNodeId(nodeId);
+                if (guide && (target.keys.x === "shx" || target.keys.x === "ehx")) {
+                    const index = node.params.nodes?.indexOf(target.obj);
+                    gizmoPointSelection = {
+                        type: "handle", nodeId, role: target.keys.x.slice(0, 2),
+                        nodeIndex: index >= 0 ? index : null
+                    };
+                    return getGizmoTargets();
+                }
+                const local = Object.fromEntries(["x", "y", "z"].map((axis) => [axis, Number(target.obj[target.keys[axis]])]));
+                if (Object.values(local).every(Number.isFinite)) {
+                    return [{ type: "vector", target, nodeId, position: mapBezierGuidePointToDisplay(local, nodeId) }];
+                }
+            }
+        }
+        const nodes = getSelectedBezierNodeContexts();
+        if (nodes.length) return nodes.map((row) => ({
+            type: "node", nodeId: row.node.id, index: row.index,
+            position: mapBezierGuidePointToDisplay(row.item, row.node.id)
+        }));
+        const guideId = referenceGuideController?.getSelectedGuideId?.();
+        if (guideId && !referenceGuideController.isGuideLocked(guideId)) {
+            return [{ type: "guide", guideId, position: referenceGuideController.getGuideOrigin(guideId) }];
+        }
+        if (selectionMode === "points") {
+            const selected = new Set(selectedEditPoints.map(pointSelectionKey));
+            return collectEditablePoints().filter((candidate) => selected.has(pointSelectionKey(candidate)));
+        }
+        if (gizmoCenterPoints !== lastPoints) {
+            gizmoCenterPoints = lastPoints;
+            gizmoCardCenters.clear();
+        }
+        return toolbarTargetIds().map((nodeId) => {
+            if (!gizmoCardCenters.has(nodeId)) gizmoCardCenters.set(nodeId, getNodeSegmentCenter(nodeId));
+            return { type: "card", nodeId, position: gizmoCardCenters.get(nodeId) };
+        }).filter((target) => target.position);
+    }
+
+    function gizmoTargetCenter(targets) {
+        if (!targets.length) return null;
+        if (gizmoCustomPivot && targets.every((target) => target.type === "card")
+            && targets.map((target) => target.nodeId).sort().join(",") === gizmoCustomPivot.ids) {
+            return new THREE.Vector3().copy(gizmoCustomPivot.position);
+        }
+        if (targets.length === 1 && targets[0].type === "handle" && transformGizmo?.mode !== "translate") {
+            const target = targets[0];
+            const guide = getBezierGuideDataByNodeId(target.nodeId);
+            const anchor = guide?.nodes?.[target.nodeIndex] || (target.role === "sh" ? guide?.start : guide?.end);
+            if (anchor) return new THREE.Vector3().copy(mapBezierGuidePointToDisplay(anchor, target.nodeId));
+        }
+        const sum = new THREE.Vector3();
+        targets.forEach((target) => sum.add(new THREE.Vector3().copy(target.position)));
+        return sum.multiplyScalar(1 / targets.length);
+    }
+
+    function syncTransformGizmo() {
+        if (!transformGizmo || transformGizmo.dragging) return;
+        const blocked = linePickMode || rotateMode || offsetMode || bezierCreateState
+            || previewDistanceTool?.isActive?.() || (pointPickMode && !gizmoPointSelection);
+        transformGizmo.sync(blocked ? null : gizmoTargetCenter(getGizmoTargets()), gizmoShift ? {
+            translation: snapStep, rotation: THREE.MathUtils.degToRad(rotateSnapDeg), scale: 0.1
+        } : {});
+    }
+
+    function beginGizmoTransform() {
+        const targets = getGizmoTargets().map((target) => {
+            const copy = { ...target };
+            if (target.type === "card") {
+                const ctx = findNodeContextById(target.nodeId);
+                const parent = ctx?.parentNode;
+                const tail = ctx?.node?.children?.at(-1);
+                const own = ctx?.node?.gizmoSourceId && tail?.kind === "affine_transform" ? tail : null;
+                const parentTail = parent?.children?.at(-1);
+                const reusableParent = parent?.gizmoSourceId === target.nodeId
+                    && parentTail?.kind === "affine_transform"
+                    && parent.children.every((node) => node.id === target.nodeId || node === parentTail || node.kind === "axis");
+                const previous = own || (reusableParent ? parentTail : null);
+                copy.effect = previous;
+                copy.direct = createDirectCardTransform(ctx.node, {
+                    mode: transformGizmo.mode,
+                    offsetKinds: NATIVE_OFFSET_TARGET_KINDS,
+                    pointGroups: OFFSET_PARAM_GROUPS
+                });
+                copy.bakeWrapper = copy.direct && !copy.direct.translationOnly && reusableParent
+                    && ["ox", "oy", "oz"].every((key) => Number(parent.params?.[key] ?? 0) === 0)
+                    ? parent.id : null;
+                copy.directMapping = matrixFromPointMapping((p) => mapBezierGuidePointToDisplay(p, target.nodeId));
+                copy.base = readAffineMatrix(previous?.params.matrix);
+                copy.axis = resolveAxisForNodeId(target.nodeId);
+                copy.mapping = matrixFromPointMapping((p) => mapBezierGuidePointToDisplay(p, previous?.id || target.nodeId));
+            } else if (target.nodeId) {
+                copy.mapping = matrixFromPointMapping((p) => mapBezierGuidePointToDisplay(p, target.nodeId));
+                if (target.type === "node") {
+                    copy.initial = deepClone(findNodeContextById(target.nodeId).node.params.nodes[target.index]);
+                }
+                if (target.type === "vector") {
+                    copy.vectorLabel = target.target.label;
+                    copy.vectorKeys = { ...target.target.keys };
+                    copy.initial = Object.fromEntries(["x", "y", "z"].map((axis) =>
+                        [axis, Number(target.target.obj[target.target.keys[axis]])]));
+                }
+            }
+            return copy;
+        });
+        return { targets, snapshot: cloneTransformSnapshot(), changed: false, undoLength: undoStack.length, redo: redoStack.slice() };
+    }
+
+    function applyGizmoTransform(session, delta) {
+        if (!delta.elements.every(Number.isFinite) || Math.abs(delta.determinant()) < 1e-9) return;
+        if (session.targets.some((target) => target.mapping && Math.abs(target.mapping.determinant()) < 1e-12)) return;
+        if (!session.changed) {
+            if (delta.equals(new THREE.Matrix4())) return;
+            historyCapture("gizmo_transform");
+            session.changed = true;
+        }
+        for (const target of session.targets) {
+            const worldPoint = new THREE.Vector3().copy(target.position).applyMatrix4(delta);
+            if (target.type === "guide") {
+                const current = referenceGuideController.getGuideOrigin(target.guideId);
+                referenceGuideController.moveGuideBy(target.guideId, worldPoint.clone().sub(new THREE.Vector3().copy(current)));
+                continue;
+            }
+            if (target.type === "card") {
+                if (target.direct) {
+                    const local = target.bakeWrapper
+                        ? worldDeltaToLocalMatrix(delta, target.mapping, target.base)
+                        : worldDeltaToLocalMatrix(delta, target.directMapping);
+                    if (local) {
+                        target.direct.apply(local);
+                        if (target.bakeWrapper && !target.wrapperBaked) {
+                            const wrapper = findNodeContextById(target.bakeWrapper);
+                            const source = findNodeContextById(target.nodeId)?.node;
+                            if (wrapper?.parentList && source) {
+                                wrapper.parentList.splice(wrapper.index, 1, source);
+                                target.wrapperBaked = true;
+                            }
+                        }
+                    }
+                    continue;
+                }
+                if (!target.effect) {
+                    const ctx = findNodeContextById(target.nodeId);
+                    if (!ctx?.node || !ctx.parentList) continue;
+                    const effect = makeNode("affine_transform", { gizmoSourceId: target.nodeId });
+                    const wrapper = makeNode("add_builder", {
+                        label: "变换组", gizmoSourceId: target.nodeId, params: { ox: 0, oy: 0, oz: 0 }
+                    });
+                    const axis = target.axis || { x: 0, y: 1, z: 0 };
+                    wrapper.children = [makeNode("axis", { params: { x: axis.x, y: axis.y, z: axis.z } }), ctx.node, effect];
+                    ctx.parentList.splice(ctx.index, 1, wrapper);
+                    target.effect = effect;
+                }
+                const next = worldDeltaToLocalMatrix(delta, target.mapping, target.base);
+                if (next) target.effect.params.matrix = next.toArray();
+                continue;
+            }
+            const local = worldPoint.applyMatrix4(target.mapping.clone().invert());
+            if (target.type === "endpoint") {
+                const node = findNodeContextById(target.nodeId)?.node;
+                if (!node) continue;
+                if (node.kind === "add_bezier_curve") {
+                    node.kind = "add_bezier_4";
+                    Object.assign(node.params, { sx: 0, sy: 0, sz: 0 });
+                }
+                for (const axis of ["x", "y", "z"]) node.params[target.endpoint + axis] = local[axis];
+            } else if (target.type === "handle") {
+                setBezierHandleRelative(target.nodeId, target.role, local, target.nodeIndex, { symmetric: target.symmetric });
+            } else if (target.type === "parameter") {
+                const params = findNodeContextById(target.nodeId)?.node.params;
+                if (params) target.keys.forEach((key, index) => { params[key] = local["xyz"[index]]; });
+            } else if (target.type === "vector") {
+                const t = target.target;
+                for (const axis of ["x", "y", "z"]) {
+                    t.obj[t.keys[axis]] = local[axis];
+                    if (t.inputs?.[axis]) t.inputs[axis].value = String(local[axis]);
+                }
+                t.onChange?.();
+            } else if (target.type === "node") {
+                const item = findNodeContextById(target.nodeId)?.node.params.nodes[target.index];
+                if (!item) continue;
+                Object.assign(item, { x: local.x, y: local.y, z: local.z });
+                const localDelta = worldDeltaToLocalMatrix(delta, target.mapping);
+                const linear = new THREE.Matrix3().setFromMatrix4(localDelta);
+                for (const role of ["sh", "eh"]) {
+                    const handle = new THREE.Vector3(...["x", "y", "z"].map((axis) => num(target.initial[role + axis]))).applyMatrix3(linear);
+                    for (const axis of ["x", "y", "z"]) item[role + axis] = handle[axis];
+                }
+            }
+        }
+        rebuildPreviewAndKotlin();
+        updateBezierGuidePreview();
+    }
+
+    function rebindGizmoVectorSelection(session) {
+        const vector = session.targets.find((target) => target.type === "vector");
+        if (!vector) return;
+        requestAnimationFrame(() => {
+            const inputs = document.querySelectorAll("input");
+            const replacement = Array.from(inputs, (input) => input.__vecTarget).find((target) =>
+                target && target.label === vector.vectorLabel
+                && resolvePointPickTargetNodeId(target) === vector.nodeId
+                && ["x", "y", "z"].every((axis) => target.keys[axis] === vector.vectorKeys[axis]));
+            gizmoPointSelection = replacement ? { type: "vector", target: replacement } : null;
+        });
+    }
+
+    function activateGizmoTool(mode) {
+        gizmoCustomPivot = null;
+        const point = gizmoPointSelection;
+        stopToolbarModes();
+        gizmoPointSelection = point;
+        transformGizmo?.setMode(mode);
+        if (!getGizmoTargets().length) showToast("请先选择粒子卡片、控制点或参考线", "info");
+        syncTransformGizmo();
+    }
+
+    function stopToolbarModes() {
+        if (offsetMode) stopOffsetMode();
+        if (rotateMode) stopRotateMode({ silent: true });
+        if (linePickMode) stopLinePick();
+        if (pointPickMode) stopPointPick();
+        if (bezierCreateState) stopBezierCreate();
+    }
+
+    function editToolbarEffect(kind) {
+        const ids = toolbarTargetIds();
+        if (!ids.length) {
+            showToast("请先选择需要变换的卡片", "info");
+            return;
+        }
+        stopToolbarModes();
+        const selected = ids.length === 1 ? findNodeContextById(ids[0])?.node : null;
+        if (selected?.kind === kind) {
+            selected.collapsed = false;
+            renderAll();
+            focusCardById(selected.id, false, true, true);
+            return;
+        }
+        if (!wrapTargetIdsInGroup(ids, kind)) return;
+        const group = findNodeContextById(focusedNodeId)?.node;
+        if (!group) return;
+        group.collapsed = false;
+        setCardSelectionIds([group.id], { replace: true, focus: false });
+        renderAll();
+        focusCardById(group.id, false, true, true);
+    }
+
+    syncPointsToolbar = initPointsToolbar(document.getElementById("pointsTools"), {
+        actions: {
+            "select-points": () => setSelectionMode("points"),
+            "select-cards": () => setSelectionMode("cards"),
+            move: () => activateGizmoTool("translate"),
+            rotate: () => activateGizmoTool("rotate"),
+            scale: () => activateGizmoTool("scale"),
+            repeat: () => editToolbarEffect("add_with"),
+            mirror: () => {
+                stopToolbarModes();
+                if (referenceGuideController?.getSelectedGuideId?.()) return mirrorCopySelectedReferenceGuide();
+                if (!toolbarTargetIds().length) return showToast("请先选择卡片或参考线", "info");
+                mirrorCopyFocusedCard();
+            },
+            ring: () => { stopToolbarModes(); openPresetRingTool(); },
+            line: () => {
+                if (linePickMode && linePickType === "line") return stopLinePick();
+                const ctx = getInsertContextFromFocus();
+                startLinePick(ctx.list, ctx.label, ctx.insertIndex, ctx.ownerNode);
+            },
+            triangle: () => {
+                if (linePickMode && linePickType === "triangle") return stopLinePick();
+                const ctx = getInsertContextFromFocus();
+                startTrianglePick(ctx.list, ctx.label, ctx.insertIndex, ctx.ownerNode);
+            },
+            bezier: () => bezierCreateState ? stopBezierCreate() : startBezierCreate(),
+            measure: () => { stopToolbarModes(); previewDistanceTool?.toggleMeasureMode(); }
+        },
+        getActiveTools: () => [
+            selectionMode === "points" ? "select-points" : "select-cards",
+            transformGizmo?.control.object && ({ translate: "move", rotate: "rotate", scale: "scale" }[transformGizmo.mode]),
+            linePickMode && linePickType,
+            bezierCreateState && "bezier"
+        ].filter(Boolean)
+    });
 
     const initialAutoStateJson = safeStringifyState(state);
     initTopbarAndBoot({
@@ -19544,8 +20460,10 @@ function collectSyntheticVecTargetsForNode(node) {
         inpSnapStep,
         inpRotateSnapDeg,
         inpSnapParticleRange,
+        snapRangeInputBindings: Object.entries(snapRangeInputs).map(([id, input]) => ({ id, input })),
         inpOffsetPreviewLimit,
         btnHotkeys,
+        btnSnapTools,
         btnSnapRenderSettings,
         btnCloseSettings,
         settingsMask,
@@ -19641,6 +20559,8 @@ function collectSyntheticVecTargetsForNode(node) {
             set value(v) { rotateSnapDeg = normalizeRotateSnapDeg(v); }
         },
         setRotateSnapDeg,
+        getSnapRange,
+        setSnapRange,
         particleSnapRangeRef: {
             get value() { return particleSnapRange; },
             set value(v) { particleSnapRange = v; }

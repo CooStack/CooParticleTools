@@ -5,6 +5,7 @@ import test from 'node:test';
 import { createExpressionRuntime } from '../public/legacy/assets/composition_builder/js/expression_runtime.js';
 import { normalizeAlphaHelperConfig } from '../public/legacy/assets/composition_builder/js/alpha_helper_utils.js';
 import { normalizeScaleHelperConfig } from '../public/legacy/assets/composition_builder/js/scale_helper_utils.js';
+import { translatedPoint } from '../public/legacy/assets/composition_builder/js/translation.js';
 
 const source = readFileSync(
   new URL('../public/legacy/assets/composition_builder/js/preview_runtime_mixin.js', import.meta.url),
@@ -12,12 +13,13 @@ const source = readFileSync(
 );
 const executableSource = source
   .replace(/^import\s+\*\s+as\s+THREE[^\n]*\n/, 'const THREE = {};\n')
-  .replace(/^import\s+\{[\s\S]*?\}\s+from\s+"[^"]+";\r?\n/m, '')
+  .replace(/^import\s+\{[\s\S]*?\}\s+from\s+"[^"]+";\r?\n/gm, '')
   .replaceAll('import.meta.url', '"file:///preview_runtime_mixin.js"')
   .replace('export function installPreviewRuntimeMethods', 'function installPreviewRuntimeMethods');
 const installPreviewRuntimeMethods = new Function(
+  'translatedPoint',
   `${executableSource}\nreturn installPreviewRuntimeMethods;`
-)();
+)(translatedPoint);
 const utilsSource = readFileSync(
   new URL('../public/legacy/assets/src/js/compat/legacy-utils.global.js', import.meta.url),
   'utf8'

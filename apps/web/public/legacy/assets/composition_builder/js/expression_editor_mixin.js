@@ -155,7 +155,9 @@ export function installExpressionEditorMethods(CompositionBuilderApp, deps = {})
                 if (!valueLower.startsWith(ownerPrefixLower)) return false;
                 return !memberPrefixLower || valueLower.slice(ownerPrefixLower.length).startsWith(memberPrefixLower);
             }
-            return valueLower.includes(tokenLower);
+            return input.dataset.expressionType === "RelativeLocation"
+                ? valueLower.startsWith(tokenLower)
+                : valueLower.includes(tokenLower);
         }).slice(0, 18);
         if (!filtered.length) {
             this.closeExprSuggest();
@@ -253,6 +255,22 @@ export function installExpressionEditorMethods(CompositionBuilderApp, deps = {})
     }
 
     getExprCompletions(textarea = null) {
+        if (textarea?.dataset?.expressionType === "RelativeLocation") {
+            const values = [
+                "RelativeLocation($00.0, 0.0, 0.0)",
+                "RelativeLocation()",
+                "RelativeLocation.xAxis()",
+                "RelativeLocation.yAxis()",
+                "RelativeLocation.zAxis()"
+            ];
+            for (const variable of [...(this.state.globalVars || []), ...(this.state.globalConsts || [])]) {
+                const name = String(variable.name || "").trim();
+                if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) continue;
+                if (variable.type === "RelativeLocation") values.push(name);
+                if (["Vec3", "Vec3d", "Vector3f"].includes(variable.type)) values.push(`${name}.asRelative()`);
+            }
+            return [...new Set(values)];
+        }
         const projectClass = sanitizeKotlinClassName(this.state.projectName || "NewComposition");
         const mappingTarget = typeof getCompositionKotlinTarget === "function"
             ? getCompositionKotlinTarget(this.state.mapping)

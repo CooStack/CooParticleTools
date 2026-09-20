@@ -144,8 +144,6 @@
  * border plus a 2px inset rail on the leading edge.
  * ------------------------------------------------------------------------- */
 .panel,
-.tool-card,
-.stat-card,
 .section-card,
 .code-panel,
 .card-item,
@@ -153,9 +151,24 @@
 .project-item {
   border: 1px solid var(--line);
   border-radius: var(--radius2);
-  background: var(--card);
-  box-shadow: var(--elev-1);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--card) 94%, white 6%), var(--card));
+  box-shadow: var(--elev-1), inset 0 1px 0 color-mix(in srgb, white 7%, transparent);
   transition: background var(--speed) ease, border-color var(--speed) ease, box-shadow var(--speed) ease;
+}
+
+.panel,
+.section-card,
+.code-panel {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--panel) 96%, white 4%), var(--panel2));
+}
+
+.card-item,
+.node-item,
+.project-item {
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--card) 94%, white 6%), var(--card2));
 }
 
 .panel,
@@ -172,15 +185,16 @@
 }
 
 /* Only interactive cards react to the pointer. */
-.tool-card:hover,
 .card-item:hover,
 .node-item:hover,
 .project-item:hover {
   border-color: var(--line2);
-  background: color-mix(in srgb, var(--card) 90%, var(--hover-veil));
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--card) 88%, white 12%), var(--card)),
+    var(--hover-veil);
+  box-shadow: var(--shadow2), inset 0 1px 0 color-mix(in srgb, white 11%, transparent);
 }
 
-.tool-card:focus-visible,
 .card-item:focus-visible,
 .node-item:focus-visible,
 .project-item:focus-visible {
@@ -191,8 +205,7 @@
 
 .card-item.active,
 .node-item.active,
-.project-item.active,
-.tool-card.active {
+.project-item.active {
   border-color: color-mix(in srgb, var(--accent) 70%, transparent);
   box-shadow:
     inset 2px 0 0 var(--accent),
@@ -220,41 +233,12 @@ small {
   color: var(--muted);
 }
 
-.tool-card,
-.stat-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 16px;
-}
-
-.tool-card__head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 8px;
-}
-
-.tool-card__foot,
 .panel-tag {
   color: var(--muted);
   font-family: var(--font-mono);
   font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-}
-
-.stat-card__label {
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.stat-card strong {
-  font-size: 26px;
-  font-variant-numeric: tabular-nums;
 }
 
 .status-pill {

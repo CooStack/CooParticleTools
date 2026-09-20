@@ -305,7 +305,7 @@ test('Composition auto-save time slots live only in application preferences', as
   assert.match(html, /id="btnProjectEditorTab"[\s\S]*?<span>项目设置<\/span>[\s\S]*?<span class="badge">项目<\/span>/);
   assert.doesNotMatch(settingsModal, /自动备份|autoSaveIntervalsMinutes|auto-save-interval/);
   assert.doesNotMatch(projectRenderer, /自动备份|autoSaveIntervalsMinutes|auto-save-interval/);
-  assert.match(preferencesModal, /<strong>当前备份<\/strong>/);
+  assert.match(preferencesModal, /<span>启用当前备份<\/span>/);
   assert.match(preferencesModal, /固定备份槽/);
   assert.match(preferencesModal, /v-for="\(minutes, index\) in autoSaveIntervals"/);
   assert.match(preferencesModal, /添加时间槽/);

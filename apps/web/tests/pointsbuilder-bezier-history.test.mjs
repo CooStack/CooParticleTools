@@ -112,16 +112,95 @@ test('W Bezier pen edits handles and leaves blank drags for box selection', asyn
   assert.match(branch, /pickBezierGuideControlFromEvent\(ev\)/);
   assert.match(branch, /beginBezierHandleDrag\(ev, controlHit\.meta, \{ symmetric: !!ev\.altKey \}\)/);
   assert.match(branch, /beginViewBoxPending\(ev\)/);
-  assert.ok(branch.indexOf('if (ev.ctrlKey)') < branch.indexOf('pickBezierGuideControlFromEvent(ev)'));
+  assert.ok(branch.indexOf('pickBezierGuideControlFromEvent(ev)') < branch.indexOf('if (ev.ctrlKey)'));
 });
 
-test('W Bezier keeps controls visible but arms the sampled curve only with Ctrl', async () => {
+test('W Bezier keeps the selected curve visible while waiting for Ctrl creation', async () => {
   const text = await source(mainUrl);
+  const preview = functionBody(text, 'updateBezierGuidePreview', 'pickBezierGuideAnchorFromEvent');
   assert.equal(
     (text.match(/bezierGuideCurveObj\.visible = !createState \|\| createState\.previewArmed;/g) || []).length,
-    2
+    0
   );
+  assert.equal((preview.match(/bezierGuideCurveObj\.visible = true;/g) || []).length, 2);
   assert.match(text, /startBezierCreate\(\)[\s\S]*?updateBezierGuidePreview\(\);/);
+});
+
+test('W stays active for Bezier box selection and creates a card lazily on Ctrl click', async () => {
+  const text = await source(mainUrl);
+  const start = functionBody(text, 'startBezierCreate', 'applyBezierGuideDragPoint');
+  const beginDrag = functionBody(text, 'beginBezierCreateDrag', 'finishBezierCreateDrag');
+  const pointerDown = functionBody(text, 'onPointerDown', 'rebuildPreviewAndKotlin');
+  const pointerMove = functionBody(text, 'onPointerMove', 'onPointerUp');
+  const pointerCancelStart = text.indexOf('renderer.domElement.addEventListener("pointercancel"');
+  const pointerCancelEnd = text.indexOf('renderer.domElement.addEventListener("click"', pointerCancelStart);
+  const pointerCancel = text.slice(pointerCancelStart, pointerCancelEnd);
+  const noMappedStart = pointerMove.indexOf('if (!mapped)');
+  const noMappedEnd = pointerMove.indexOf('if (state.pointerId === null && !ev.ctrlKey)', noMappedStart);
+  const noMappedBranch = pointerMove.slice(noMappedStart, noMappedEnd);
+
+  assert.doesNotMatch(start, /insertEmptyBezierCreateNode/);
+  assert.match(start, /phase: "pick_start"/);
+  assert.match(beginDrag, /state\.nodeId = insertBezierCreateNode\(state\.start\);[\s\S]*?state\.targetNodeId = state\.nodeId/);
+  assert.match(pointerDown, /const targetId = bezierCreateState\.targetNodeId \|\| bezierCreateState\.nodeId/);
+  assert.doesNotMatch(noMappedBranch, /setBezierCreatePreviewArmed\(false\)/);
+  assert.match(pointerCancel, /finishBezierCreateDrag\(ev, true\)/);
+});
+
+test('Bezier closure only responds to Ctrl-click on a path endpoint', async () => {
+  const text = await source(mainUrl);
+  const pointerDown = functionBody(text, 'onPointerDown', 'rebuildPreviewAndKotlin');
+  const closeStart = pointerDown.indexOf('const canCloseBezier = ev.ctrlKey && anchorHit && targetId');
+  const createStart = pointerDown.indexOf('if (ev.ctrlKey) {');
+
+  assert.notEqual(closeStart, -1);
+  assert.notEqual(createStart, -1);
+  assert.ok(closeStart < createStart);
+  assert.match(
+    pointerDown.slice(closeStart, createStart),
+    /anchorHit\.nodeIndex === 0[\s\S]*?anchorHit\.nodeIndex === targetNodes\.length - 1[\s\S]*?bezier_toggle_closed/
+  );
+  assert.doesNotMatch(
+    pointerDown,
+    /if \(anchorHit && bezierCreateState\.targetNodeId && bezierCreateState\.phase === "pick_next"/
+  );
+});
+
+test('Bezier box selection focuses guide controls outside W mode', async () => {
+  const text = await source(mainUrl);
+  const focus = functionBody(text, 'getPreviewSelectionFocusId', 'applyViewBoxSelection');
+  const bezierPriority = focus.indexOf('add_bezier_curve_multi');
+  const builderPriority = focus.indexOf('isBuilderContainerKind');
+
+  assert.notEqual(bezierPriority, -1);
+  assert.notEqual(builderPriority, -1);
+  assert.ok(bezierPriority < builderPriority);
+  assert.match(focus, /Array\.isArray\(node\.params\?\.nodes\)/);
+  assert.match(functionBody(text, 'applyViewBoxSelection', 'finishViewBoxSelection'), /updateBezierGuidePreview\(\)/);
+});
+
+test('Q, T and V switch away from W and W can toggle its active state off', async () => {
+  const [main, shortcuts] = await Promise.all([source(mainUrl), source(shortcutsUrl)]);
+  const lineStart = shortcuts.indexOf('// 4) Pick line XZ');
+  const dottedStart = shortcuts.indexOf('if (hotkeyMatchEvent(e, hotkeys.actions.pickDottedLineXZ))', lineStart);
+  const lineBranch = shortcuts.slice(lineStart, dottedStart);
+  const triangleStart = shortcuts.indexOf('if (hotkeyMatchEvent(e, hotkeys.actions.pickTriangle))');
+  const pointStart = shortcuts.indexOf('// 4.5) Pick point (fill focused vec3)', triangleStart);
+  const triangleBranch = shortcuts.slice(triangleStart, pointStart);
+  const moveStart = shortcuts.indexOf('if (hotkeyMatchEvent(e, hotkeys.actions.triggerFocusedMove))');
+  const enterStart = shortcuts.indexOf('if (e.code === "Enter"', moveStart);
+  const moveBranch = shortcuts.slice(moveStart, enterStart);
+  const bezierStart = shortcuts.indexOf('if (hotkeyMatchEvent(e, hotkeys.actions.pickBezierStartEnd))');
+  const planeStart = shortcuts.indexOf('// 4.6) Snap plane quick switch', bezierStart);
+  const bezierBranch = shortcuts.slice(bezierStart, planeStart);
+
+  assert.match(lineBranch, /getBezierCreateState\(\)[\s\S]*?stopBezierCreate/);
+  assert.match(triangleBranch, /getBezierCreateState\(\)[\s\S]*?stopBezierCreate/);
+  assert.match(moveBranch, /getBezierCreateState\(\)[\s\S]*?stopBezierCreate/);
+  assert.match(bezierBranch, /getBezierCreateState\(\)[\s\S]*?stopBezierCreate/);
+  assert.match(bezierBranch, /!e\.repeat[\s\S]*?stopBezierCreate/);
+  assert.match(functionBody(main, 'startShapePick', 'startLinePick'), /bezierCreateState[\s\S]*?stopBezierCreate/);
+  assert.match(functionBody(main, 'startOffsetMode', 'stopOffsetMode'), /bezierCreateState[\s\S]*?stopBezierCreate/);
 });
 
 test('Alt handle drag mirrors the opposite handle and X can lock to the plane normal', async () => {

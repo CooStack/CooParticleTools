@@ -39,7 +39,7 @@ function forceCommand(type, parameters = {}, selector = { type: 'All' }, id = ty
 
 test('generator stores GPU routing on each emitter card', () => {
   const defaults = createGeneratorProject();
-  assert.equal(defaults.schemaVersion, 13);
+  assert.equal(defaults.schemaVersion, 14);
   assert.equal(defaults.emitters[0].useGPU, false);
   assert.deepEqual(defaults.emitters[0].gpu, {
     updateMode: 'static',
@@ -162,7 +162,7 @@ test('generator migrates the removed project-level CParticle backend', () => {
     }]
   });
 
-  assert.equal(normalized.schemaVersion, 13);
+  assert.equal(normalized.schemaVersion, 14);
   assert.deepEqual(normalized.emitters.map((card) => card.useGPU), [true, true]);
   assert.deepEqual(normalized.emitters.map((card) => card.gpu.updateMode), ['dynamic', 'dynamic']);
   assert.deepEqual(normalized.forceCommands, []);
@@ -1029,7 +1029,8 @@ test('generator UI separates CPU and GPU particle forces', () => {
   assert.match(maskSidebar, /addCParticleCommandMaskFromSidebar">增加一个 commandMask/);
   assert.match(maskSidebar, /sign 是用户定义的逻辑标签/);
   assert.doesNotMatch(page, /convertSelectedQueueToGpu|convertGpuCommandsToSelectedQueue/);
-  assert.match(page, /v-model="selectedEmitter\.useGPU" type="checkbox" @change="restartPreview"/);
+  assert.match(page, /v-model="selectedEmitter\.useGPU" type="checkbox"/);
+  assert.doesNotMatch(page, /v-model="selectedEmitter\.useGPU" type="checkbox" @change="restartPreview"/);
   assert.match(page, /GPU 方块碰撞/);
   assert.match(page, /v-if="!selectedEmitter\.useGPU" class="field">\s*<span>粒子碰撞目标<\/span>/);
   assert.doesNotMatch(page, /v-model="selectedEmitter\.physics\.collision" class="input" :disabled="selectedEmitter\.useGPU"/);
@@ -1042,9 +1043,9 @@ test('generator UI separates CPU and GPU particle forces', () => {
   assert.match(page, /最终颜色/);
   assert.doesNotMatch(page, /render\.baseScale\.z|curves\.size\.z|深度倍率|大小 Z \/ 深度|usesDepthScale/);
   assert.match(page, /v-model="selectedEmitter\.gpu\.signRef"/);
-  assert.match(page, /v-model\.number="selectedEmitter\.gpu\.metadataFlags"/);
-  assert.match(page, /v-model\.number="selectedEmitter\.gpu\.charge"/);
-  assert.match(page, /v-model\.number="selectedEmitter\.gpu\.radius"/);
+  assert.match(page, /NumericInput v-model="selectedEmitter\.gpu\.metadataFlags"/);
+  assert.match(page, /NumericInput v-model="selectedEmitter\.gpu\.charge"/);
+  assert.match(page, /NumericInput v-model="selectedEmitter\.gpu\.radius"/);
   assert.match(page, /粒子物理半径（Lennard-Jones）/);
   assert.doesNotMatch(compactMedia, /bindable-axis-grid/);
   assert.match(page, /为 CParticle GPU compute 定义粒子处理力与 Selector/);

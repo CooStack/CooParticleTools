@@ -482,7 +482,7 @@ test('the primary action keeps its accent fill under glass', async () => {
 
   assert.match(
     workbench,
-    /\.workbench-page button:not\(\.primary-action\)/,
+    /\.workbench-main button:not\(\.primary-action\)/,
     'the blanket button rule must exclude the primary action'
   );
   assert.match(
@@ -518,11 +518,11 @@ test('the theme picker is the same control as every other select', async () => {
   assert.match(optgroup, /color:\s*var\(/, 'optgroup labels need a themed colour');
 
   // ...and the shell's picker must use the shared select fill, not the button one.
-  const workbench = await read('../src/pages/WorkbenchPage.vue');
+  const workbench = await read('../src/components/AppearancePreferences.vue');
   assert.match(
     workbench,
-    /rail-theme-select\)\s*\{[\s\S]*?var\(--glass-sunken\)/,
-    'the rail theme select must use the same sunken fill as every other select'
+    /<select :value="theme"/,
+    'appearance preferences keep the semantic select enhanced by the shared shell installer'
   );
 });
 

@@ -1,3 +1,5 @@
+import { mulberry32, previewRandom } from '../preview/random-context.js';
+
 const EPSILON = 1e-9;
 const TAU = Math.PI * 2;
 
@@ -331,7 +333,7 @@ export function getDiscreteCircleXZ(radius, count, discrete, seed = null) {
   const total = Math.max(1, int(count, 1));
   const r = num(radius);
   const spread = Math.max(0, num(discrete));
-  const randomValue = seed === null || seed === undefined ? Math.random : mulberry32(Number(seed) >>> 0);
+  const randomValue = seed === null || seed === undefined ? previewRandom : mulberry32(Number(seed) >>> 0);
   return Array.from({ length: total }, (_, index) => {
     const angle = TAU * index / total;
     const randomRadius = randomValue() * spread;
@@ -485,7 +487,7 @@ function cubicFlatness(p0, p1, p2, p3) {
   return Math.max(Math.max(0, polygonLength - chordLength), controlDistance);
 }
 
-function splitCubicAtHalf(p0, p1, p2, p3) {
+export function splitCubicAtHalf(p0, p1, p2, p3) {
   const q0 = midpoint(p0, p1);
   const q1 = midpoint(p1, p2);
   const q2 = midpoint(p2, p3);
@@ -761,7 +763,7 @@ export function getLightningEffectNodes(start, end, counts, offsetRange = null, 
   const initialOffset = offsetRange === null || offsetRange === undefined
     ? defaultOffset
     : Math.max(0.01, num(offsetRange, 0.01));
-  const randomValue = seed === null || seed === undefined ? Math.random : mulberry32(Number(seed) >>> 0);
+  const randomValue = seed === null || seed === undefined ? previewRandom : mulberry32(Number(seed) >>> 0);
 
   function randomDirection() {
     const rx = (randomValue() * 2 - 1) * Math.PI;
@@ -797,7 +799,7 @@ export function getLightningNodesEffectAttenuation(start, end, counts, maxOffset
   const target = clone(end);
   const decay = Math.min(1, Math.max(0.01, num(attenuation, 1)));
   const initialOffset = Math.max(0.01, num(maxOffset, 0.01));
-  const randomValue = seed === null || seed === undefined ? Math.random : mulberry32(Number(seed) >>> 0);
+  const randomValue = seed === null || seed === undefined ? previewRandom : mulberry32(Number(seed) >>> 0);
 
   function randomDirection() {
     const rx = (randomValue() * 2 - 1) * Math.PI;
@@ -830,7 +832,7 @@ export function applyNoiseOffset(points, noiseX, noiseY, noiseZ, options = {}) {
   const maxLength = options.offsetLenMax === null || options.offsetLenMax === undefined ? null : num(options.offsetLenMax);
 
   return (points || []).map((point, index) => {
-    const randomValue = seed === null ? Math.random : mulberry32(((seed >>> 0) + Math.imul(index, 2654435761)) >>> 0);
+    const randomValue = seed === null ? previewRandom : mulberry32(((seed >>> 0) + Math.imul(index, 2654435761)) >>> 0);
     let x = 0;
     let y = 0;
     let z = 0;
@@ -869,16 +871,6 @@ export function applyNoiseOffset(points, noiseX, noiseY, noiseZ, options = {}) {
     }
     return v(point.x + x, point.y + y, point.z + z);
   });
-}
-
-function mulberry32(seed) {
-  let value = seed >>> 0;
-  return () => {
-    value = (value + 0x6D2B79F5) | 0;
-    let result = Math.imul(value ^ value >>> 15, 1 | value);
-    result = result + Math.imul(result ^ result >>> 7, 61 | result) ^ result;
-    return ((result ^ result >>> 14) >>> 0) / 4294967296;
-  };
 }
 
 export function buildFourierSeries(terms = [], count = 360, scale = 1) {

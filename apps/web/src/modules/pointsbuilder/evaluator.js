@@ -1,4 +1,5 @@
 import { evalBuilder, evalBuilderWithMeta } from './builder-tools.js';
+import { previewMath } from '../preview/random-context.js';
 import { FOURIER_TERM_FIELDS, POINTS_NODE_KINDS } from './kinds.js';
 import { getProjectNodes } from './node-helpers.js';
 import { normalizePointsBuilderProject } from './normalizer.js';
@@ -65,7 +66,7 @@ function createParameterScope(parameters = {}) {
     ...(Array.isArray(parameters?.constants) ? parameters.constants : [])
   ];
   if (!values.length) return null;
-  const scope = { PI: Math.PI, Math };
+  const scope = { PI: Math.PI, Math: previewMath };
   const seenNames = new Set();
   for (const item of values) {
     const name = String(item?.name || '').trim();

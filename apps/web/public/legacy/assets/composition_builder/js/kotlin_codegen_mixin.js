@@ -1,3 +1,4 @@
+import { translatedPoint, translatedBuilderExpression } from "./translation.js";
 import {
     getCompositionKotlinTarget,
     mapCompositionKotlinType,
@@ -440,7 +441,30 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
             ? String(raw.angleOffsetAngleExpr || raw.angleOffsetAnglePreset || "PI * 2")
             : U.angleToKotlinRadExpr(num(raw.angleOffsetAngleValue || 0), normalizeAngleUnit(raw.angleOffsetAngleUnit || "deg"));
         const totalAngleExpr = this.rewriteCodeExpr(totalAngleRaw || "0.0", className) || "0.0";
-        return { count, glowTick, easeName, easeExpr, reverseOnDisable, totalAngleExpr };
+        let stepAngleExpr = "";
+        if (raw.angleOffsetAngleMode !== "expr") {
+            const angle = num(raw.angleOffsetAngleValue || 0);
+            const unit = normalizeAngleUnit(raw.angleOffsetAngleUnit || "deg");
+            const step = unit === "deg" ? angle / 180 / count : angle / count;
+            const stepLiteral = formatKotlinDoubleLiteral(step);
+            if (Number.isFinite(step) && Number(stepLiteral) === step && (step !== 0 || angle === 0)) {
+                if (unit !== "deg" || step === 0) stepAngleExpr = stepLiteral;
+                else if (step === 1) stepAngleExpr = "PI";
+                else if (step === -1) stepAngleExpr = "-PI";
+                else if (Number.isSafeInteger(1 / Math.abs(step))) {
+                    stepAngleExpr = `${step < 0 ? "-" : ""}PI / ${formatKotlinDoubleLiteral(1 / Math.abs(step))}`;
+                } else {
+                    stepAngleExpr = `PI * ${stepLiteral}`;
+                }
+            }
+        }
+        return { count, glowTick, easeName, easeExpr, reverseOnDisable, totalAngleExpr, stepAngleExpr };
+    }
+
+    emitAngleOffsetValue(config) {
+        if (config.stepAngleExpr) return `(${config.stepAngleExpr}) * index`;
+        // Dynamic expressions retain their evaluation order and frequency.
+        return `(${config.totalAngleExpr}) * (index / ${formatKotlinDoubleLiteral(config.count)})`;
     }
 
     resolveCardAngleOffsetConfig(card, className) {
@@ -655,18 +679,15 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
         const offsetCfg = this.resolveCardAngleOffsetConfig(card, className);
         if (offsetCfg) {
             const suffix = Math.max(0, int(cardIndex)) + 1;
-            const countVar = `angleOffsetCount${suffix}`;
             const angleVar = `finalAngle${suffix}`;
-            const countLiteral = formatKotlinDoubleLiteral(Math.max(1, int(offsetCfg.count)));
             const dataExpr = this.emitCompositionDataExpr(card, className, sequencedRoot, "                        ", {
                 angleOffsetExpr: angleVar,
                 angleOffsetConfig: offsetCfg,
                 suppressNodeAngleOffsetIds: offsetCfg?.hoistedFromNodeId ? [offsetCfg.hoistedFromNodeId] : []
             });
             return [
-                `        val ${countVar} = ${Math.max(1, int(offsetCfg.count))}`,
-                `        repeat(${countVar}) { index ->`,
-                `            val ${angleVar} = (${offsetCfg.totalAngleExpr}) * (index / ${countLiteral})`,
+                `        repeat(${offsetCfg.count}) { index ->`,
+                `            val ${angleVar} = ${this.emitAngleOffsetValue(offsetCfg)}`,
                 "            result.putAll(",
                 `${indentText(builderExpr, "                ")}`,
                 "                    .createWithCompositionData { rel ->",
@@ -688,22 +709,20 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
     }
 
     emitCardPutPoint(card, className, sequencedRoot, cardIndex = 0) {
-        const rel = relExpr(card.point?.x, card.point?.y, card.point?.z);
+        const point = translatedPoint(card.point, card);
+        const rel = relExpr(point.x, point.y, point.z);
         const offsetCfg = this.resolveCardAngleOffsetConfig(card, className);
         if (offsetCfg) {
             const suffix = Math.max(0, int(cardIndex)) + 1;
-            const countVar = `angleOffsetCount${suffix}`;
             const angleVar = `finalAngle${suffix}`;
-            const countLiteral = formatKotlinDoubleLiteral(Math.max(1, int(offsetCfg.count)));
             const dataExpr = this.emitCompositionDataExpr(card, className, sequencedRoot, "                ", {
                 angleOffsetExpr: angleVar,
                 angleOffsetConfig: offsetCfg,
                 suppressNodeAngleOffsetIds: offsetCfg?.hoistedFromNodeId ? [offsetCfg.hoistedFromNodeId] : []
             });
             return [
-                `        val ${countVar} = ${Math.max(1, int(offsetCfg.count))}`,
-                `        repeat(${countVar}) { index ->`,
-                `            val ${angleVar} = (${offsetCfg.totalAngleExpr}) * (index / ${countLiteral})`,
+                `        repeat(${offsetCfg.count}) { index ->`,
+                `            val ${angleVar} = ${this.emitAngleOffsetValue(offsetCfg)}`,
                 "            result[",
                 dataExpr,
                 `            ] = ${rel}`,
@@ -758,19 +777,18 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
             lines.push(`${indentBase}CompositionData()`);
         }
         const cardPolicy = this.resolveCParticlePolicy(card);
-        lines.push(`${indentBase}    .setDisplayerSupplier {`);
         if (card.dataType === "single" || card.dataType === "cparticle") {
             if (cardPolicy) {
-                lines.push(`${indentBase}        ParticleDisplayer.withCParticle(it, CParticleRenderLayer.${cardPolicy.renderLayer})`);
+                lines.push(`${indentBase}    .setDisplayerSupplier { ParticleDisplayer.withCParticle(it, CParticleRenderLayer.${cardPolicy.renderLayer}) }`);
             } else {
-                lines.push(`${indentBase}        ParticleDisplayer.withSingle(${sanitizeKotlinIdentifier(card.singleEffectClass || DEFAULT_EFFECT_CLASS, DEFAULT_EFFECT_CLASS)}(it))`);
+                lines.push(`${indentBase}    .setDisplayerSupplier { ParticleDisplayer.withSingle(${sanitizeKotlinIdentifier(card.singleEffectClass || DEFAULT_EFFECT_CLASS, DEFAULT_EFFECT_CLASS)}(it)) }`);
             }
-        } else if (card.dataType === "particle_shape") {
-            lines.push(indentText(this.buildShapeDisplayerExpr(card, className, "particle_shape", actionCtx, cardPolicy), `${indentBase}        `));
         } else {
-            lines.push(indentText(this.buildShapeDisplayerExpr(card, className, "sequenced_shape", actionCtx, cardPolicy), `${indentBase}        `));
+            lines.push(`${indentBase}    .setDisplayerSupplier {`);
+            const type = card.dataType === "particle_shape" ? "particle_shape" : "sequenced_shape";
+            lines.push(indentText(this.buildShapeDisplayerExpr(card, className, type, actionCtx, cardPolicy), `${indentBase}        `));
+            lines.push(`${indentBase}    }`);
         }
-        lines.push(`${indentBase}    }`);
 
         if (card.dataType === "single" || card.dataType === "cparticle") {
             const particleType = cardPolicy ? "cparticle" : "single";
@@ -1093,8 +1111,9 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
         const options = (opts && typeof opts === "object") ? opts : null;
         const nodeType = node.type || "single";
         const bindMode = node.bindMode === "builder" ? "builder" : "point";
-        const pointExpr = relExpr(node.point?.x, node.point?.y, node.point?.z);
-        const builderExpr = this.emitBuilderExprFromState(node.builderState);
+        const point = translatedPoint(node.point, node);
+        const pointExpr = relExpr(point.x, point.y, point.z);
+        const builderExpr = translatedBuilderExpression(this.emitBuilderExprFromState(node.builderState), node);
         const isSequenced = nodeType === "sequenced_shape";
         const depth = parentCtx ? int(parentCtx.depth) + 1 : 1;
         const ctx = this.createShapeDataLambdaContext(depth, parentSequenced, parentCtx);
@@ -1108,9 +1127,8 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
         const offsetCfg = suppressOwnAngleOffset ? null : this.resolveShapeLevelAngleOffsetConfig(node, className);
         if (offsetCfg) {
             const angleOffsetCount = Math.max(1, int(offsetCfg.count));
-            const angleOffsetCountLiteral = formatKotlinDoubleLiteral(angleOffsetCount);
             lines.push(`${indent}repeat(${angleOffsetCount}) { index ->`);
-            lines.push(`${indent}    val finalAngle = (${offsetCfg.totalAngleExpr}) * (index / ${angleOffsetCountLiteral})`);
+            lines.push(`${indent}    val finalAngle = ${this.emitAngleOffsetValue(offsetCfg)}`);
             const innerActionCtx = { angleOffsetExpr: "finalAngle", angleOffsetConfig: offsetCfg };
             if (nodeType === "single" || nodeType === "cparticle") {
                 this._emitTreeNodeSingleApplyCodegen(lines, node, card, className, ctx, bindMode, pointExpr, builderExpr, dataLambdaHead, `${indent}    `, innerActionCtx, cparticlePolicy);

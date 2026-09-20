@@ -29,3 +29,21 @@ test('Generator code page renders highlighted Kotlin with scoped token styles', 
   assert.match(source, /\.code-panel-wide \{[\s\S]*?min-width: 0;/);
   assert.match(source, /\.kotlin-output \{[\s\S]*?min-width: 0;/);
 });
+
+test('Kotlin highlighter handles both quote styles and escaped delimiters identically', () => {
+  for (const quote of ['"', "'"]) {
+    const quoted = `${quote}a\\${quote}<b>${quote}`;
+    assert.equal(
+      highlightKotlin(`${quoted} val`),
+      `<span class="tok-str">${quote}a\\${quote}&lt;b&gt;${quote}</span> <span class="tok-kw">val</span>`
+    );
+    assert.equal(
+      highlightKotlin(`${quote}unfinished`),
+      `<span class="tok-str">${quote}unfinished</span>`
+    );
+    assert.equal(
+      highlightKotlin(`${quote}${quote}`),
+      `<span class="tok-str">${quote}${quote}</span>`
+    );
+  }
+});

@@ -29,6 +29,13 @@ contextBridge.exposeInMainWorld('cooParticlesShell', {
   getBackendInfo: () => ipcRenderer.invoke('shell:getBackendInfo'),
   getWindowChrome: () => ipcRenderer.invoke('shell:getWindowChrome'),
   getWindowState: () => ipcRenderer.invoke('shell:getWindowState'),
+  runWindowCommand: (command) => ipcRenderer.invoke('shell:window-command', command),
+  onWindowState: (handler) => {
+    if (typeof handler !== 'function') return () => {};
+    const listener = (_event, state) => handler(state);
+    ipcRenderer.on('shell:window-state', listener);
+    return () => ipcRenderer.removeListener('shell:window-state', listener);
+  },
   getMenuModel: () => ipcRenderer.invoke('shell:getMenuModel'),
   runMenuCommand: (id) => ipcRenderer.invoke('shell:runMenuCommand', id),
   setTitleBarTheme: (theme) => ipcRenderer.invoke('shell:setTitleBarTheme', theme || {}),

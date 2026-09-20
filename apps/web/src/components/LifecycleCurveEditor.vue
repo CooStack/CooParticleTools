@@ -13,33 +13,31 @@
         </select>
         <button class="curve-btn" type="button" :disabled="!curveActive || !canAddFrame" @click="addFrameAt(50)">+</button>
         <button class="curve-btn" type="button" :disabled="!curveActive || !canDeleteSelected" @click="deleteSelected">-</button>
-        <button class="curve-btn" type="button" @click="toggleExpanded">{{ expanded ? '收起' : '展开' }}</button>
+        <button class="curve-btn" type="button" :title="expanded ? '收起' : '展开'" :aria-label="expanded ? '收起' : '展开'" @click="toggleExpanded"><SharedIcon name="maximize" /></button>
       </div>
     </div>
 
     <div class="curve-stage" @dblclick.stop="toggleExpanded">
-      <input
+      <NumericInput
         class="curve-range-input curve-range-input--max"
-        type="number"
         step="0.01"
-        :value="displayMaxText"
+        :model-value="displayMaxText"
         :disabled="!curveActive"
         aria-label="显示上限"
         title="显示上限；清空后恢复自动范围"
-        @change="updateDisplayBound('max', $event)"
+        @commit="updateDisplayBound('max', $event)"
         @click.stop
         @dblclick.stop
         @pointerdown.stop
       />
-      <input
+      <NumericInput
         class="curve-range-input curve-range-input--min"
-        type="number"
         step="0.01"
-        :value="displayMinText"
+        :model-value="displayMinText"
         :disabled="!curveActive"
         aria-label="显示下限"
         title="显示下限；清空后恢复自动范围"
-        @change="updateDisplayBound('min', $event)"
+        @commit="updateDisplayBound('min', $event)"
         @click.stop
         @dblclick.stop
         @pointerdown.stop
@@ -119,11 +117,11 @@
         <span class="frame-index">{{ index + 1 }}</span>
         <label>
           <span>%</span>
-          <input class="curve-input" type="number" min="0" max="100" step="1" :value="frame.time" :disabled="!curveActive || isEndpointFrame(frame.id)" @change="updateFrame(frame.id, 'time', $event.target.value)" />
+          <NumericInput class="curve-input" :min="0" :max="100" :step="1" :model-value="frame.time" :disabled="!curveActive || isEndpointFrame(frame.id)" @commit="updateFrame(frame.id, 'time', $event)" />
         </label>
         <label>
           <span>值</span>
-          <input class="curve-input" type="number" :min="curve.min" :max="inputValueMax" step="0.01" :value="frame.value" :disabled="!curveActive" @change="updateFrame(frame.id, 'value', $event.target.value)" />
+          <NumericInput class="curve-input" :min="curve.min" :max="inputValueMax" :step="0.01" :model-value="frame.value" :disabled="!curveActive" @commit="updateFrame(frame.id, 'value', $event)" />
         </label>
       </div>
     </div>
@@ -132,6 +130,8 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import NumericInput from './NumericInput.vue';
+import SharedIcon from './SharedIcon.vue';
 import {
   clampNumber,
   clampPercent,
@@ -334,18 +334,16 @@ function syncDisplayBounds() {
   }
 }
 
-function updateDisplayBound(edge, event) {
-  const raw = String(event.target.value ?? '').trim();
+function updateDisplayBound(edge, value) {
+  const raw = String(value ?? '').trim();
   if (!raw) {
     if (edge === 'min') manualDisplayMin.value = false;
     else manualDisplayMax.value = false;
     syncDisplayBounds();
-    event.target.value = edge === 'min' ? displayMinText.value : displayMaxText.value;
     return;
   }
   const numeric = Number(raw);
   if (!Number.isFinite(numeric)) {
-    event.target.value = edge === 'min' ? displayMinText.value : displayMaxText.value;
     return;
   }
   if (edge === 'min') {
@@ -355,7 +353,6 @@ function updateDisplayBound(edge, event) {
     displayMax.value = Number(Math.max(numeric, displayMin.value + 0.01).toFixed(2));
     manualDisplayMax.value = true;
   }
-  event.target.value = edge === 'min' ? displayMinText.value : displayMaxText.value;
 }
 
 function valueToY(value) {
@@ -768,7 +765,13 @@ onBeforeUnmount(() => {
 
 .curve-head {
   justify-content: space-between;
+  flex-wrap: wrap;
+  min-width: 0;
 }
+.curve-drag-handle { flex: 1 0 100%; min-width: 0; }
+.curve-actions { display: grid; width: 100%; grid-template-columns: auto minmax(80px, 1fr) 30px 30px 30px; gap: 4px; min-width: 0; }
+.curve-actions :deep(.cp-select) { min-width: 0; width: 100%; }
+.curve-title { overflow-wrap: break-word; }
 
 .curve-enable {
   display: inline-flex;
@@ -825,8 +828,12 @@ onBeforeUnmount(() => {
 }
 
 .curve-btn {
-  min-width: 34px;
-  padding: 0 8px;
+  min-width: 0;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  display: grid;
+  place-items: center;
 }
 
 .curve-btn:disabled {
@@ -846,7 +853,7 @@ onBeforeUnmount(() => {
   position: absolute;
   left: 6px;
   z-index: 3;
-  width: 68px;
+  width: 88px;
   height: 26px !important;
   min-height: 26px !important;
   appearance: textfield;
@@ -860,6 +867,7 @@ onBeforeUnmount(() => {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
+.curve-range-input :deep(.numeric-input__field) { height: 26px; min-height: 26px; padding: 2px 26px 2px 5px; font-size: 11px; }
 
 .curve-range-input::-webkit-inner-spin-button,
 .curve-range-input::-webkit-outer-spin-button {
@@ -966,10 +974,9 @@ onBeforeUnmount(() => {
   color: var(--text-soft);
 }
 
-.curve-input {
-  width: 86px;
-  padding: 4px 6px;
-}
+.curve-input { width: 100%; min-width: 0; border: 0; padding: 0; }
+.curve-frame-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+.curve-frame-row label { display: grid; grid-template-columns: auto minmax(0, 1fr); min-width: 0; gap: 4px; }
 
 .curve-input:disabled {
   opacity: 0.62;

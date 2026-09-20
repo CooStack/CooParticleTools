@@ -1,0 +1,34 @@
+.cp-vector-input {
+    min-width: 0;
+    width: 100%;
+    container-type: inline-size;
+}
+
+.cp-vector-input > .cp-vector-input__axes {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.cp-vector-input__axes > .cp-vector-input__axis {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 4px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.cp-vector-input__axis > .input,
+.cp-vector-input__axis > .cp-number {
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    border-radius: var(--radius2);
+}
+
+@container (max-width: 239px) {
+    .cp-vector-input > .cp-vector-input__axes {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

@@ -2,7 +2,7 @@
   <div
     v-if="projectReady"
     class="generator-page"
-    :class="{ 'generator-page--skybox-off': project.settings.showSkybox === false }"
+    :class="{ 'generator-page--skybox-off': project.settings.showSkybox === false, 'generator-page--paths': pathWorkspace }"
     :data-theme="appTheme"
   >
     <header class="generator-topbar">
@@ -14,10 +14,11 @@
         </div>
       </div>
       <div class="generator-actions">
+        <WorkspaceLayoutControls />
         <button class="btn small" :class="{ primary: project.pageMode === 'editor' }" @click="project.pageMode = 'editor'">编辑</button>
         <button class="btn small" :class="{ primary: project.pageMode === 'code' }" @click="project.pageMode = 'code'">代码</button>
-        <button class="btn small" @click="togglePreviewPlayback">{{ project.playing ? '暂停' : '继续' }}</button>
-        <button class="btn small" @click="restartPreview">重播</button>
+        <button class="btn small" @click="undoProject">撤销</button>
+        <button class="btn small" @click="redoProject">重做</button>
         <button
           class="btn small"
           :class="{ primary: settingsOpen }"
@@ -33,21 +34,14 @@
       class="generator-workspace"
       :style="workspaceStyle"
     >
-      <aside class="generator-panel generator-left">
-        <div class="panel-title-row">
-          <strong>粒子发射器</strong>
+      <GeneratorDockPane class="generator-dock generator-left" title="对象">
+        <template #actions>
           <button class="btn small primary" @click="addEmitter">增加发射器</button>
-        </div>
+        </template>
 
-        <nav class="left-tabs" aria-label="页面切换">
-          <section v-for="group in leftTabGroups" :key="group.id" class="left-tab-group">
-            <div class="left-tab-group-title">{{ group.label }}</div>
-            <div class="left-tab-grid">
-              <button v-for="tab in group.tabs" :key="tab.id" type="button" :class="{ active: project.leftTab === tab.id }" @click="selectGeneratorTab(tab.id)">
-                {{ tab.label }}
-              </button>
-            </div>
-          </section>
+        <nav v-if="!pathWorkspace" class="context-navigation" aria-label="功能">
+          <button v-for="tab in leftTabGroups.flatMap(group => group.tabs).filter(tab => tab.id !== 'paths')" :key="tab.id"
+            class="btn small" :class="{ primary: project.leftTab === tab.id }" @click="selectGeneratorTab(tab.id)">{{ tab.label }}</button>
         </nav>
 
         <section v-if="project.leftTab === 'emitters'" class="left-block">
@@ -57,12 +51,12 @@
               :key="card.id"
               class="emitter-list-card"
               :class="{ selected: card.id === project.selectedEmitterId, disabled: !card.enabled }"
-              @click="project.selectedEmitterId = card.id"
+              @click="selectPathEmitter(card.id)"
             >
               <div class="card-main">
                 <button class="icon-btn emitter-toggle" @click.stop="card.enabled = !card.enabled">{{ card.enabled ? '●' : '○' }}</button>
                 <div>
-                  <input v-model="card.name" class="plain-input" @click.stop />
+                  <input v-model="card.name" class="plain-input" aria-label="发射器名称" @click="selectPathEmitter(card.id)" />
                   <div class="sub emitter-card-meta">
                     <span>{{ emitterTypeLabel(card.emitter.type) }}</span>
                     <span v-if="card.useGPU" class="chip">GPU</span>
@@ -77,6 +71,16 @@
                 <button class="icon-btn" :disabled="project.emitters.length <= 1" @click.stop="removeEmitter(card.id)">×</button>
               </div>
             </article>
+            <section v-if="pathWorkspace && selectedEmitter" class="path-tree" tabindex="0" aria-label="路径锚点" @keydown="anchorShortcut">
+              <header class="anchor-list-header">
+                <strong>锚点 <span class="sub">{{ selectedEmitter.path.points.length }}</span></strong>
+                <div class="anchor-list-actions">
+                  <button class="btn small icon-tool" aria-label="添加锚点" :title="anchorAddShortcut ? `添加锚点（${anchorAddShortcut === 'KeyA' ? 'A' : anchorAddShortcut}）` : '添加锚点（快捷键冲突）'" :disabled="selectedEmitter.path.points.length >= 16" @click="addPathAnchor"><SharedIcon name="plus" /></button>
+                  <button class="btn small icon-tool" aria-label="删除锚点" title="删除选中锚点（至少保留两个）" :disabled="!canDeletePathAnchors" @click="deletePathAnchors"><SharedIcon name="minus" /></button>
+                </div>
+              </header>
+              <button v-for="(_, index) in selectedEmitter.path.points" :key="index" class="tree-point-row" :class="{ selected: selectedPathIndices.includes(index) }" :aria-pressed="selectedPathIndices.includes(index)" @click="selectPathAnchor(index, $event)"><SharedIcon name="circle-dot" /><span>锚点 {{ index + 1 }}</span></button>
+            </section>
           </div>
         </section>
 
@@ -105,6 +109,7 @@
           <div class="sub">{{ enabledCParticleForceCount }} / {{ cparticleForceLimit }}</div>
           <div class="compatibility-note">为 CParticle GPU compute 定义粒子处理力与 Selector。</div>
           <div v-if="!project.forceCommands.length" class="empty-state">当前没有 GPU 粒子处理力。</div>
+          <button v-for="command in project.forceCommands" :key="command.id" class="tree-path-row" :class="{ 'tree-point-row--active': activeForceCommandId === command.id }" @click="selectedForceCommandId = command.id">{{ command.label || command.force.type }}</button>
         </section>
 
         <section v-else-if="project.leftTab === 'resources'" class="left-block">
@@ -136,51 +141,52 @@
 
         <section v-else-if="project.leftTab === 'project'" class="left-block">
           <div class="block-title">项目设置</div>
-          <label class="field"><span>类名</span><input v-model="project.kotlin.className" class="input" type="text" /></label>
-          <label class="field"><span>包名</span><input v-model="project.kotlin.packageName" class="input" type="text" placeholder="cn.coostack.generated.emitters" /></label>
-          <label class="field"><span>Tick/秒</span><NumericInput v-model="project.ticksPerSecond" :min="1" :max="200" :step="1" integer /></label>
-          <label class="field"><span>预览 Tick</span><NumericInput v-model="project.previewTicks" :min="1" :max="2000" :step="1" integer @commit="restartPreview" /></label>
-          <label class="field"><span>映射</span><select v-model="project.kotlin.mapping" class="input"><option value="yarn">Yarn (Fabric)</option><option value="mojmap">Mojang / Mojmap</option></select></label>
-          <label class="field"><span>发射器运行模式</span><select v-model="project.rootLifecycle.mode" class="input" @change="restartPreviewAfterRootLifecycleChange"><option value="once">只运行一次</option><option value="interval">持续运行</option><option value="interval_n_tick">按总 Tick 运行</option></select></label>
-          <div class="grid2">
-            <label class="field"><span>发射间隔 Tick</span><NumericInput v-model="project.rootLifecycle.intervalTick" :min="1" :step="1" integer @commit="restartPreviewAfterRootLifecycleChange" /></label>
-            <label class="field"><span>运行时长 Tick</span><NumericInput v-model="project.rootLifecycle.maxTick" :min="1" :step="1" integer @commit="restartPreviewAfterRootLifecycleChange" /></label>
-          </div>
+          <div class="sub">{{ project.kotlin.className }}</div>
         </section>
 
         <section v-else-if="project.leftTab === 'tick'" class="left-block">
           <div class="block-title">每 Tick 表达式</div>
-          <GeneratorExpressionEditor
-            v-model="project.doTick.source"
-            :completions="doTickCompletions"
-            :validation-message="doTickValidationMessage"
-            :placeholder="'phase += speed\nvalue = sin(phase)'"
-          />
+          <div class="sub">项目 / doTick</div>
         </section>
 
         <section v-else-if="project.leftTab === 'death'" class="left-block">
           <div class="block-title">死亡行为</div>
-          <label class="field"><span>启用</span><select v-model="project.deathBehavior.enabled" class="input"><option :value="true">开启</option><option :value="false">关闭</option></select></label>
-          <label class="field"><span>模式</span><select v-model="project.deathBehavior.mode" class="input"><option value="dissipate">直接消散</option><option value="respawn">重生粒子</option></select></label>
+          <div class="sub">{{ project.deathBehavior.enabled ? '启用' : '停用' }}</div>
         </section>
 
-      </aside>
+      </GeneratorDockPane>
 
-      <div class="panel-resizer panel-resizer--left" role="separator" aria-label="调整左侧面板宽度" @pointerdown="startPanelResize('left', $event)"></div>
+      <div class="panel-resizer panel-resizer--objects" role="separator" tabindex="0" aria-label="调整对象区宽度" aria-orientation="vertical"
+        @pointerdown="startPanelResize('objects', $event)" @keydown="resizePanelWithKey('objects', $event)"></div>
 
-      <section class="generator-panel generator-preview">
-        <div class="preview-title">
-          <strong>预览</strong>
+      <GeneratorDockPane class="generator-dock generator-preview" title="3D 视口">
+        <template #actions>
+          <nav class="view-switch" aria-label="编辑视图">
+            <button class="btn small" :class="{ primary: !pathWorkspace }" @click="selectGeneratorTab('emitters')">发射器</button>
+            <button class="btn small" :class="{ primary: pathWorkspace }" @click="openPath(project.selectedEmitterId)">路径</button>
+          </nav>
+        </template>
+        <template #toolbar>
+        <div class="preview-title viewport-island viewport-tool-surface">
           <div class="preview-chips">
-            <span class="chip">粒子数：{{ previewPoints.length }}</span>
-            <span class="chip">已运行：{{ previewTick }} Tick</span>
-            <span class="chip">帧率：{{ fpsText }}</span>
-            <button class="btn small" title="R" @click="previewCanvasRef?.resetCamera()">重置镜头</button>
-            <button class="btn small" @click="previewCanvasRef?.alignCameraToPoints()">对齐画面</button>
-            <button class="btn small" title="C" @click="clearPreviewParticles">清理粒子</button>
-            <button class="btn small" title="F" @click="previewCanvasRef?.toggleFullscreen()">全屏</button>
+            <button class="btn small" @click="togglePreviewPlayback">{{ project.playing ? '暂停' : '播放' }}</button>
+            <button class="btn small icon-tool" title="重播" aria-label="重播" @click="restartPreview"><SharedIcon name="repeat" /></button>
+            <label class="preview-rate"><span>Tick/秒</span><NumericInput v-model="project.ticksPerSecond" :min="1" :max="200" :step="1" integer aria-label="预览 Tick/秒" /></label>
+            <button class="btn small icon-tool" title="重置镜头" aria-label="重置镜头" @click="previewCanvasRef?.resetCamera()"><SharedIcon name="rotate-cw" /></button>
+            <button v-if="pathWorkspace" class="btn small icon-tool" title="聚焦路径" aria-label="聚焦路径" @click="pathViewport?.focus()"><SharedIcon name="circle-dot" /></button>
+            <button v-else class="btn small icon-tool" title="对齐画面" aria-label="对齐画面" @click="previewCanvasRef?.alignCameraToPoints()"><SharedIcon name="circle-dot" /></button>
+            <button class="btn small icon-tool" title="清理粒子（C）" aria-label="清理粒子" @click="clearPreviewParticles"><SharedIcon name="x" /></button>
+            <button class="btn small icon-tool" title="全屏" aria-label="全屏" @click="previewCanvasRef?.toggleFullscreen()"><SharedIcon name="maximize" /></button>
           </div>
         </div>
+        <div v-if="pathWorkspace" class="path-toolbar viewport-island viewport-tool-surface">
+          <label class="check-row"><input v-model="pathVisible" type="checkbox" />辅助线</label>
+          <label class="field"><span>约束</span><select v-model="pathAxis" class="input"><option value="">视图平面</option><option value="X">X</option><option value="Y">Y</option><option value="Z">Z</option></select></label>
+          <label class="check-row"><input v-model="pathSnap" type="checkbox" />吸附</label>
+          <NumericInput v-model="pathSnapStep" :min="0.001" :step="0.05" aria-label="空间吸附步长" />
+          <label class="path-reference"><span>参考年龄 Tick</span><NumericInput v-model="pathReferenceAge" :min="0" :step="1" aria-label="路径参考年龄 Tick" /></label>
+        </div>
+        </template>
         <PreviewCanvas
           ref="previewCanvasRef"
           class="generator-canvas"
@@ -192,25 +198,36 @@
           :point-size="project.settings.pointSize"
           :interpolation-ms="previewInterpolationMs"
           @fps="fpsText = formatFps($event)"
+          @ready="attachPathViewport"
         />
-        <div v-if="previewErrors.length && !hasVisibleAutocomplete" class="preview-error-overlay" role="status">
-          <strong>配置错误</strong>
-          <ul>
-            <li v-for="item in previewErrors" :key="item.key || item.message">{{ item.message }}</li>
-          </ul>
+        <div class="preview-footer">
+          <div v-if="previewErrors.length && !hasVisibleAutocomplete" class="preview-error-overlay" role="status">
+            <strong>配置错误</strong>
+            <ul>
+              <li v-for="item in previewErrors" :key="item.key || item.message">{{ item.message }}</li>
+            </ul>
+          </div>
+          <div v-if="previewWarnings.length && !hasVisibleAutocomplete" class="preview-warning-overlay" role="status">
+            <strong>预览提示</strong>
+            <ul>
+              <li v-for="item in previewWarnings" :key="item.key || item.message">{{ item.message }}</li>
+            </ul>
+          </div>
+          <div class="preview-stats viewport-tool-surface" role="group" aria-label="预览统计">
+            <span class="preview-stat" data-stat="particles">粒子 {{ previewPoints.length }}</span>
+            <span class="preview-stat" data-stat="tick">项目 Tick {{ previewTick }}</span>
+            <span class="preview-stat" data-stat="fps">{{ fpsText }} FPS</span>
+          </div>
         </div>
-        <div v-if="previewWarnings.length && !hasVisibleAutocomplete" class="preview-warning-overlay" role="status">
-          <strong>预览提示</strong>
-          <ul>
-            <li v-for="item in previewWarnings" :key="item.key || item.message">{{ item.message }}</li>
-          </ul>
-        </div>
-      </section>
+      </GeneratorDockPane>
 
-      <div class="panel-resizer panel-resizer--right" role="separator" aria-label="调整右侧面板宽度" @pointerdown="startPanelResize('right', $event)"></div>
+      <div class="panel-resizer panel-resizer--width" role="separator" tabindex="0" aria-label="调整编辑区宽度" aria-orientation="vertical"
+        @pointerdown="startPanelResize('width', $event)" @keydown="resizePanelWithKey('width', $event)"></div>
 
-      <aside class="generator-panel generator-right">
-        <template v-if="project.leftTab === 'queues' && selectedQueue">
+      <GeneratorDockPane class="generator-dock generator-right" title="编辑区">
+        <GeneratorPathInspector v-if="pathWorkspace && selectedEmitter" :project="project" :card="selectedEmitter" :selection="pathSelection" :draft="pathDraft" :panel="pathPanel" :add-shortcut="anchorAddShortcut"
+          @add-point="addPathAnchor" @commit="commitPath" @replace="replacePath" @bind="commitPathBinding" @draft="updatePathDraft" @cancel="cancelPathDraft" @select="pathSelection = $event" @preview="pathCandidate = $event" @panel="pathPanel = $event" />
+        <template v-else-if="project.leftTab === 'queues' && selectedQueue">
           <div class="panel-title-row">
             <strong>CPU 粒子处理力</strong>
             <div class="inline-actions">
@@ -228,12 +245,13 @@
             <div v-if="!selectedQueue.commands.length" class="empty-state">当前队列没有命令。</div>
             <article v-for="(command, index) in selectedQueue.commands" :key="command.id" class="command-card">
               <div class="panel-title-row compact">
-                <label class="check-row"><input v-model="command.enabled" type="checkbox" />启用</label>
+                <label class="check-row"><input v-model="command.enabled" type="checkbox" :disabled="!command.enabled && isPathCommandLocked(command.id)" />全局启用</label>
+                <small v-if="pathCommandScopes(project, command.id).length">路径作用范围：{{ pathCommandScopes(project, command.id).map(c => c.name).join('、') }}。已确认停用的范围不会因全局启用而恢复。</small>
                 <button class="icon-btn" @click="removeQueueCommand(selectedQueue, command.id)">×</button>
               </div>
               <div class="grid3">
                 <label class="field"><span>名称</span><input v-model="command.label" class="input" type="text" /></label>
-                <label class="field"><span>执行 Tick</span><input v-model.number="command.tick" class="input" type="number" min="0" step="1" /></label>
+                <label class="field"><span>执行 Tick</span><NumericInput v-model="command.tick" :min="0" :step="1" integer /></label>
                 <label class="field"><span>类型</span><select v-model="command.type" class="input" @change="syncCommandType(command)"><option v-for="item in commandTypeOptions" :key="item.id" :value="item.id">{{ item.label }}</option></select></label>
               </div>
               <div v-if="commandParamFields(command).length" class="command-param-grid">
@@ -251,11 +269,9 @@
                     <option value="true">开启</option>
                     <option value="false">关闭</option>
                   </select>
-                  <input
+                  <NumericInput
                     v-else
-                    v-model.number="command.params[field.key]"
-                    class="input"
-                    type="number"
+                    v-model="command.params[field.key]"
                     :step="field.step || '0.01'"
                     :min="field.min"
                     :max="field.max"
@@ -266,16 +282,36 @@
           </section>
         </template>
 
-        <CParticleForceEditor v-else-if="project.leftTab === 'force_commands'" :project="project" />
+        <CParticleForceEditor v-else-if="project.leftTab === 'force_commands'" :project="project" :selected-id="activeForceCommandId" />
 
-        <CParticleResourceEditor v-else-if="project.leftTab === 'resources'" :project="project" @preview-change="restartPreview" />
+        <CParticleResourceEditor v-else-if="project.leftTab === 'resources'" :project="project" @preview-change="restartPreviewPreservingPlayback" />
 
         <CParticleMaskEditor v-else-if="project.leftTab === 'cparticle_masks'" :project="project" />
 
+        <template v-else-if="project.leftTab === 'tick'">
+          <strong>每 Tick 表达式</strong>
+          <GeneratorExpressionEditor v-model="project.doTick.source" :completions="doTickCompletions" :validation-message="doTickValidationMessage" :placeholder="'phase += speed\nvalue = sin(phase)'" />
+        </template>
+        <template v-else-if="project.leftTab === 'death'">
+          <strong>死亡行为</strong>
+          <label class="check-row"><input v-model="project.deathBehavior.enabled" type="checkbox" />启用</label>
+          <label class="field"><span>模式</span><select v-model="project.deathBehavior.mode" class="input"><option value="dissipate">直接消散</option><option value="respawn">重生粒子</option></select></label>
+        </template>
         <template v-else-if="project.leftTab === 'project'">
           <div class="panel-title-row">
             <strong>项目变量与常量</strong>
           </div>
+          <CollapsibleCard title="项目与父级发射计划">
+            <label class="field"><span>类名</span><input v-model="project.kotlin.className" class="input" type="text" /></label>
+            <label class="field"><span>包名</span><input v-model="project.kotlin.packageName" class="input" type="text" /></label>
+            <label class="field"><span>预览 Tick</span><NumericInput v-model="project.previewTicks" :min="1" :max="2000" :step="1" integer /></label>
+            <label class="field"><span>映射</span><select v-model="project.kotlin.mapping" class="input"><option value="yarn">Yarn (Fabric)</option><option value="mojmap">Mojang / Mojmap</option></select></label>
+            <label class="field"><span>发射器运行模式</span><select v-model="project.rootLifecycle.mode" class="input" @change="restartPreviewAfterRootLifecycleChange"><option value="once">只运行一次</option><option value="interval">持续运行</option><option value="interval_n_tick">按总 Tick 运行</option></select></label>
+            <div class="grid2">
+              <label class="field"><span>发射间隔 Tick</span><NumericInput v-model="project.rootLifecycle.intervalTick" :min="1" :step="1" integer /></label>
+              <label class="field"><span>运行时长 Tick</span><NumericInput v-model="project.rootLifecycle.maxTick" :min="1" :step="1" integer /></label>
+            </div>
+          </CollapsibleCard>
 
           <section class="editor-section">
             <div class="panel-title-row compact">
@@ -309,12 +345,12 @@
                     <label v-if="item.automation.source === 'variable'" class="field"><span>来源变量</span><select v-model="item.automation.sourceVariable" class="input"><option value="">请选择</option><option v-for="source in automationSourceVariables(item)" :key="source.name" :value="source.name">{{ source.name }}</option></select></label>
                   </div>
                   <div v-if="item.automation.source === 'variable'" class="grid2">
-                    <label class="field"><span>来源最小值</span><input v-model.number="item.automation.sourceMin" class="input" type="number" step="any" /></label>
-                    <label class="field"><span>来源最大值</span><input v-model.number="item.automation.sourceMax" class="input" type="number" step="any" /></label>
+                    <label class="field"><span>来源最小值</span><NumericInput v-model="item.automation.sourceMin" /></label>
+                    <label class="field"><span>来源最大值</span><NumericInput v-model="item.automation.sourceMax" /></label>
                   </div>
                   <div class="grid2">
-                    <label class="field"><span>变量最小值</span><input v-model.number="item.automation.targetMin" class="input" type="number" step="any" /></label>
-                    <label class="field"><span>变量最大值</span><input v-model.number="item.automation.targetMax" class="input" type="number" step="any" /></label>
+                    <label class="field"><span>变量最小值</span><NumericInput v-model="item.automation.targetMin" /></label>
+                    <label class="field"><span>变量最大值</span><NumericInput v-model="item.automation.targetMax" /></label>
                   </div>
                   <LifecycleCurveEditor title="Progress 采样" :curve="item.automation.curve" :hard-min="0" :hard-max="1" />
                 </div>
@@ -348,27 +384,29 @@
 
         <template v-else-if="selectedEmitter">
           <div class="panel-title-row">
-            <strong>参数编辑</strong>
+            <strong>发射器编辑</strong>
             <span class="chip">{{ selectedEmitter.name }}</span>
           </div>
+          <nav class="inspector-categories" aria-label="发射器属性分类">
+            <button v-for="tab in emitterPanels" :key="tab.id" class="btn small" :class="{ primary: emitterPanel === tab.id }" @click="emitterPanel = tab.id">{{ tab.label }}</button>
+          </nav>
 
-          <section class="editor-section">
-            <div class="section-title">基础参数</div>
-            <div class="grid3 base-param-grid">
+          <section v-if="['shape', 'emission', 'advanced'].includes(emitterPanel)" class="editor-section">
+            <div v-if="emitterPanel === 'shape'" class="grid3 base-param-grid">
               <label class="field"><span>发射器类型</span><select v-model="selectedEmitter.emitter.type" class="input"><option v-for="type in emitterTypes" :key="type.id" :value="type.id">{{ type.label }}</option></select></label>
               <BindableField :card="selectedEmitter" path="render.effectClass" label="Effect" value-type="none" input-type="text" :autocomplete-options="effectAutocompleteOptions" />
               <BindableField :card="selectedEmitter" path="render.textureSheet" label="RenderType" value-type="string" input-type="text" :autocomplete-options="renderTypeAutocompleteOptions" />
             </div>
 
-            <div class="gpu-parameter-panel">
-              <label class="check-row gpu-enable-control"><input v-model="selectedEmitter.useGPU" type="checkbox" @change="restartPreview" />使用 CParticle (GPU)</label>
+            <div v-if="emitterPanel === 'advanced'" class="gpu-parameter-panel">
+              <label class="check-row gpu-enable-control"><input v-model="selectedEmitter.useGPU" type="checkbox" />使用 CParticle (GPU)</label>
               <div v-if="selectedEmitter.useGPU" class="gpu-parameter-options">
                 <label class="field"><span>更新模式</span><select v-model="selectedEmitter.gpu.updateMode" class="input"><option value="static">STATIC</option><option value="dynamic">DYNAMIC</option></select></label>
-                <label class="field"><span>随机种子</span><input v-model.number="selectedEmitter.gpu.randomSeed" class="input" type="number" step="1" placeholder="自动" /></label>
+                <label class="field"><span>随机种子</span><NumericInput v-model="selectedEmitter.gpu.randomSeed" :step="1" integer placeholder="自动" /></label>
                 <label class="field"><span>sign 逻辑标签</span><select v-model="selectedEmitter.gpu.signRef" class="input"><option value="">未设置</option><option v-for="sign in project.signs" :key="sign.id" :value="sign.id">{{ sign.name }} = {{ sign.value }}</option></select></label>
-                <label class="field"><span>metadataFlags</span><input v-model.number="selectedEmitter.gpu.metadataFlags" class="input" type="number" step="1" /></label>
-                <label class="field"><span>charge</span><input v-model.number="selectedEmitter.gpu.charge" class="input" type="number" step="any" placeholder="留空 = Float.NaN" /></label>
-                <label class="field"><span>粒子物理半径（Lennard-Jones）</span><input v-model.number="selectedEmitter.gpu.radius" class="input" type="number" min="0" step="any" /></label>
+                <label class="field"><span>metadataFlags</span><NumericInput v-model="selectedEmitter.gpu.metadataFlags" :step="1" integer /></label>
+                <label class="field"><span>charge</span><NumericInput v-model="selectedEmitter.gpu.charge" placeholder="留空 = Float.NaN" /></label>
+                <label class="field"><span>粒子物理半径（Lennard-Jones）</span><NumericInput v-model="selectedEmitter.gpu.radius" :min="0" /></label>
                 <div class="field gpu-command-mask-field">
                   <span>commandMask 类别</span>
                   <div v-if="!project.commandMasks.length" class="sub">请先在 CParticle 掩码页创建命名类别。</div>
@@ -377,7 +415,7 @@
               </div>
             </div>
 
-            <div class="grid2 external-parameter-grid">
+            <div v-if="emitterPanel === 'advanced'" class="grid2 external-parameter-grid">
               <div class="field-pack external-parameter-option">
                 <label class="check-row"><input v-model="selectedEmitter.externalData" type="checkbox" />外放粒子数值数据</label>
                 <label v-if="selectedEmitter.externalData" class="field"><span>粒子数值数据变量名</span><input v-model="selectedEmitter.vars.data" class="input" type="text" placeholder="data1" /></label>
@@ -388,32 +426,29 @@
               </div>
             </div>
 
-            <BindableVector :card="selectedEmitter" path="emitter.offset" label="世界偏移" value-type="relative" step="0.1" />
+            <BindableVector v-if="emitterPanel === 'shape'" :card="selectedEmitter" path="emitter.offset" label="父发射器局部偏移" value-type="relative" step="0.1" />
 
-            <EmitterSpecificFields :card="selectedEmitter" />
+            <EmitterSpecificFields v-if="emitterPanel === 'shape'" :card="selectedEmitter" />
 
-            <div class="grid3">
-              <label class="field" title="相对于父发射器生命周期，包含该 Tick"><span>生效起点 Tick（含）</span><input v-model.number="selectedEmitter.emission.startTick" class="input" type="number" min="0" step="1" @change="restartPreviewAfterEmissionChange(selectedEmitter)" /></label>
-              <label class="field" title="相对于父发射器生命周期，包含该 Tick；-1 表示不限制"><span>生效终点 Tick（-1=不限）</span><input v-model.number="selectedEmitter.emission.endTick" class="input" type="number" min="-1" step="1" @change="restartPreviewAfterEmissionChange(selectedEmitter)" /></label>
+            <div v-if="emitterPanel === 'emission'" class="grid3">
+              <label class="field" title="相对于父发射器生命周期，包含该 Tick"><span>生效起点 Tick（含）</span><NumericInput v-model="selectedEmitter.emission.startTick" :min="0" :step="1" integer @commit="restartPreviewAfterEmissionChange(selectedEmitter)" /></label>
+              <label class="field" title="相对于父发射器生命周期，包含该 Tick；-1 表示不限制"><span>生效终点 Tick（-1=不限）</span><NumericInput v-model="selectedEmitter.emission.endTick" :min="-1" :step="1" integer @commit="restartPreviewAfterEmissionChange(selectedEmitter)" /></label>
               <label class="field"><span>发射模式</span><select v-model="selectedEmitter.emission.mode" class="input" @change="restartPreviewAfterEmissionChange(selectedEmitter)"><option value="continuous">连续 / 每 Tick</option><option value="burst">脉冲 / 按间隔</option><option value="once">单次 / 仅一次</option></select></label>
-              <label v-if="selectedEmitter.emission.mode === 'burst'" class="field"><span>脉冲间隔 Tick</span><input v-model.number="selectedEmitter.emission.burstInterval" class="input" type="number" min="1" step="1" @change="restartPreviewAfterEmissionChange(selectedEmitter)" /></label>
+              <label v-if="selectedEmitter.emission.mode === 'burst'" class="field"><span>脉冲间隔 Tick</span><NumericInput v-model="selectedEmitter.emission.burstInterval" :min="1" :step="1" integer @commit="restartPreviewAfterEmissionChange(selectedEmitter)" /></label>
             </div>
           </section>
 
-          <section class="editor-section">
-            <div class="section-title">粒子参数</div>
-            <div class="grid4">
+          <section v-if="['emission', 'motion', 'appearance'].includes(emitterPanel)" class="editor-section">
+            <div v-if="emitterPanel === 'emission'" class="grid4">
               <BindableField :card="selectedEmitter" path="particle.countMin" label="最少数量" value-type="int" min="1" step="1" />
               <BindableField :card="selectedEmitter" path="particle.countMax" label="最多数量" value-type="int" min="1" step="1" />
               <BindableField :card="selectedEmitter" path="particle.lifeMin" label="最短寿命 Tick" value-type="int" min="1" step="1" />
               <BindableField :card="selectedEmitter" path="particle.lifeMax" label="最长寿命 Tick" value-type="int" min="1" step="1" />
             </div>
-            <div class="grid4">
-              <BindableField :card="selectedEmitter" path="particle.sizeMin" label="最小大小" min="0" step="0.01" />
-              <BindableField :card="selectedEmitter" path="particle.sizeMax" label="最大大小" min="0" step="0.01" />
+            <div v-if="emitterPanel === 'appearance'" class="grid4">
               <BindableField :card="selectedEmitter" path="particle.visibleRange" label="可见距离" value-type="float" min="1" step="1" />
             </div>
-            <div class="curve-option-row">
+            <div v-if="emitterPanel === 'appearance'" class="curve-option-row">
               <label class="check-row"><input v-model="selectedEmitter.particle.colorGradientEnabled" type="checkbox" />颜色渐变</label>
               <label
                 v-if="selectedEmitter.useGPU && selectedEmitter.externalData && selectedEmitter.externalTemplate && selectedEmitter.particle.colorGradientEnabled && selectedEmitter.curves.color.enabled"
@@ -423,21 +458,21 @@
               </label>
             </div>
             <div
-              v-if="selectedEmitter.useGPU && selectedEmitter.externalData && selectedEmitter.externalTemplate && selectedEmitter.particle.colorGradientEnabled && selectedEmitter.curves.color.enabled && selectedEmitter.gpu.useDataColorCurve"
+              v-if="emitterPanel === 'appearance' && selectedEmitter.useGPU && selectedEmitter.externalData && selectedEmitter.externalTemplate && selectedEmitter.particle.colorGradientEnabled && selectedEmitter.curves.color.enabled && selectedEmitter.gpu.useDataColorCurve"
               class="compatibility-note"
             >每个粒子生成时都会从 simpleData 创建颜色曲线。外部修改会生效，但会增加对象分配。</div>
-            <BindableColorVector :card="selectedEmitter" path="particle.colorStart" label="起始颜色" />
-            <BindableColorVector v-if="selectedEmitter.particle.colorGradientEnabled" :card="selectedEmitter" path="particle.colorEnd" label="最终颜色" />
-            <BindableVector :card="selectedEmitter" path="particle.velocity" label="速度方向" value-type="vec3" step="0.01" />
-            <BindableVector :card="selectedEmitter" path="particle.velocityRandom" label="速度随机量" value-type="vec3" min="0" step="0.01" />
-            <div class="grid3">
+            <BindableColorVector v-if="emitterPanel === 'appearance'" :card="selectedEmitter" path="particle.colorStart" label="起始颜色" />
+            <BindableColorVector v-if="emitterPanel === 'appearance' && selectedEmitter.particle.colorGradientEnabled" :card="selectedEmitter" path="particle.colorEnd" label="最终颜色" />
+            <BindableVector v-if="emitterPanel === 'motion'" :card="selectedEmitter" path="particle.velocity" label="速度方向" value-type="vec3" step="0.01" />
+            <BindableVector v-if="emitterPanel === 'motion'" :card="selectedEmitter" path="particle.velocityRandom" label="速度随机量" value-type="vec3" min="0" step="0.01" />
+            <div v-if="emitterPanel === 'motion'" class="grid3">
               <BindableField :card="selectedEmitter" path="particle.speedMin" label="最小速度" min="0" step="0.01" />
               <BindableField :card="selectedEmitter" path="particle.speedMax" label="最大速度" min="0" step="0.01" />
               <label class="field"><span>速度模式</span><select v-model="selectedEmitter.particle.velocityMode" class="input"><option value="fixed">固定方向</option><option value="spawn_relative">从发射点向外</option><option value="spawn_inward">从发射点朝内</option></select></label>
             </div>
           </section>
 
-          <section class="editor-section">
+          <section v-if="emitterPanel === 'motion'" class="editor-section">
             <div class="section-title">物理</div>
             <div class="grid3 physics-grid">
               <BindableField v-if="!selectedEmitter.useGPU" :card="selectedEmitter" path="physics.gravity" label="重力强度（0=关闭）" min="0" step="0.01" />
@@ -457,18 +492,18 @@
             <div v-if="selectedEmitter.useGPU" class="compatibility-note">GPU 碰撞写入 ControlableCParticleData.blockCollision；碰撞目标仅用于 CPU 粒子的 sign 筛选。CParticle 运动使用独立的 Force Commands。</div>
           </section>
 
-          <section class="editor-section">
+          <section v-if="emitterPanel === 'appearance'" class="editor-section">
             <div class="section-title">渲染与姿态</div>
             <div class="grid3">
-              <label class="field"><span>相机模式</span><select v-model="selectedEmitter.render.billboardMode" class="input" @change="syncBillboardScaleMode(selectedEmitter)"><option v-for="mode in billboardModes" :key="mode.id" :value="mode.id">{{ mode.label }}</option></select></label>
+              <label class="field" :title="selectedEmitter.path.enabled && selectedEmitter.path.faceMotion ? '路径运动朝向已接管粒子姿态；关闭朝向跟随后可更改相机模式' : ''"><span>相机模式</span><select v-model="selectedEmitter.render.billboardMode" class="input" :disabled="selectedEmitter.path.enabled && selectedEmitter.path.faceMotion" @change="syncBillboardScaleMode(selectedEmitter)"><option v-for="mode in billboardModes" :key="mode.id" :value="mode.id">{{ mode.label }}</option></select></label>
               <BindableField :card="selectedEmitter" path="render.alpha" label="不透明度 %" min="0" max="100" step="1" />
               <BindableField :card="selectedEmitter" path="render.light" label="亮度" value-type="int" min="-1" max="15" step="1" />
             </div>
             <div class="grid3">
               <BindableField :card="selectedEmitter" path="render.roll" :label="selectedEmitter.render.billboardMode === 'none' && selectedEmitter.render.relativeRotation ? '滚转基础偏移 °' : '滚转角 °'" step="1" />
               <template v-if="selectedEmitter.render.billboardMode === 'axis_billboard'">
-                <label class="field"><span>轴向偏航角 °</span><input class="input" type="number" step="1" :value="axisYaw(selectedEmitter)" @input="updateAxisAngle(selectedEmitter, 'yaw', $event.target.value)" /></label>
-                <label class="field"><span>轴向俯仰角 °</span><input class="input" type="number" step="1" :value="axisPitch(selectedEmitter)" @input="updateAxisAngle(selectedEmitter, 'pitch', $event.target.value)" /></label>
+                <label class="field"><span>轴向偏航角 °</span><NumericInput :step="1" :model-value="axisYaw(selectedEmitter)" @commit="updateAxisAngle(selectedEmitter, 'yaw', $event)" /></label>
+                <label class="field"><span>轴向俯仰角 °</span><NumericInput :step="1" :model-value="axisPitch(selectedEmitter)" @commit="updateAxisAngle(selectedEmitter, 'pitch', $event)" /></label>
               </template>
               <template v-else-if="selectedEmitter.render.billboardMode === 'none'">
                 <BindableField :card="selectedEmitter" path="render.yaw" :label="selectedEmitter.render.relativeRotation ? '偏航基础偏移 °' : '偏航角 °'" step="1" />
@@ -494,52 +529,26 @@
             </div>
           </section>
 
-          <section class="editor-section">
-            <div class="section-title">生命周期曲线</div>
-            <div v-if="selectedEmitter.useGPU" class="compatibility-note">GPU 开启大小同步时使用等比缩放曲线；关闭后分别使用 X/Y 缩放曲线。亮度与姿态曲线仅用于 CPU 粒子。</div>
+          <section v-if="emitterPanel === 'curves'" class="editor-section">
+            <div class="section-title">粒子大小</div>
+            <div class="grid2">
+              <BindableField :card="selectedEmitter" path="particle.sizeMin" label="最小大小" min="0" step="0.01" />
+              <BindableField :card="selectedEmitter" path="particle.sizeMax" label="最大大小" min="0" step="0.01" />
+            </div>
+            <div class="section-title">生命周期曲线 · 粒子年龄 0–100%</div>
             <div class="curve-stack">
               <div class="curve-option-row">
                 <label class="check-row"><input v-model="selectedEmitter.curves.size.syncAxes" type="checkbox" />大小同步</label>
+                <label v-if="!selectedEmitter.useGPU" class="check-row"><input v-model="selectedEmitter.curves.rotation.syncAxes" type="checkbox" />旋转同步</label>
               </div>
-              <LifecycleCurveEditor v-if="selectedEmitter.curves.size.syncAxes" title="大小 / 缩放" :curve="selectedEmitter.curves.size.x" toggleable />
-              <details v-else class="axis-curve-box" open>
-                <summary>缩放轴向曲线</summary>
-                <div class="axis-curve-content">
-                  <LifecycleCurveEditor title="大小 X / 宽度" :curve="selectedEmitter.curves.size.x" toggleable />
-                  <LifecycleCurveEditor title="大小 Y / 高度" :curve="selectedEmitter.curves.size.y" toggleable />
-                </div>
-              </details>
-              <LifecycleCurveEditor v-if="!selectedEmitter.useGPU" title="亮度" :curve="selectedEmitter.curves.light" :hard-min="-1" :hard-max="15" toggleable />
-              <div v-if="!selectedEmitter.useGPU" class="curve-option-row">
-                <label class="check-row"><input v-model="selectedEmitter.curves.rotation.syncAxes" type="checkbox" />旋转同步</label>
-              </div>
-              <LifecycleCurveEditor v-if="!selectedEmitter.useGPU && (selectedEmitter.curves.rotation.syncAxes || !showRotationAxisCurves(selectedEmitter))" title="滚转角" :curve="selectedEmitter.curves.rotation.roll" toggleable />
-              <details v-else-if="!selectedEmitter.useGPU" class="axis-curve-box" open>
-                <summary>旋转轴向曲线</summary>
-                <div class="axis-curve-content">
-                  <LifecycleCurveEditor title="滚转角" :curve="selectedEmitter.curves.rotation.roll" toggleable />
-                  <LifecycleCurveEditor title="偏航角" :curve="selectedEmitter.curves.rotation.yaw" toggleable />
-                  <LifecycleCurveEditor title="俯仰角" :curve="selectedEmitter.curves.rotation.pitch" toggleable />
-                </div>
-              </details>
-              <LifecycleCurveEditor title="不透明度" :curve="selectedEmitter.curves.opacity" :hard-min="0" :hard-max="100" value-suffix="%" toggleable />
-              <LifecycleCurveEditor
-                v-if="selectedEmitter.particle.colorGradientEnabled"
-                title="颜色渐变进度"
-                :curve="selectedEmitter.curves.color"
-                :hard-min="0"
-                :hard-max="1"
-                :color-low="selectedEmitter.particle.colorStart"
-                :color-high="selectedEmitter.particle.colorEnd"
-                :max-frames="selectedEmitter.useGPU ? 8 : null"
-                toggleable
-              />
+              <label class="field"><span>曲线通道</span><select class="input" :value="activeCurveChannel.id" @change="curveChannel = $event.target.value"><option v-for="channel in curveChannels" :key="channel.id" :value="channel.id">{{ channel.title }}</option></select></label>
+              <LifecycleCurveEditor :key="`${selectedEmitter.id}/${activeCurveChannel.id}`" v-bind="activeCurveChannel" toggleable />
             </div>
           </section>
         </template>
 
-        <div v-else class="empty-state">在左侧选择发射器或粒子处理力。</div>
-      </aside>
+        <div v-else class="empty-state">选择发射器或粒子处理力。</div>
+      </GeneratorDockPane>
     </main>
 
     <section v-else class="generator-code-page">
@@ -583,9 +592,16 @@
 
 <script setup>
 import { RouterLink } from 'vue-router';
+import CollapsibleCard from '../components/CollapsibleCard.vue';
 import { computed, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, Teleport, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import PreviewCanvas from '../components/PreviewCanvas.vue';
+import GeneratorPathInspector from '../components/GeneratorPathInspector.vue';
+import { createPathViewport } from '../modules/generator/path-viewport.js';
+import { evaluateParticlePath, validateParticlePath, pathCommandScopes, syncPathFacing, insertPathAnchor, remapPathPointBindings } from '../modules/generator/path.js';
+import GeneratorDockPane from '../components/GeneratorDockPane.vue';
+import SharedIcon from '../components/SharedIcon.vue';
+import { canRefreshPathPreview } from '../modules/generator/preview-update.js';
 import LifecycleCurveEditor from '../components/LifecycleCurveEditor.vue';
 import GeneratorParameterValueEditor from '../components/GeneratorParameterValueEditor.vue';
 import NumericInput from '../components/NumericInput.vue';
@@ -596,7 +612,8 @@ import CParticleForceEditor from '../components/CParticleForceEditor.vue';
 import CParticleResourceEditor from '../components/CParticleResourceEditor.vue';
 import CParticleMaskEditor from '../components/CParticleMaskEditor.vue';
 import { highlightKotlin } from '../utils/legacy-code-highlight.js';
-import { readAppTheme, watchAppTheme, writeAppTheme } from '../modules/theme/app-theme.js';
+import WorkspaceLayoutControls from '../components/WorkspaceLayoutControls.vue';
+import { onAppThemeChange, readAppTheme, watchAppTheme, writeAppTheme } from '../modules/theme/app-theme.js';
 import { refreshShellCustomSelects } from '../modules/theme/custom-select.js';
 import {
   BILLBOARD_MODES,
@@ -625,6 +642,7 @@ import {
   normalizeGeneratorProject
 } from '../modules/generator/defaults.js';
 import { generateEmitterKotlin } from '../modules/generator/codegen.js';
+import { clampNumber } from '../modules/generator/curves.js';
 import { createGeneratorPreviewRuntime } from '../modules/generator/preview-simulation.js';
 import { hydrateCParticleTexturePreviews } from '../modules/generator/cparticle-texture-preview.js';
 import {
@@ -639,6 +657,7 @@ import { getProjectRepository } from '../services/repositories/project-repositor
 import { evaluatePointsProject } from '../modules/pointsbuilder/evaluator.js';
 import {
   calculateGeneratorNumericScrubValue,
+  formatGeneratorVectorValue,
   filterGeneratorBindingsByType,
   filterGeneratorValueNameInput
 } from '../modules/generator/parameter-values.js';
@@ -666,11 +685,6 @@ import {
 const STORAGE_KEY = 'vue_emitter_generator_state_v2';
 const AUTO_SAVE_DELAY_MS = 350;
 const MAX_PREVIEW_UPDATES_PER_SECOND = 60;
-const LEFT_PANEL_MIN_WIDTH = 220;
-const RIGHT_PANEL_MIN_WIDTH = 260;
-const PREVIEW_MIN_WIDTH = 160;
-const PANEL_RESIZER_WIDTH = 8;
-const PANEL_WIDTH_MAX_FALLBACK = 2400;
 const previewCanvasRef = ref(null);
 const route = useRoute();
 const router = useRouter();
@@ -696,7 +710,15 @@ const project = ref(createGeneratorProject(loadSavedProject()));
 const currentProjectPath = ref('');
 const projectReady = ref(!String(route.query.projectId || ''));
 const loadedProjectId = ref('');
-const previewRuntime = createGeneratorPreviewRuntime();
+let previewRuntime = createGeneratorPreviewRuntime();
+let lastPreviewDocument = effectDocument(project.value);
+const dockWidth = ref(400);
+const objectWidth = ref(260);
+try {
+  const layout = JSON.parse(localStorage.getItem('coo-emitter-dock-layout') || '{}');
+  dockWidth.value = clampNumber(layout.width, 320, 800, 400);
+  objectWidth.value = clampNumber(layout.objectWidth, 200, 600, 260);
+} catch { /* 损坏的布局不会影响项目。 */ }
 let tickTimer = 0;
 let panelResize = null;
 let historyTimer = 0;
@@ -709,6 +731,218 @@ let suppressNextProjectAutoSave = false;
 let savedFileSnapshot = JSON.stringify(project.value);
 const undoStack = [];
 const redoStack = [];
+const pathWorkspace = ref(false);
+const emitterPanel = ref('emission');
+const selectedForceCommandId = ref('');
+const activeForceCommandId = computed(() => project.value.forceCommands.find((c) => c.id === selectedForceCommandId.value)?.id
+  || project.value.forceCommands[0]?.id || '');
+const emitterPanels = [
+  { id: 'emission', label: '发射' }, { id: 'shape', label: '形状' }, { id: 'motion', label: '运动' },
+  { id: 'appearance', label: '外观' }, { id: 'curves', label: '生命周期' }, { id: 'advanced', label: '高级' }
+];
+const pathContext = ref(false);
+const pathPanel = ref('path');
+const pathEditing = ref(false);
+const pathVisible = ref(true);
+const pathSelection = ref({ index: 0, part: 'position' });
+const selectedPathIndices = computed(() => pathSelection.value.indices || [pathSelection.value.index]);
+const anchorAddShortcut = computed(() => ['Insert', 'KeyA'].find(key => !Object.values(project.value.settings.hotkeys || {}).some(binding => binding.split('+').at(-1) === key)));
+const canDeletePathAnchors = computed(() => selectedPathIndices.value.length > 0 && (selectedEmitter.value?.path.points.length || 0) - selectedPathIndices.value.length >= 2);
+const pathAxis = ref('');
+const pathSnap = ref(false);
+const pathSnapStep = ref(0.25);
+const pathReferenceAge = ref(0);
+const pathDraft = shallowRef(null);
+const pathCandidate = shallowRef(null);
+let pathViewport = null;
+let pathTransaction = false;
+let pathBeforeCommit = null;
+
+function selectPathEmitter(id) {
+  pathViewport?.cancel();
+  cancelPathDraft();
+  pathCandidate.value = null;
+  project.value.selectedEmitterId = id;
+  pathSelection.value = { index: 0, part: 'position' };
+  pathContext.value = pathWorkspace.value;
+}
+function openPath(id) {
+  const firstOpen = !pathWorkspace.value;
+  selectPathEmitter(id);
+  project.value.leftTab = 'emitters';
+  pathWorkspace.value = true;
+  pathEditing.value = true;
+  pathContext.value = true;
+  pathPanel.value = 'path';
+  if (firstOpen) nextTick(() => pathViewport?.focus());
+}
+function selectPathAnchor(index, event) {
+  const previous = selectedPathIndices.value;
+  const indices = event?.shiftKey || event?.ctrlKey || event?.metaKey
+    ? previous.includes(index) ? previous.filter(i => i !== index) : [...previous, index]
+    : [index];
+  pathSelection.value = { index: indices.includes(index) ? index : indices.at(-1) ?? index, part: 'position', indices };
+  pathContext.value = true;
+  pathPanel.value = 'point';
+  pathEditing.value = true;
+}
+function addPathAnchor() {
+  const path = selectedEmitter.value?.path;
+  if (!path || path.points.length >= 16) return;
+  const index = Math.min(pathSelection.value.index, path.points.length - 1);
+  beginPathDraft();
+  const order = path.points.map((_, i) => i);
+  order.splice(index + 1, 0, -1);
+  selectedEmitter.value.bindings = remapPathPointBindings(selectedEmitter.value.bindings, order);
+  commitPath(insertPathAnchor(path, index), { syncVariables: false });
+  selectPathAnchor(index + 1);
+}
+function deletePathAnchors() {
+  if (!canDeletePathAnchors.value) return;
+  const path = selectedEmitter.value.path;
+  const points = path.points.filter((_, index) => !selectedPathIndices.value.includes(index));
+  beginPathDraft();
+  selectedEmitter.value.bindings = remapPathPointBindings(selectedEmitter.value.bindings,
+    path.points.flatMap((_, index) => selectedPathIndices.value.includes(index) ? [] : [index]));
+  commitPath({ ...path, points }, { syncVariables: false });
+  selectPathAnchor(Math.min(pathSelection.value.index, points.length - 1));
+}
+function anchorShortcut(event) {
+  if (event.code !== anchorAddShortcut.value || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey
+    || event.target.closest('input, textarea, select, [contenteditable=true]')) return;
+  event.preventDefault();
+  event.stopPropagation();
+  addPathAnchor();
+}
+function closePathWorkspace() {
+  pathViewport?.cancel();
+  cancelPathDraft();
+  pathCandidate.value = null;
+  pathWorkspace.value = false;
+  pathEditing.value = false;
+}
+function beginPathDraft() {
+  if (pathTransaction) return;
+  window.clearTimeout(historyTimer);
+  pushHistorySnapshot();
+  pathBeforeCommit = effectDocument(project.value);
+  pathTransaction = true;
+}
+function commitPathBinding({ path, name, declare, type, value }) {
+  const card = selectedEmitter.value;
+  if (!card) return;
+  beginPathDraft();
+  if (declare) {
+    const names = new Set([...project.value.parameters.variables, ...project.value.parameters.constants].map(item => item.name));
+    const base = `emitter${project.value.emitters.indexOf(card) + 1}_${path.replaceAll('.', '_')}`;
+    name = base;
+    for (let i = 2; names.has(name); i++) name = `${base}_${i}`;
+    project.value.parameters.variables.push(createGeneratorVariable({
+      name, type, value: type === 'Vec3' ? formatGeneratorVectorValue('Vec3', value) : value
+    }));
+  }
+  card.bindings ||= {};
+  if (name) card.bindings[path] = name;
+  else delete card.bindings[path];
+  commitPath(card.path);
+}
+function replacePath(path) {
+  beginPathDraft();
+  selectedEmitter.value.bindings = Object.fromEntries(Object.entries(selectedEmitter.value.bindings || {}).filter(([key]) => !key.startsWith('path.')));
+  commitPath(path);
+}
+function viewportPathDefaults(path) {
+  const card = selectedEmitter.value;
+  const next = JSON.parse(JSON.stringify(path));
+  for (const key of Object.keys(card?.bindings || {})) {
+    if (!key.startsWith('path.')) continue;
+    const field = key.slice(5);
+    setPath(next, field, getPath(card.path, field));
+  }
+  return next;
+}
+function updatePathDraft(path) {
+  beginPathDraft();
+  pathDraft.value = path;
+  refreshPathParticles();
+}
+function cancelPathDraft() {
+  pathDraft.value = null;
+  pathTransaction = false;
+  refreshPathParticles();
+}
+function refreshPathParticles() {
+  const card = selectedEmitter.value;
+  if (!card) return;
+  const next = pathDraft.value
+    ? { ...project.value, emitters: project.value.emitters.map((c) => c.id === card.id ? { ...c, path: pathDraft.value } : c) }
+    : project.value;
+  previewRuntime.refreshPaths(next);
+  syncPreviewPoints();
+}
+async function commitPath(path, { syncVariables = true } = {}) {
+  if (!selectedEmitter.value || validateParticlePath(path).length) return;
+  beginPathDraft();
+  for (const [key, name] of Object.entries(selectedEmitter.value.bindings || {})) {
+    if (!syncVariables || !key.startsWith('path.')) continue;
+    const field = key.slice(5), next = getPath(path, field);
+    if (JSON.stringify(next) === JSON.stringify(getPath(selectedEmitter.value.path, field))) continue;
+    const variable = project.value.parameters.variables.find(item => item.name === name);
+    if (variable) variable.value = variable.type === 'Vec3' ? formatGeneratorVectorValue('Vec3', next) : next;
+  }
+  selectedEmitter.value.path = JSON.parse(JSON.stringify(path));
+  syncPathFacing(selectedEmitter.value);
+  pathDraft.value = null;
+  await nextTick();
+  window.clearTimeout(historyTimer);
+  pathTransaction = false;
+  pushHistorySnapshot();
+  if (canRefreshPathPreview(pathBeforeCommit, effectDocument(project.value))) refreshPathParticles();
+  else restartPreviewPreservingPlayback();
+}
+function effectDocument(value) {
+  return JSON.stringify({ emitters: value.emitters, commandQueues: value.commandQueues, forceCommands: value.forceCommands,
+    forceResources: value.forceResources, signs: value.signs, commandMasks: value.commandMasks,
+    parameters: value.parameters, rootLifecycle: value.rootLifecycle, doTick: value.doTick, deathBehavior: value.deathBehavior });
+}
+function restartPreviewPreservingPlayback() {
+  previewRuntime.reset();
+  previewRuntime.step(project.value, 1);
+  previewTick.value = previewRuntime.getTick();
+  syncPreviewPoints();
+}
+function attachPathViewport(context) {
+  pathViewport?.dispose();
+  pathViewport = createPathViewport(context, {
+    begin: beginPathDraft, draft: (path) => updatePathDraft(viewportPathDefaults(path)), commit: (path) => commitPath(viewportPathDefaults(path)), cancel: cancelPathDraft,
+    select: (selection) => { pathSelection.value = selection; },
+    emitter: selectPathEmitter,
+    axis: (axis) => { pathAxis.value = axis; }
+  });
+  syncPathViewport();
+}
+function syncPathViewport() {
+  const card = selectedEmitter.value;
+  const path = pathCandidate.value || (card ? previewRuntime.resolvePath(project.value, { ...card, path: pathDraft.value || card.path }) : null);
+  const progress = path && !validateParticlePath(path).length
+    ? evaluateParticlePath(path, pathReferenceAge.value, selectedEmitter.value?.particle.lifeMax || 40).progress : 0;
+  pathViewport?.setState({
+    path, owner: selectedEmitter.value?.id, visible: pathVisible.value, showPath: pathWorkspace.value,
+    emitters: project.value.emitters.filter((c) => !Object.keys(c.bindings || {}).some((key) => key.startsWith('emitter.offset')))
+      .map((c) => ({ id: c.id, position: c.emitter.offset })),
+    currentPosition: previewRuntime.getPathMarker(selectedEmitter.value?.id)?.position,
+    editing: pathWorkspace.value && pathEditing.value && !pathCandidate.value,
+    selection: pathSelection.value, axis: pathAxis.value, snap: pathSnap.value, snapStep: pathSnapStep.value,
+    ctrlSnapStep: project.value.settings.pathCtrlSnapStep, shiftSnapStep: project.value.settings.pathShiftSnapStep,
+    boundFields: Object.keys(card?.bindings || {}).filter(key => key.startsWith('path.points.')).map(key => key.slice('path.points.'.length)),
+    progress, referenceAge: pathReferenceAge.value, lifetime: selectedEmitter.value?.particle.lifeMax || 40,
+    birth: { position: selectedEmitter.value?.emitter.offset || { x: 0, y: 0, z: 0 }, age: 0 },
+    reservedKeys: Object.values(project.value.settings.hotkeys || {})
+  });
+}
+function isPathCommandLocked(id) {
+  return pathCommandScopes(project.value, id).some((c) => !c.path.mutedCommandIds.includes(id));
+}
 
 const leftTabGroups = [
   {
@@ -716,6 +950,7 @@ const leftTabGroups = [
     label: '粒子与命令',
     tabs: [
       { id: 'emitters', label: '发射器' },
+      { id: 'paths', label: '粒子路径' },
       { id: 'queues', label: 'CPU 粒子处理力' },
       { id: 'force_commands', label: 'GPU 粒子处理力' },
       { id: 'death', label: '死亡行为' }
@@ -763,6 +998,34 @@ const hotkeyDefs = hotkeyFields.map((item) => ({
 }));
 
 const selectedEmitter = computed(() => project.value.emitters.find((card) => card.id === project.value.selectedEmitterId) || project.value.emitters[0] || null);
+const curveChannel = ref('sizeX');
+const curveChannels = computed(() => {
+  const card = selectedEmitter.value;
+  if (!card) return [];
+  const c = card.curves;
+  return [
+    { id: 'sizeX', title: c.size.syncAxes ? '大小 / 缩放' : '大小 X / 宽度', curve: c.size.x },
+    ...(!c.size.syncAxes ? [{ id: 'sizeY', title: '大小 Y / 高度', curve: c.size.y }] : []),
+    { id: 'opacity', title: '不透明度', curve: c.opacity, hardMin: 0, hardMax: 100, valueSuffix: '%' },
+    ...(!card.useGPU ? [
+      { id: 'light', title: '亮度', curve: c.light, hardMin: -1, hardMax: 15 },
+      { id: 'roll', title: '滚转角', curve: c.rotation.roll },
+      ...(!c.rotation.syncAxes && showRotationAxisCurves(card) ? [
+        { id: 'yaw', title: '偏航角', curve: c.rotation.yaw },
+        { id: 'pitch', title: '俯仰角', curve: c.rotation.pitch }
+      ] : [])
+    ] : []),
+    ...(card.particle.colorGradientEnabled ? [{
+      id: 'color', title: '颜色渐变进度', curve: c.color, hardMin: 0, hardMax: 1,
+      colorLow: card.particle.colorStart, colorHigh: card.particle.colorEnd, maxFrames: card.useGPU ? 8 : null
+    }] : [])
+  ];
+});
+const activeCurveChannel = computed(() => curveChannels.value.find(c => c.id === curveChannel.value) || curveChannels.value[0]);
+watch(() => [previewTick.value, pathWorkspace.value, pathEditing.value, pathVisible.value, pathSelection.value, pathAxis.value, pathSnap.value,
+  project.value.settings.pathCtrlSnapStep, project.value.settings.pathShiftSnapStep,
+  selectedEmitter.value?.bindings, project.value.parameters,
+  pathSnapStep.value, pathReferenceAge.value, pathCandidate.value, pathDraft.value, selectedEmitter.value?.path, selectedEmitter.value?.id], syncPathViewport, { deep: true });
 const selectedQueue = computed(() => project.value.commandQueues.find((queue) => queue.id === project.value.selectedQueueId) || project.value.commandQueues[0] || null);
 const kotlinOutput = computed(() => {
   try {
@@ -782,8 +1045,9 @@ const previewInterpolationMs = computed(() => {
   return Math.max(16, 1000 / updateRate);
 });
 const workspaceStyle = computed(() => ({
-  '--left-panel-width': `${project.value.settings.leftPanelWidth || 340}px`,
-  '--right-panel-width': `${project.value.settings.rightPanelWidth || 480}px`
+  '--viewport-toolbar-opacity': `${project.value.settings.viewportToolbarOpacity}%`,
+  '--dock-width': `${dockWidth.value}px`,
+  '--object-width': `${objectWidth.value}px`
 }));
 const hasVisibleAutocomplete = computed(() => visibleAutocompleteIds.value.size > 0);
 
@@ -2125,6 +2389,15 @@ watch(project, (next) => {
     // ignore storage quota errors
   }
   syncPreviewPoints();
+  const document = effectDocument(next);
+  if (document !== lastPreviewDocument) {
+    const refreshPath = canRefreshPathPreview(lastPreviewDocument, document);
+    lastPreviewDocument = document;
+    if (!pathTransaction) {
+      if (refreshPath) refreshPathParticles();
+      else restartPreviewPreservingPlayback();
+    }
+  }
   scheduleHistorySnapshot();
   if (!suppressAutoSave) scheduleIndexedProjectSave();
   nextTick(() => refreshShellCustomSelects());
@@ -2140,10 +2413,12 @@ watch(appTheme, (theme) => {
   document.documentElement.dataset.generatorTheme = theme;
   writeAppTheme(theme);
 }, { immediate: true });
-const disposeAppThemeWatch = watchAppTheme((next) => {
+const adoptAppTheme = (next) => {
   if (next !== appTheme.value) appTheme.value = next;
-});
-onBeforeUnmount(() => disposeAppThemeWatch());
+};
+const disposeAppThemeWatch = watchAppTheme(adoptAppTheme);
+const disposeAppThemeApplied = onAppThemeChange(adoptAppTheme);
+onBeforeUnmount(() => { disposeAppThemeWatch(); disposeAppThemeApplied(); });
 
 onMounted(async () => {
   await consumeShellRouteState();
@@ -2173,7 +2448,7 @@ function startTickTimer() {
   const updateRate = Math.min(ticksPerSecond, MAX_PREVIEW_UPDATES_PER_SECOND);
   const tickStep = Math.max(1, Math.round(ticksPerSecond / updateRate));
   tickTimer = window.setInterval(() => {
-    if (!project.value.playing) return;
+    if (!project.value.playing || pathTransaction) return;
     previewRuntime.step(project.value, tickStep);
     previewTick.value = previewRuntime.getTick();
     syncPreviewPoints();
@@ -2182,6 +2457,7 @@ function startTickTimer() {
 
 onBeforeUnmount(() => {
   projectLoadToken += 1;
+  pathViewport?.dispose();
   textureHydrationGeneration += 1;
   delete document.documentElement.dataset.generatorTheme;
   window.clearInterval(tickTimer);
@@ -2192,6 +2468,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('coo-project-close-request', handleProjectCloseRequest);
   window.removeEventListener('pointermove', handlePanelResize);
   window.removeEventListener('pointerup', stopPanelResize);
+  stopPanelResize();
 });
 
 function indexedProjectId() {
@@ -2281,11 +2558,7 @@ onBeforeRouteUpdate(async () => {
 });
 
 function restartPreview() {
-  previewRuntime.reset();
-  project.value.playing = true;
-  previewRuntime.step(project.value, 1);
-  previewTick.value = previewRuntime.getTick();
-  syncPreviewPoints();
+  restartPreviewPreservingPlayback();
 }
 
 async function hydrateCurrentProjectTextures({ restartOnComplete = false } = {}) {
@@ -2306,7 +2579,7 @@ function restartPreviewAfterRootLifecycleChange() {
   const lifecycle = project.value.rootLifecycle;
   lifecycle.intervalTick = Math.max(1, Math.trunc(Number(lifecycle.intervalTick) || 1));
   lifecycle.maxTick = Math.max(1, Math.trunc(Number(lifecycle.maxTick) || 1));
-  restartPreview();
+  restartPreviewPreservingPlayback();
 }
 
 function restartPreviewAfterEmissionChange(card) {
@@ -2318,7 +2591,7 @@ function restartPreviewAfterEmissionChange(card) {
     ? Math.max(emission.startTick, endTick)
     : -1;
   emission.burstInterval = Math.max(1, Math.trunc(Number(emission.burstInterval) || 1));
-  restartPreview();
+  restartPreviewPreservingPlayback();
 }
 
 function clearPreviewParticles() {
@@ -2430,6 +2703,7 @@ function addForceCommandFromSidebar() {
   project.value.forceCommands.push(createCParticleForceCommand({
     label: `Force Command ${project.value.forceCommands.length + 1}`
   }));
+  selectedForceCommandId.value = project.value.forceCommands.at(-1).id;
 }
 
 function addForceResourceFromSidebar() {
@@ -2576,52 +2850,57 @@ function syncCommandType(command) {
 
 function startPanelResize(side, event) {
   if (event.button !== 0) return;
-  const settings = project.value.settings;
-  const workspaceRect = event.currentTarget?.parentElement?.getBoundingClientRect?.();
-  const workspaceWidth = Number(workspaceRect?.width);
+  const rect = event.currentTarget.parentElement.getBoundingClientRect();
   panelResize = {
-    side,
-    startX: event.clientX,
-    startWidth: Number(side === 'left' ? settings.leftPanelWidth : settings.rightPanelWidth) || (side === 'left' ? 340 : 480),
-    otherWidth: Number(side === 'left' ? settings.rightPanelWidth : settings.leftPanelWidth) || (side === 'left' ? 480 : 340),
-    workspaceWidth: Number.isFinite(workspaceWidth) && workspaceWidth > 0 ? workspaceWidth : window.innerWidth
+    side, x: event.clientX, width: dockWidth.value, objectWidth: objectWidth.value,
+    maxWidth: Math.max(320, rect.width - objectWidth.value - 340), maxObjectWidth: Math.max(200, rect.width - dockWidth.value - 340),
+    target: event.currentTarget, pointerId: event.pointerId
   };
-  event.currentTarget?.setPointerCapture?.(event.pointerId);
+  event.preventDefault();
+  event.currentTarget.setPointerCapture(event.pointerId);
   window.addEventListener('pointermove', handlePanelResize);
-  window.addEventListener('pointerup', stopPanelResize, { once: true });
+  window.addEventListener('pointerup', stopPanelResize);
+  window.addEventListener('pointercancel', cancelPanelResize);
+  window.addEventListener('blur', cancelPanelResize);
+  window.addEventListener('keydown', handlePanelResizeKey, true);
 }
 
 function handlePanelResize(event) {
-  if (!panelResize) return;
-  const delta = event.clientX - panelResize.startX;
-  if (panelResize.side === 'left') {
-    project.value.settings.leftPanelWidth = clampNumber(
-      panelResize.startWidth + delta,
-      LEFT_PANEL_MIN_WIDTH,
-      getPanelResizeMaxWidth('left'),
-      340
-    );
-  } else {
-    project.value.settings.rightPanelWidth = clampNumber(
-      panelResize.startWidth - delta,
-      RIGHT_PANEL_MIN_WIDTH,
-      getPanelResizeMaxWidth('right'),
-      480
-    );
-  }
+  if (!panelResize || event.pointerId !== panelResize.pointerId) return;
+  if (panelResize.side === 'width') dockWidth.value = clampNumber(panelResize.width + panelResize.x - event.clientX, 320, panelResize.maxWidth, 440);
+  else objectWidth.value = clampNumber(panelResize.objectWidth + event.clientX - panelResize.x, 200, panelResize.maxObjectWidth, 260);
 }
 
-function getPanelResizeMaxWidth(side) {
-  const minWidth = side === 'left' ? LEFT_PANEL_MIN_WIDTH : RIGHT_PANEL_MIN_WIDTH;
-  const workspaceWidth = Number(panelResize?.workspaceWidth);
-  const otherWidth = Number(panelResize?.otherWidth);
-  const maxWidth = workspaceWidth - otherWidth - PREVIEW_MIN_WIDTH - PANEL_RESIZER_WIDTH * 2;
-  return Number.isFinite(maxWidth) ? Math.max(minWidth, maxWidth) : PANEL_WIDTH_MAX_FALLBACK;
+function resizePanelWithKey(side, event) {
+  if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) return;
+  event.preventDefault();
+  const rect = event.currentTarget.parentElement.getBoundingClientRect();
+  if (side === 'width') dockWidth.value = clampNumber(dockWidth.value + (event.key === 'ArrowLeft' ? 16 : -16), 320, Math.max(320, rect.width - objectWidth.value - 340), 400);
+  else objectWidth.value = clampNumber(objectWidth.value + (event.key === 'ArrowRight' ? 16 : -16), 200, Math.max(200, rect.width - dockWidth.value - 340), 260);
+  persistDockLayout();
+}
+function persistDockLayout() {
+  try { localStorage.setItem('coo-emitter-dock-layout', JSON.stringify({ width: dockWidth.value, objectWidth: objectWidth.value })); } catch { /* 布局存储不可用时仍可编辑。 */ }
+}
+function handlePanelResizeKey(event) {
+  if (event.key !== 'Escape') return;
+  event.preventDefault(); event.stopImmediatePropagation(); cancelPanelResize();
+}
+function cancelPanelResize() {
+  if (panelResize) { dockWidth.value = panelResize.width; objectWidth.value = panelResize.objectWidth; }
+  stopPanelResize();
 }
 
 function stopPanelResize() {
+  const previous = panelResize;
   panelResize = null;
+  if (previous?.target.hasPointerCapture(previous.pointerId)) previous.target.releasePointerCapture(previous.pointerId);
   window.removeEventListener('pointermove', handlePanelResize);
+  window.removeEventListener('pointerup', stopPanelResize);
+  window.removeEventListener('pointercancel', cancelPanelResize);
+  window.removeEventListener('blur', cancelPanelResize);
+  window.removeEventListener('keydown', handlePanelResizeKey, true);
+  if (previous) persistDockLayout();
 }
 
 function resetPreviewAfterProjectChange() {
@@ -2924,7 +3203,9 @@ function serializeProject() {
 
 function pushHistorySnapshot() {
   if (historyApplying) return;
-  const snapshot = serializeProject();
+  const document = { ...project.value };
+  for (const key of ['playing', 'selectedEmitterId', 'selectedQueueId', 'pageMode', 'leftTab', 'settings']) delete document[key];
+  const snapshot = JSON.stringify(document);
   if (undoStack[undoStack.length - 1] === snapshot) return;
   undoStack.push(snapshot);
   if (undoStack.length > 80) undoStack.shift();
@@ -2932,25 +3213,23 @@ function pushHistorySnapshot() {
 }
 
 function scheduleHistorySnapshot() {
-  if (historyApplying) return;
+  if (historyApplying || pathTransaction) return;
   window.clearTimeout(historyTimer);
   historyTimer = window.setTimeout(pushHistorySnapshot, 250);
 }
 
 function restoreProjectSnapshot(snapshot) {
   historyApplying = true;
-  project.value = normalizeGeneratorProject(JSON.parse(snapshot));
-  previewRuntime.reset();
-  previewRuntime.step(project.value, 1);
-  previewTick.value = previewRuntime.getTick();
-  syncPreviewPoints();
-  void hydrateCurrentProjectTextures({ restartOnComplete: true });
+  const session = Object.fromEntries(['playing', 'selectedEmitterId', 'selectedQueueId', 'pageMode', 'leftTab', 'settings'].map((key) => [key, project.value[key]]));
+  project.value = normalizeGeneratorProject({ ...JSON.parse(snapshot), ...session });
+  void hydrateCurrentProjectTextures();
   window.setTimeout(() => {
     historyApplying = false;
   }, 0);
 }
 
 function undoProject() {
+  if (pathTransaction) { pathViewport?.cancel(); cancelPathDraft(); return; }
   pushHistorySnapshot();
   if (undoStack.length <= 1) return;
   const current = undoStack.pop();
@@ -2959,6 +3238,7 @@ function undoProject() {
 }
 
 function redoProject() {
+  if (pathTransaction) { pathViewport?.cancel(); cancelPathDraft(); return; }
   if (!redoStack.length) return;
   const snapshot = redoStack.pop();
   undoStack.push(snapshot);
@@ -2971,6 +3251,8 @@ function removeSelectedEmitter() {
 }
 
 function selectGeneratorTab(tabId) {
+  if (tabId === 'paths') { openPath(project.value.selectedEmitterId); return; }
+  closePathWorkspace();
   project.value.leftTab = tabId;
 }
 
@@ -3062,6 +3344,12 @@ function resetAllHotkeys() {
 }
 
 function handleGeneratorHotkey(event) {
+  if (pathTransaction && event.key === 'Escape') {
+    event.preventDefault();
+    pathViewport?.cancel();
+    cancelPathDraft();
+    return;
+  }
   // While the hotkeys modal is capturing, every key belongs to the binding
   // being recorded — swallow it before any shortcut can fire.
   if (hotkeyCaptureKey.value) {
@@ -3335,12 +3623,6 @@ function clamp01(value, fallback = 1) {
   return clampNumber(value, 0, 1, fallback);
 }
 
-function clampNumber(value, min, max, fallback = 0) {
-  const numeric = Number(value);
-  const safe = Number.isFinite(numeric) ? numeric : fallback;
-  return Math.max(min, Math.min(max, safe));
-}
-
 function interpolateHex(startHex, endHex, alpha, light = 15) {
   const start = hexToRgb(startHex);
   const end = hexToRgb(endHex);
@@ -3490,6 +3772,7 @@ function normalizeVector(vector) {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   gap: 14px;
+  padding: 12px;
   overflow: hidden;
   color: var(--generator-text);
   background: var(--generator-page-bg);
@@ -4853,5 +5136,108 @@ function normalizeVector(vector) {
     height: 420px;
     min-height: 420px;
   }
+}
+.path-tree { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 8px; }
+.path-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; flex: 0 0 auto; padding: 0; }
+.path-toolbar > :deep(.numeric-input) { width: 72px; }
+.path-toolbar .field { width: 110px; }
+.generator-workspace { display: grid; grid-template-columns: minmax(200px, min(var(--object-width), 22%)) 16px minmax(0, 1fr) 16px minmax(320px, min(var(--dock-width), 34%)); grid-template-rows: minmax(0, 1fr); gap: 0; border: 0; overflow: visible; }
+.generator-preview { grid-column: 3; grid-row: 1; }
+.generator-left { grid-column: 1; grid-row: 1; }
+.generator-right { grid-column: 5; grid-row: 1; }
+.generator-workspace > .generator-dock { border: 0; padding: 0; overflow: visible; display: block; background: transparent; }
+.generator-preview :deep(.dock-window) { position: relative; container-type: inline-size; }
+.generator-preview :deep(.dock-window.is-floating) { position: fixed; }
+.generator-preview :deep(.dock-toolbar) { position: absolute; top: 8px; left: 8px; right: 8px; z-index: 12; display: flex; align-items: stretch; gap: 6px; flex-wrap: wrap; }
+.generator-preview :deep(.dock-header) { flex: 0 0 auto; white-space: nowrap; border: 1px solid var(--line); border-radius: var(--radius2); min-height: 36px; padding: 3px 6px; gap: 6px; font-size: 12px; }
+.generator-preview :deep(.dock-content) { position: relative; overflow: hidden; scrollbar-gutter: auto; padding: 0; gap: 0; height: 100%; }
+.generator-preview :deep(.dock-grip) { margin-right: 2px; gap: 4px; }
+.generator-preview :deep(.generator-canvas) { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; border: 0; border-radius: 0; }
+.generator-preview :deep(.preview-host), .generator-preview :deep(.preview-host--bare), .generator-preview :deep(.preview-canvas) { height: 100%; min-height: 0; border: 0; border-radius: 0; }
+/* Keep the theme backing off the composited WebGL canvas so a light frame cannot stay cached under glass. */
+.generator-page .generator-preview :deep(.preview-host) { background: var(--glass-base, var(--panel2)); box-shadow: none; }
+.generator-page .generator-preview :deep(.preview-canvas) { background: transparent; box-shadow: none; }
+.viewport-island { flex: 0 0 auto; max-width: 100%; overflow-x: auto; scrollbar-width: thin; border: 1px solid var(--line); border-radius: var(--radius2); padding: 3px 6px; }
+.generator-preview .preview-title { width: max-content; flex-direction: row; flex-wrap: nowrap; justify-content: flex-start; }
+.generator-preview .preview-chips { min-width: max-content; }
+.generator-preview .path-toolbar { width: max-content; flex-wrap: nowrap; gap: 6px; height: auto; min-height: 0; padding: 3px 6px; font-size: 12px; }
+.generator-preview :deep(.dock-toolbar .btn) { min-height: 28px; height: 28px; padding: 0 7px; font-size: 12px; }
+.generator-preview :deep(.dock-toolbar .icon-tool) { width: 28px; padding: 0; }
+.generator-preview :deep(.dock-toolbar .view-switch .btn) { min-width: 54px; }
+.generator-preview :deep(.dock-toolbar .preview-chips) { gap: 4px; }
+.generator-preview :deep(.dock-toolbar .preview-rate),
+.generator-preview :deep(.dock-toolbar .path-reference) { gap: 4px; }
+.generator-preview :deep(.dock-toolbar .numeric-input) { width: 62px; }
+.generator-preview :deep(.dock-toolbar .numeric-input__field) { height: 28px; min-height: 28px; padding: 3px 21px 3px 6px; font-size: 12px; }
+.generator-preview :deep(.dock-toolbar .numeric-input__stepper) { width: 18px; }
+.generator-preview :deep(.dock-toolbar .cp-select) { min-width: 88px; }
+.generator-preview :deep(.dock-toolbar .cp-select-trigger) { height: 28px; min-height: 28px; padding: 0 22px 0 6px; font-size: 12px; }
+.generator-preview :deep(.dock-toolbar .check-row) { gap: 4px; white-space: nowrap; }
+.generator-preview :deep(.dock-toolbar input[type='checkbox']) { width: 14px; height: 14px; }
+.path-toolbar > * { flex-shrink: 0; }
+.generator-workspace > .panel-resizer { touch-action: none; background: transparent; border: 0; border-radius: var(--radius3); }
+.panel-resizer { display: block; }
+.panel-resizer::before { top: 50%; bottom: auto; left: 6px; width: 4px; height: 36px; transform: translateY(-50%); background: var(--line); }
+.panel-resizer:focus-visible::before { background: var(--accent); }
+.panel-resizer--objects { grid-column: 2; grid-row: 1; width: 16px; cursor: col-resize; }
+.panel-resizer--width { grid-column: 4; grid-row: 1; width: 16px; cursor: col-resize; }
+.panel-resizer:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.generator-brand p { display: none; }
+.context-navigation { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; font-size: 12px; }
+.context-navigation .btn { padding: 4px 6px; min-height: 30px; font-size: 12px; white-space: normal; }
+.view-switch { display: inline-flex; align-items: center; gap: 4px; margin-right: auto; }
+.view-switch .btn { min-width: 72px; }
+.preview-title { justify-content: flex-end; }
+.preview-chips { justify-content: flex-end; gap: 6px; flex-wrap: nowrap; }
+.preview-chips .btn { min-height: 32px; white-space: nowrap; }
+.preview-stat { color: var(--text-soft); font-size: 12px; white-space: nowrap; padding: 0 4px; font-variant-numeric: tabular-nums; }
+.preview-footer { position: absolute; z-index: 10; left: 10px; right: 10px; bottom: 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none; }
+.preview-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; max-width: 100%; padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--radius2); }
+.preview-rate, .path-reference { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+.preview-rate :deep(.numeric-input), .path-reference :deep(.numeric-input) { width: 84px; }
+.icon-tool { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; }
+.path-toolbar .field { display: flex; align-items: center; width: auto; }
+.path-toolbar .field > span { flex: 0 0 auto; white-space: nowrap; width: auto; min-width: auto; }
+.path-toolbar .field :deep(.cp-select) { min-width: 112px; }
+.inspector-categories { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.generator-right .grid4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.generator-left .emitter-list-card { border: 0; border-radius: var(--radius2); background: transparent; padding: 8px; gap: 4px; }
+.generator-left .emitter-list-card.selected { background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: none; }
+.generator-left .emitter-list { gap: 6px; }
+.generator-left .left-block { padding-top: 6px; gap: 6px; }
+.tree-path-row, .tree-point-row { text-align: left; background: transparent; border: 0; border-radius: var(--radius3); color: var(--text); padding: 5px 8px; min-height: 28px; cursor: pointer; }
+.tree-point-row { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius2); background: var(--card2); }
+.tree-point-row.selected { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
+.tree-point-row:hover { border-color: var(--line2); }
+.tree-point-row:focus-visible, .path-tree:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tree-point-row .shared-icon { color: var(--muted); }
+.tree-point-row.selected .shared-icon { color: var(--accent); }
+.tree-point-row.selected, .tree-point-row--active { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.path-tree { display: flex; flex-direction: column; gap: 6px; }
+.anchor-list-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; }
+.anchor-list-header strong { display: flex; align-items: center; gap: 8px; }
+.anchor-list-actions { display: flex; gap: 4px; }
+.anchor-list-actions .icon-tool { width: 28px; height: 28px; min-height: 28px; }
+.preview-warning-overlay,
+.preview-error-overlay { position: static; width: 100%; max-height: 64px; margin: 0; overflow: auto; pointer-events: auto; background: var(--glass-bg, var(--bg-panel)); backdrop-filter: var(--glass-blur, blur(16px)); }
+@container (max-width: 650px) {
+  .generator-preview :deep(.dock-toolbar) { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
+  .generator-preview .preview-title { min-width: 0; }
+  .generator-preview .path-toolbar { grid-column: 1 / -1; }
+}
+@container (max-width: 530px) {
+  .generator-preview :deep(.dock-toolbar) { align-items: start; }
+  .generator-preview .preview-chips { min-width: 0; flex-wrap: wrap; justify-content: flex-start; }
+  .generator-preview .path-toolbar { flex-wrap: wrap; }
+}
+@media (max-width: 960px) {
+  .generator-workspace { display: flex; flex-direction: column; overflow: visible; gap: 12px; }
+  .generator-preview { order: 0; height: 560px; min-height: 560px; flex: 0 0 auto; }
+  .generator-left { order: 1; height: 260px; max-height: none; flex: 0 0 auto; }
+  .generator-right { order: 2; height: 720px; max-height: none; flex: 0 0 auto; }
+  .panel-resizer { display: none; }
+  .generator-canvas { height: 320px; flex: 0 0 320px; }
+  .generator-canvas :deep(.preview-canvas) { height: 100%; min-height: 0; }
+  .generator-brand h1 { font-size: 20px; }
 }
 </style>

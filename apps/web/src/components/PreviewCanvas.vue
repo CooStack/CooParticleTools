@@ -22,7 +22,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { createThreePointsPreview } from '../modules/preview/three-points-preview.js';
 
-const emit = defineEmits(['fps']);
+const emit = defineEmits(['fps', 'ready']);
 
 const props = defineProps({
   title: { type: String, default: '预览' },
@@ -125,6 +125,7 @@ async function ensureThreePreview() {
   lastPointSize = props.pointSize;
   lastInterpolationMs = props.interpolationMs;
   threePreview.value.updatePoints(props.points || []);
+  emit('ready', threePreview.value.getInteractionContext());
 }
 
 function syncPreview() {

@@ -1,0 +1,16 @@
+gradle.projectsEvaluated {
+    def common = gradle.rootProject.findProject(':common')
+    if (common == null) return
+    def exportDir = gradle.rootProject.findProperty('cooToolsExportDir')
+    if (!exportDir) throw new GradleException('Missing -PcooToolsExportDir')
+    common.kotlin.sourceSets.test.kotlin.srcDir(exportDir)
+    common.dependencies.add('testImplementation', common.files(common.fileTree(
+        new File(gradle.gradleUserHomeDir, 'caches/modules-2/files-2.1/com.google.code.gson/gson/2.11.0')
+    ) { include '**/gson-2.11.0.jar' }))
+    common.tasks.register('verifyToolsPathParity', JavaExec) {
+        dependsOn common.tasks.named('testClasses')
+        classpath = common.sourceSets.test.runtimeClasspath
+        mainClass = 'cn.coostack.toolsverification.PathParityFixtureKt'
+        args new File(exportDir.toString(), 'path-parity.json').absolutePath
+    }
+}

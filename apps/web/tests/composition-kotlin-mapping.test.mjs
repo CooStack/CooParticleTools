@@ -155,8 +155,56 @@ test('Sequenced Composition increments cardOrder for every data emitted by Build
 
   const source = buildCompositionParticlesMethod.call(app, 'MappedComposition', true);
   assert.match(source, /result\.putAll\([\s\S]*?\.createWithCompositionData \{ rel ->\s*CompositionData\(\)\.apply \{ order = cardOrder\+\+ \}/);
-  assert.match(source, /repeat\(angleOffsetCount2\) \{ index ->[\s\S]*?result\[\s*CompositionData\(\)\.apply \{ order = cardOrder\+\+ \}/);
+  assert.match(source, /repeat\(2\) \{ index ->[\s\S]*?result\[\s*CompositionData\(\)\.apply \{ order = cardOrder\+\+ \}/);
   assert.doesNotMatch(source, /cardEntries\d+|orderCounter|\.forEach \{ \(data, relative\)/);
+});
+
+test('Composition folds numeric angle steps without folding runtime expressions', () => {
+  const app = new CompositionCodegenFixture('mojmap');
+  const angle = (value, count, unit = 'deg', mode = 'numeric') => app.resolveAngleOffsetConfig({
+    type: 'particle_shape',
+    angleOffsetEnabled: true,
+    angleOffsetCount: count,
+    angleOffsetAngleValue: value,
+    angleOffsetAngleUnit: unit,
+    angleOffsetAngleMode: mode,
+    angleOffsetAngleExpr: 'Random.nextDouble() + speed'
+  }, 'MappedComposition');
+  for (const [value, count, expected] of [
+    [360, 8, '(PI / 4) * index'],
+    [-360, 2, '(-PI) * index'],
+    [720, 2, '(PI * 2) * index'],
+    [0, 4, '(0) * index']
+  ]) {
+    assert.equal(app.emitAngleOffsetValue(angle(value, count)), expected);
+  }
+  assert.equal(app.emitAngleOffsetValue(angle(1.5, 3, 'rad')), '(0.5) * index');
+  assert.equal(app.emitAngleOffsetValue(angle(360, 8, 'deg', 'expr')),
+    '(Random.nextDouble() + speed) * (index / 8)');
+});
+
+test('Composition point and builder repeats inline counts and preserve sequencing', () => {
+  const app = new CompositionCodegenFixture('mojmap');
+  app.emitBuilderExpr = () => 'PointsBuilder()';
+  app.buildShapeDisplayerExpr = () => 'ParticleShapeComposition(it)';
+  const card = {
+    dataType: 'particle_shape', point: {}, angleOffsetEnabled: true,
+    angleOffsetCount: 8, angleOffsetAngleValue: 360, angleOffsetAngleUnit: 'deg'
+  };
+  for (const emit of ['emitCardPutPoint', 'emitCardPutAll']) {
+    const source = app[emit](card, 'MappedComposition', true, 2);
+    assert.match(source, /repeat\(8\) \{ index ->\s*val finalAngle3 = \(PI \/ 4\) \* index/);
+    assert.doesNotMatch(source, /angleOffsetCount/);
+    assert.equal((source.match(/order = cardOrder\+\+/g) || []).length, 1);
+  }
+  app.emitBuilderExprFromState = () => 'PointsBuilder()';
+  app._emitTreeNodeShapeApplyCodegen = (lines) => lines.push('    nestedComposition()');
+  const nested = [];
+  app._emitTreeNodeApplyBlockCodegen(nested, {
+    ...card, type: 'particle_shape', bindMode: 'point'
+  }, card, 'MappedComposition', null, '', null);
+  assert.match(nested.join('\n'), /repeat\(8\) \{ index ->\s*val finalAngle = \(PI \/ 4\) \* index/);
+  assert.match(nested.join('\n'), /nestedComposition\(\)/);
 });
 
 test('Composition mapping targets Yarn and Mojmap symbols', () => {

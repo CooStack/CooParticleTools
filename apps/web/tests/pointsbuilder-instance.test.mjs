@@ -309,7 +309,20 @@ test('实例 V/R 快捷操作直接绑定原生 Offset 和 Rotation 参数', asy
   assert.match(mainSource, /usableRows\.every\(\(row\) => row\.ctx\.node\.kind === BUILDER_REFERENCE_KIND\)[\s\S]*?startRotateMode\(\[\], \{[\s\S]*?bindings,/);
 });
 
-test('环形实例使用标准参数编辑宿主、自动同步参数，并在删除后释放零引用快照', async () => {
+test('环形放置 V/R 快捷操作直接修改自身参数，不创建包装组', async () => {
+  const mainSource = await readFile(
+    new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url),
+    'utf8'
+  );
+  const offsetBody = mainSource.match(/function applyOffsetDeltaToNode\(node, delta\) \{[\s\S]*?\n    \}\n\n    function convertBezierCurveEndOnlyToStartEnd/)?.[0] || '';
+  const rotateBindings = mainSource.match(/const BUILTIN_ROTATE_PARAM_BINDINGS = \{[\s\S]*?\n\};/)?.[0] || '';
+
+  assert.match(offsetBody, /node\.kind === EFFECT_RING_KIND[\s\S]*?p\.offsetX = num\(p\.offsetX\) \+ delta\.x[\s\S]*?p\.offsetY = num\(p\.offsetY\) \+ delta\.y[\s\S]*?p\.offsetZ = num\(p\.offsetZ\) \+ delta\.z/);
+  assert.match(rotateBindings, /effect_ring:\s*\{[\s\S]*?valueKey: "startDeg"/);
+  assert.match(mainSource, /targetNode\?\.kind === EFFECT_RING_KIND && valueKey === "startDeg"[\s\S]*?presetRingStartDeg/);
+});
+
+test('环形实例使用标准参数编辑宿主、自动同步参数，并提供零引用实例清理', async () => {
   const [mainSource, cardsSource, pickerSource, styleSource, pointsBuilderHtml, compositionHtml] = await Promise.all([
     readFile(new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url), 'utf8'),
     readFile(new URL('../public/legacy/assets/points_builder/js/cards.js', import.meta.url), 'utf8'),
@@ -329,7 +342,14 @@ test('环形实例使用标准参数编辑宿主、自动同步参数，并在�
   assert.match(mainSource, /if \(presetsActive\) schedulePresetLibraryRender\(\);/);
   assert.match(mainSource, /function schedulePresetLibraryRender\(options = \{\}\)[\s\S]*?rightPanelPage === "presets" && presetLibraryDirty[\s\S]*?presetLibraryDirty = false/);
   assert.match(mainSource, /if \(isBuilderSnapshotEditNode\(item\)\) add\(item\.instanceEdit\?\.snapshotId\)/);
-  assert.match(mainSource, /function renderAll\(\) \{\s*cleanupUnreferencedBuilderSnapshots\(\)/);
+  assert.match(mainSource, /function getUnreferencedBuilderSnapshotIds\(\)/);
+  assert.match(mainSource, /btnClearUnreferencedBuilderInstances\?\.addEventListener\("click", clearUnreferencedBuilderSnapshots\)/);
+  assert.match(mainSource, /function clearUnreferencedBuilderSnapshots\(\)[\s\S]*?historyCapture\("clear_unreferenced_builder_instances"\)[\s\S]*?scheduleAutoSave\(\)/);
+  assert.match(mainSource, /function renderAll\(\)[\s\S]*?if \(rightPanelPage === "instances"\) renderBuilderInstanceRegistry\(\);/);
+  assert.doesNotMatch(mainSource.match(/function changeBuilderReferenceId\([\s\S]*?\n    \}/)?.[0] || '', /cleanupUnreferencedBuilderSnapshots\(\)/);
+  assert.doesNotMatch(mainSource.match(/async function reconstructBuilderReference\([\s\S]*?\n    \}/)?.[0] || '', /cleanupUnreferencedBuilderSnapshots\(\)/);
+  assert.doesNotMatch(mainSource, /function renderAll\(\) \{\s*cleanupUnreferencedBuilderSnapshots\(\)/);
+  assert.doesNotMatch(mainSource, /instance-registry-help|失焦或按 Enter 应用重命名/);
   assert.doesNotMatch(mainSource, /function getPresetRingVariableGroups\(\) \{\s*const sharedGroups = getPresetRingVariableGroups\(\)/);
   const updateSource = mainSource.match(/if \(activeNode\) \{[\s\S]*?return true;/)?.[0] || '';
   assert.ok(updateSource.indexOf('historyCapture("update_effect_ring")') >= 0);
@@ -344,7 +364,10 @@ test('环形实例使用标准参数编辑宿主、自动同步参数，并在�
     const presetsEnd = html.indexOf('</section>', presetsStart);
     const ringTool = html.indexOf('id="presetRingTool"');
     assert.ok(presetsStart >= 0 && presetsEnd > presetsStart && ringTool > presetsEnd);
+    assert.match(html, /id="builderInstanceRegistrySummary"/);
+    assert.match(html, /id="btnClearUnreferencedBuilderInstances"[^>]*>\s*清空0引用实例/);
   }
+  assert.doesNotMatch(styleSource, /\.instance-registry-help\s*\{/);
   assert.doesNotMatch(pointsBuilderHtml, /id="btnOpenPresetRingTool(?:Menu)?"/);
   assert.doesNotMatch(compositionHtml, /id="btnOpenPresetRingTool(?:Menu)?"/);
   assert.doesNotMatch(pointsBuilderHtml, /id="btnPresetRingApply"|id="selPresetRingPreviewMode"/);

@@ -243,7 +243,7 @@ test('generator exposes an explicit align camera action', () => {
   assert.match(canvasSource, /function alignCameraToPoints\(\)/);
   assert.match(canvasSource, /threePreview\.value\?\.alignCameraToPoints\(\)/);
   assert.match(canvasSource, /defineExpose\(\{ resetCamera, alignCameraToPoints, toggleFullscreen \}\)/);
-  assert.match(generatorSource, /@click="previewCanvasRef\?\.alignCameraToPoints\(\)"[^>]*>对齐画面<\/button>/);
+  assert.match(generatorSource, /aria-label="对齐画面"[^>]*@click="previewCanvasRef\?\.alignCameraToPoints\(\)"[^>]*><SharedIcon name="circle-dot" \/><\/button>/);
 });
 
 test('shared preview consumers retain an explicit align camera action', () => {

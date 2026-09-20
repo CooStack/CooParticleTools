@@ -9,14 +9,21 @@
       <div class="generator-settings-body">
         <section class="generator-settings-panel">
           <h3>数值</h3>
-          <label class="generator-settings-row"><span>Tick / 秒</span><input v-model.number="project.ticksPerSecond" class="input" type="number" min="1" max="200" step="1" /></label>
-          <label class="generator-settings-row"><span>预览 Tick</span><input v-model.number="project.previewTicks" class="input" type="number" min="1" max="2000" step="1" /></label>
-          <label class="generator-settings-row"><span>点大小</span><input v-model.number="project.settings.pointSize" class="input" type="number" min="0.01" max="0.6" step="0.01" /></label>
-          <label class="generator-settings-row"><span>粒子显示倍率</span><input v-model.number="project.settings.particleRenderScale" class="input" type="number" min="0.05" max="20" step="0.05" /></label>
+          <label class="generator-settings-row"><span>Tick / 秒</span><NumericInput v-model="project.ticksPerSecond" :min="1" :max="200" :step="1" /></label>
+          <label class="generator-settings-row"><span>预览 Tick</span><NumericInput v-model="project.previewTicks" :min="1" :max="2000" :step="1" /></label>
+          <label class="generator-settings-row"><span>点大小</span><NumericInput v-model="project.settings.pointSize" :min="0.01" :max="0.6" :step="0.01" /></label>
+          <label class="generator-settings-row"><span>粒子显示倍率</span><NumericInput v-model="project.settings.particleRenderScale" :min="0.05" :max="20" :step="0.05" /></label>
+        </section>
+
+        <section class="generator-settings-panel">
+          <h3>路径吸附</h3>
+          <label class="generator-settings-row"><span>Ctrl 吸附间距</span><NumericInput v-model="project.settings.pathCtrlSnapStep" :min="0.000001" :max="1000" :step="0.01" aria-label="Ctrl 吸附间距" /></label>
+          <label class="generator-settings-row"><span>Shift 吸附间距</span><NumericInput v-model="project.settings.pathShiftSnapStep" :min="0.000001" :max="1000" :step="0.01" aria-label="Shift 吸附间距" /></label>
         </section>
 
         <section class="generator-settings-panel">
           <h3>显示</h3>
+          <label class="generator-settings-row"><span>视口工具背景不透明度 %</span><NumericInput v-model="project.settings.viewportToolbarOpacity" :min="25" :max="100" :step="1" aria-label="视口工具背景不透明度" /></label>
           <label class="generator-settings-row"><span>主题</span><select :value="activeTheme" class="input" @change="$emit('update-theme', $event.target.value)"><template v-for="group in themeGroups" :key="group.name"><optgroup v-if="group.name" :label="group.name"><option v-for="theme in group.items" :key="theme.id" :value="theme.id">{{ theme.label }}</option></optgroup><option v-for="theme in group.name ? [] : group.items" :key="theme.id" :value="theme.id">{{ theme.label }}</option></template></select></label>
           <label class="generator-settings-row glass-pref-row"><span>玻璃模糊度</span><div class="glass-pref-field"><input v-model.number="glassBlur" type="range" :min="glassLimits.blur.min" :max="glassLimits.blur.max" step="1" aria-label="玻璃模糊度" /><span class="glass-pref-value">{{ glassBlur }}px</span></div></label>
           <label class="generator-settings-row glass-pref-row"><span>玻璃磨砂度</span><div class="glass-pref-field"><input v-model.number="glassFrost" type="range" :min="glassLimits.frost.min" :max="glassLimits.frost.max" step="1" aria-label="玻璃磨砂度" /><span class="glass-pref-value">{{ glassFrost }}%</span></div></label>
@@ -36,8 +43,8 @@
         <section class="generator-settings-panel">
           <h3>生命周期</h3>
           <label class="generator-settings-row"><span>运行模式</span><select v-model="project.rootLifecycle.mode" class="input" @change="$emit('lifecycle-change')"><option value="once">只运行一次</option><option value="interval">持续运行</option><option value="interval_n_tick">按总 Tick 运行</option></select></label>
-          <label class="generator-settings-row"><span>发射间隔 Tick</span><input v-model.number="project.rootLifecycle.intervalTick" class="input" type="number" min="1" step="1" @change="$emit('lifecycle-change')" /></label>
-          <label class="generator-settings-row"><span>运行时长 Tick</span><input v-model.number="project.rootLifecycle.maxTick" class="input" type="number" min="1" step="1" @change="$emit('lifecycle-change')" /></label>
+          <label class="generator-settings-row"><span>发射间隔 Tick</span><NumericInput v-model="project.rootLifecycle.intervalTick" :min="1" :step="1" @change="$emit('lifecycle-change')" /></label>
+          <label class="generator-settings-row"><span>运行时长 Tick</span><NumericInput v-model="project.rootLifecycle.maxTick" :min="1" :step="1" @change="$emit('lifecycle-change')" /></label>
           <label class="generator-settings-row"><span>死亡行为</span><select v-model="project.deathBehavior.mode" class="input"><option value="dissipate">直接消散</option><option value="respawn">重生粒子</option></select></label>
           <label class="generator-settings-toggle"><input v-model="project.deathBehavior.enabled" type="checkbox" /><span>启用死亡行为</span></label>
         </section>
@@ -59,6 +66,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import NumericInput from './NumericInput.vue';
 import {
   GLASS_SURFACE_LIMITS,
   onGlassSurfaceChange,

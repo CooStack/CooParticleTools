@@ -23,19 +23,19 @@
 }
 
 body[data-theme="dark-1"] {
-    --bg: #101317;
-    --panel: #171d23;
-    --panel2: #12171d;
-    --card: #1d242b;
-    --line: rgba(255, 255, 255, .08);
-    --line2: rgba(255, 255, 255, .14);
-    --grid-color: #617d9b;
-    --text: rgba(236, 240, 245, .94);
-    --muted: rgba(185, 198, 214, .82);
-    --muted2: rgba(185, 198, 214, .58);
-    --accent: #8fa7b8;
-    --ok: #b49363;
-    --danger: #c96f62;
+    --bg: #0d1218;
+    --panel: #151b23;
+    --panel2: #11171e;
+    --card: #1a232d;
+    --line: rgba(214, 227, 240, .1);
+    --line2: rgba(214, 227, 240, .18);
+    --grid-color: #5d82b2;
+    --text: #ecf2f8;
+    --muted: #7f91a5;
+    --muted2: rgba(127, 145, 165, .54);
+    --accent: #8eadd6;
+    --ok: #7dc5a1;
+    --danger: #dc7b72;
 }
 
 body[data-theme="dark-2"] {
@@ -47,19 +47,19 @@ body[data-theme="dark-3"] {
 }
 
 body[data-theme="light-1"] {
-    --bg: #edf1f4;
-    --panel: #f7f8fa;
-    --panel2: #eef1f4;
-    --card: #fbfcfd;
-    --line: rgba(79, 93, 109, .12);
-    --line2: rgba(79, 93, 109, .18);
-    --grid-color: #6e7f8f;
-    --text: rgba(34, 42, 52, .92);
-    --muted: rgba(92, 103, 118, .64);
-    --muted2: rgba(92, 103, 118, .44);
-    --accent: #70879b;
-    --ok: #a07f52;
-    --danger: #b36358;
+    --bg: #eef3f8;
+    --panel: #f9fbfd;
+    --panel2: #e8eef5;
+    --card: #ffffff;
+    --line: rgba(65, 84, 105, .14);
+    --line2: rgba(65, 84, 105, .22);
+    --grid-color: #6e8fb8;
+    --text: #1d2936;
+    --muted: #5c6977;
+    --muted2: rgba(92, 105, 119, .5);
+    --accent: #7899bd;
+    --ok: #3d9972;
+    --danger: #c5675d;
 }
 
 body[data-theme="light-2"] {
@@ -674,6 +674,68 @@ body[data-theme^="light"] select.input option {
     min-height: 0;
     height: 100%;
 }
+
+.composition-layers-panel { display: flex; flex-direction: column; container-type: inline-size; }
+.composition-tree-heading { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 8px; border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 700; }
+.tree-count { color: var(--muted); font-size: 11px; font-weight: 400; }
+.composition-tree-toolbar { display: flex; align-items: center; gap: 6px; padding: 8px; border-bottom: 1px solid var(--line); }
+.tree-tool { height: 30px; flex: 0 0 auto; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius2, 6px); background: transparent; color: var(--text); cursor: pointer; font: inherit; font-size: 12px; line-height: 1; }
+.tree-tool:hover:not(:disabled) { border-color: var(--line); background: color-mix(in srgb, var(--text) 6%, transparent); }
+.tree-tool:disabled { opacity: .3; cursor: default; }
+.tree-icon { display: inline-block; flex: 0 0 14px; width: 14px; height: 14px; background: currentColor; mask: var(--tree-icon) center / contain no-repeat; }
+.composition-tree-branch { min-width: 0; }
+.composition-tree-children { display: flex; flex-direction: column; gap: 1px; margin-left: 8px; padding-left: 22px; border-left: 1px solid color-mix(in srgb, var(--text) 16%, transparent); }
+.composition-tree-row { display: flex; align-items: center; gap: 7px; height: 40px; box-sizing: border-box; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius2, 8px); background: color-mix(in srgb, var(--panel2) 60%, transparent); }
+.composition-tree-row:hover { border-color: color-mix(in srgb, var(--text) 24%, transparent); }
+.composition-tree-row.selected { border-color: color-mix(in srgb, var(--accent) 70%, transparent); background: color-mix(in srgb, var(--accent) 18%, var(--panel2)); box-shadow: inset 2px 0 0 var(--accent); }
+.composition-tree-row.is-hidden .composition-tree-pick { opacity: .45; }
+.composition-tree-actions { display: flex; flex: 0 0 auto; gap: 6px; margin-left: auto; }
+.composition-tree-actions .iconbtn { width: 26px; height: 26px; min-height: 0; padding: 0; border-radius: 8px; font-size: 15px; }
+.composition-tree-actions .danger { border-color: color-mix(in srgb, var(--danger, #ff4e4e) 35%, transparent); background: color-mix(in srgb, var(--danger, #ff4e4e) 8%, transparent); }
+.tree-disclosure { display: grid; place-items: center; width: 24px; height: 24px; flex: 0 0 24px; padding: 0; border-radius: 5px; border: 1px solid color-mix(in srgb, var(--accent) 42%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--text); cursor: pointer; }
+.tree-disclosure span { width: 4px; height: 4px; border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: rotate(-45deg); }
+.tree-disclosure.expanded span { transform: rotate(45deg); }
+.composition-tree-pick, .composition-tree-project {
+    border: 0; background: transparent; color: var(--text); text-align: left;
+    font: inherit; padding: 0; cursor: pointer; min-width: 0;
+}
+.composition-tree-pick { display: flex; align-items: center; gap: 7px; flex: 1 1 auto; overflow: hidden; height: 26px; }
+.tree-handle { display: grid; place-items: center; flex: 0 0 22px; width: 22px; height: 22px; box-sizing: border-box; border: 1px solid var(--line2, var(--line)); border-radius: 6px; background: color-mix(in srgb, var(--text) 3%, transparent); font-size: 19px; font-weight: 400; line-height: 1; }
+.tree-node-name { flex: 0 0 auto; max-width: 100%; font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tree-type-badge { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: var(--muted); border: 1px solid var(--line2, var(--line)); padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--panel2) 80%, transparent); }
+.composition-tree-project { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; box-sizing: border-box; padding: 7px 9px; margin-bottom: 8px; border: 1px solid var(--line); border-radius: var(--radius2, 8px); background: color-mix(in srgb, var(--panel2) 56%, transparent); }
+.composition-tree-project > span:nth-child(2) { font-size: 12px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tree-project-label { flex: 0 0 auto; margin-left: auto; font-size: 10.5px; color: var(--muted); }
+.tree-solo-mark { font-size: 10px; color: var(--accent); }
+.composition-tree-menu { position: fixed; margin: 0; width: 176px; box-sizing: border-box; padding: 5px; border: 1px solid var(--line); border-radius: var(--radius2, 8px); background: var(--panel2); color: var(--text); box-shadow: var(--shadow2); }
+.composition-tree-menu button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 9px; color: var(--text); font: inherit; font-size: 12px; background: transparent; border: 0; border-radius: 4px; cursor: pointer; }
+.composition-tree-menu button:hover, .composition-tree-menu button:focus-visible { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.composition-tree-menu button:disabled { opacity: .35; cursor: default; }
+.tree-menu-divider { margin: 4px 0; border-top: 1px solid var(--line); }
+.composition-layers-panel .layer-stack { gap: 1px; padding: 10px 0; scrollbar-gutter: auto; }
+.composition-tree-pick { container-type: inline-size; }
+@container (max-width: 140px) { .tree-type-badge { display: none; } }
+.tree-node-name { flex-shrink: 1; }
+.tree-handle { cursor: grab; touch-action: none; user-select: none; }
+.reordering-composition, .reordering-composition .tree-handle { cursor: grabbing; user-select: none; }
+.tree-drag-source { opacity: .5; }
+.composition-tree-row.tree-drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.composition-tree-row.tree-drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+#activeCardTabLabel { max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composition-editor-grid > [hidden] { display: none; }
+.composition-editor-head[hidden] { display: none; }
+.composition-tools {
+    position: absolute; z-index: 2; top: 10px; left: 10px; display: flex; gap: 4px;
+    padding: 4px; background: var(--panel2); border: 1px solid var(--line);
+}
+.composition-tools .iconbtn { width: 32px; height: 32px; }
+.composition-tools img { width: 18px; height: 18px; }
+.composition-tools img { filter: var(--tool-icon-filter, invert(0.8)); }
+.composition-editor-grid > .workbench-panel,
+.composition-editor-grid .card-editor-panel {
+    border: 0; border-radius: 0; background: transparent; box-shadow: none;
+}
+.composition-tools [aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 25%, transparent); }
 
 .layer-stack {
     flex: 1 1 auto;

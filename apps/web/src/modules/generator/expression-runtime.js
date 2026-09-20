@@ -1,4 +1,5 @@
 import { executeGeneratorTypedDoTick } from './typed-expression.js';
+import { previewMath, previewRandom } from '../preview/random-context.js';
 
 const IDENTIFIER_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -549,7 +550,7 @@ export function createGeneratorExpressionScope(parameters = {}, variableOverride
 function createExpressionScope(values = {}) {
   return {
     ...values,
-    Math,
+    Math: previewMath,
     PI: Math.PI,
     E: Math.E,
     min: Math.min,
@@ -569,7 +570,7 @@ function createExpressionScope(values = {}) {
     sign: Math.sign,
     clamp: (value, min, max) => Math.min(Math.max(Number(value), Number(min)), Number(max)),
     lerp: (a, b, progress) => Number(a) + (Number(b) - Number(a)) * Number(progress),
-    random: Math.random
+    random: previewRandom
   };
 }
 

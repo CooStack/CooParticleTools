@@ -6,6 +6,7 @@ const net = require('node:net');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { createProjectCloseGuard } = require('./project-close-guard');
+const { readWindowState, runWindowCommand, installWindowStateEvents } = require('./window-controls');
 const { createProjectPresetFileStore } = require('./project-preset-files');
 const { createPreferencesStore } = require('./preferences-store');
 const { getProjectRecoveryPath, writeProjectAutoSave } = require('./project-auto-save');
@@ -572,12 +573,8 @@ function openCompositionPointBuilderWindow(url) {
     minHeight: 720,
     backgroundColor: defaultTitleBarTheme.color,
     show: true,
-    titleBarStyle: 'hidden',
-    titleBarOverlay: {
-      color: defaultTitleBarTheme.color,
-      symbolColor: defaultTitleBarTheme.symbolColor,
-      height: TITLE_BAR_HEIGHT,
-    },
+    frame: false,
+    titleBarOverlay: false,
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -587,6 +584,7 @@ function openCompositionPointBuilderWindow(url) {
     },
   });
   compositionPointBuilderWindows.add(child);
+  installWindowStateEvents(child);
   child.on('closed', () => compositionPointBuilderWindows.delete(child));
   child.webContents.setWindowOpenHandler(({ url: nestedUrl }) => {
     if (!isSafeExternalUrl(nestedUrl)) return { action: 'deny' };
@@ -735,13 +733,6 @@ function applyTitleBarTheme(theme = {}) {
   // Keep the OS's own surfaces (native menus, dialogs, scrollbars) on the same
   // side of light/dark as the page.
   nativeTheme.themeSource = isLightColor(titleBarTheme.color) ? 'light' : 'dark';
-  if (typeof mainWindow.setTitleBarOverlay === 'function') {
-    try {
-      mainWindow.setTitleBarOverlay({ ...titleBarTheme, height: TITLE_BAR_HEIGHT });
-    } catch {
-      // setTitleBarOverlay is Windows-only; ignore elsewhere.
-    }
-  }
   return titleBarTheme;
 }
 
@@ -766,14 +757,9 @@ async function createWindow() {
     minHeight: 720,
     backgroundColor: defaultTitleBarTheme.color,
     show: false,
-    // The renderer draws the title bar so it can follow the active theme; the
-    // native window controls are overlaid on top of it.
-    titleBarStyle: 'hidden',
-    titleBarOverlay: {
-      color: defaultTitleBarTheme.color,
-      symbolColor: defaultTitleBarTheme.symbolColor,
-      height: TITLE_BAR_HEIGHT,
-    },
+    // Both the title bar and window buttons are themed renderer controls.
+    frame: false,
+    titleBarOverlay: false,
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -792,6 +778,7 @@ async function createWindow() {
   });
 
   installProjectCloseGuard(mainWindow);
+  installWindowStateEvents(mainWindow);
   const windowWebContents = mainWindow.webContents;
 
   mainWindow.on('closed', () => {
@@ -861,10 +848,8 @@ ipcMain.handle('shell:getWindowChrome', () => ({
   customTitleBar: true,
 }));
 ipcMain.handle('shell:setTitleBarTheme', (_event, theme) => applyTitleBarTheme(theme || {}));
-ipcMain.handle('shell:getWindowState', () => ({
-  maximized: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isMaximized()),
-  fullScreen: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFullScreen()),
-}));
+ipcMain.handle('shell:getWindowState', (event) => readWindowState(BrowserWindow.fromWebContents(event.sender)));
+ipcMain.handle('shell:window-command', (event, command) => runWindowCommand(BrowserWindow.fromWebContents(event.sender), command));
 ipcMain.on('shell:project-close-response', resolveProjectCloseRequest);
 ipcMain.handle('shell:openExternal', async (_event, rawUrl) => {
   if (!isSafeExternalUrl(rawUrl)) {

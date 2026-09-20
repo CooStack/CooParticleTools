@@ -1,5 +1,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { installCompositionTreeMethods } from "./composition_tree_mixin.js";
+import { renderVectorInput } from "../../shared/js/vector-input.js";
+import { translatedBuilderExpression, translationOf } from "./translation.js";
 import { createKindDefs } from "../../points_builder/js/kinds.js?v=20260828_1";
 import { createBuilderTools } from "../../points_builder/js/builder.js?v=20260828_1";
 import {
@@ -895,6 +898,7 @@ class CompositionBuilderApp {
         this.initExpressionSuggest();
         this.consumeBuilderReturnState();
         this.initThree();
+        this.initCompositionTree();
         this.applySettingsToDom();
         this.refreshPauseButtonUi();
         this.initLayoutSplitters();
@@ -948,6 +952,9 @@ class CompositionBuilderApp {
             cardsRoot: document.getElementById("cardsRoot"),
             leftPanel: document.querySelector(".panel.left"),
             editorResizer: document.getElementById("editorResizer"),
+            inspectorResizer: document.getElementById("inspectorResizer"),
+            previewWorkbench: document.querySelector(".preview-workbench"),
+            inspectorPanel: document.getElementById("compositionInspector"),
             pageEditorWrap: document.getElementById("pageEditor"),
             viewerWrap: document.getElementById("viewerWrap"),
             threeHost: document.getElementById("threeHost"),
@@ -1195,6 +1202,7 @@ class CompositionBuilderApp {
 
         window.addEventListener("keydown", (e) => this.onKeydown(e), true);
         window.addEventListener("resize", () => this.onResize());
+        window.addEventListener("coo-workspace-resize", () => this.onResize());
         window.addEventListener("blur", () => this.autoPausePreviewByPageState());
         window.addEventListener("focus", () => this.autoResumePreviewByPageState());
         document.addEventListener("visibilitychange", () => {
@@ -1286,7 +1294,11 @@ class CompositionBuilderApp {
             aGpuScaleCurve: [1, 1, -2, -2],
             aGpuColorCurve: [1, 1]
         };
+        this.compositionMoveOffset = { value: new THREE.Vector3() };
+        this.compositionMoveMask = { value: null };
         this.pointsMat.onBeforeCompile = (shader) => {
+            shader.uniforms.uCompositionMove = this.compositionMoveOffset;
+            shader.uniforms.uCompositionMoveMask = this.compositionMoveMask;
             const gpuTransformGroupLimit = 24;
             shader.uniforms.uAtlas = { value: null };
             shader.uniforms.uFrameCount = { value: 0 };
@@ -1335,6 +1347,8 @@ class CompositionBuilderApp {
                 );
             }
             shader.vertexShader = [
+                "uniform vec3 uCompositionMove;",
+                "uniform sampler2D uCompositionMoveMask;",
                 "attribute float aSize;",
                 "attribute float aAlpha;",
                 "attribute vec4 aGpuMeta;",
@@ -1487,6 +1501,11 @@ class CompositionBuilderApp {
                     "    vec3 transformedGpuAnchor = (uGpuPreviewGlobalTransform * vec4(gpuAnchor, 1.0)).xyz;",
                     "    transformed = transformedGpuAnchor + transformedGpuLocal;",
                     "  }",
+                    "}",
+                    "if (dot(uCompositionMove, uCompositionMove) > 0.0) {",
+                    "  ivec2 moveMaskSize = textureSize(uCompositionMoveMask, 0);",
+                    "  ivec2 moveMaskUv = ivec2(gl_VertexID % moveMaskSize.x, gl_VertexID / moveMaskSize.x);",
+                    "  transformed += uCompositionMove * texelFetch(uCompositionMoveMask, moveMaskUv, 0).r;",
                     "}"
                 ].join("\n    ")
             );
@@ -1522,7 +1541,7 @@ class CompositionBuilderApp {
             );
             this.syncPreviewGpuParticleUniforms?.();
         };
-        this.pointsMat.customProgramCacheKey = () => "cb_points_size_alpha_tex_gpu_v18";
+        this.pointsMat.customProgramCacheKey = () => "cb_points_size_alpha_tex_gpu_move_v19";
         this.pointsMesh = new THREE.Points(this.pointsGeom, this.pointsMat);
         this.pointsMesh.frustumCulled = false;
         this.scene.add(this.pointsMesh);
@@ -1647,6 +1666,7 @@ class CompositionBuilderApp {
         this.dom.btnCardEditorTab?.setAttribute("tabindex", showProject ? "-1" : "0");
         this.dom.projectSection?.setAttribute("aria-hidden", String(!showProject));
         this.dom.cardsRoot?.setAttribute("aria-hidden", String(showProject));
+        this.syncCompositionMove?.();
         requestAnimationFrame(() => this.onResize());
     }
 
@@ -2779,8 +2799,11 @@ class CompositionBuilderApp {
                 return;
             }
             if (act === "select-card") {
+                const selectedCard = this.getCardById(cardId);
+                if (selectedCard) selectedCard.viewPath = [];
                 this.selectCardById(cardId, e.ctrlKey || e.metaKey, e.shiftKey);
                 this.setEditorWorkspaceView("cards");
+                this.renderCards();
                 return;
             }
             if (act === "open-card-preset") {
@@ -3397,6 +3420,16 @@ class CompositionBuilderApp {
         const card = this.getCardById(cardId);
         if (!card) return;
 
+        if (t.dataset.compositionTranslation) {
+            const target = this.getTreeTarget();
+            const axis = t.dataset.compositionTranslation;
+            if (!target || !["x", "y", "z"].includes(axis) || !Number.isFinite(t.valueAsNumber)) return;
+            target.translation = { ...translationOf(target), [axis]: t.valueAsNumber };
+            this.afterValueMutate({ rebuildPreview: true });
+            this.syncCompositionMove();
+            return;
+        }
+
         if (t.dataset.layerPreviewField) {
             const field = String(t.dataset.layerPreviewField || "");
             if (field === "visible") {
@@ -3957,6 +3990,10 @@ class CompositionBuilderApp {
         }
         const t = e?.target;
         if (!t || !t.matches) return;
+        if (t.dataset.cardField === "name" || t.dataset.treeNodeField === "name") {
+            this.dom.compositionLayersRoot.innerHTML = this.renderCompositionTree();
+            this.dom.activeCardTabLabel.textContent = this.getTreeTarget()?.name || "无卡片";
+        }
         if (this.flushCodeEditorRefresh(t)) return;
         if (this.flushDeferredExpressionRefresh(t, { forceImmediate: true })) return;
         if (!t.matches("select,input[type='checkbox']")) return;
@@ -4308,9 +4345,13 @@ class CompositionBuilderApp {
         }
     }
 
-    addCard() {
+    addCard(type = "particle_shape") {
         this.pushHistory();
         const card = createDefaultCard(this.state.cards.length);
+        card.name = `${type === "single" ? "粒子" : "合成"} ${this.state.cards.length + 1}`;
+        card.dataType = type === "single" ? "single" : "particle_shape";
+        card.bindMode = "point";
+        card.shapeChildren = card.dataType === "single" ? [] : [normalizeShapeTreeNode({ name: "粒子 1", type: "single", bindMode: "point" }, 0)];
         this.state.cards.push(card);
         this.focusedCardId = card.id;
         this.selectedCardIds = new Set([card.id]);
@@ -6587,25 +6628,10 @@ class CompositionBuilderApp {
                 </div>
                 <div class="subgroup">
                     <div class="subgroup-title">生成前轴向</div>
-                    <div class="grid2">
-                        <label class="field">
-                            <span>轴向预设</span>
-                            <select class="input expr-input" data-axis-field="axisPreset">${axisPresetOptions}</select>
-                        </label>
-                        <label class="field">
-                            <span>轴向输入</span>
-                            <input class="input expr-input" data-axis-field="axisExpr" value="${esc(s.compositionAxisExpr || "")}" placeholder="axis 表达式"/>
-                        </label>
-                    </div>
-                    <div class="grid5 vector-inputs">
-                        <select class="input vector-ctor" data-axis-field="axisManualCtor">
-                            ${["Vec3", "RelativeLocation", "Vector3f"].map((it) => `<option value="${it}" ${s.compositionAxisManualCtor === it ? "selected" : ""}>${it === "Vec3" ? mappingTarget.vec3Type : it}</option>`).join("")}
-                        </select>
-                        <input class="input" type="number" step="${this.state.settings.paramStep}" data-axis-field="axisManualX" value="${esc(formatNumberCompact(s.compositionAxisManualX))}" placeholder="x"/>
-                        <input class="input" type="number" step="${this.state.settings.paramStep}" data-axis-field="axisManualY" value="${esc(formatNumberCompact(s.compositionAxisManualY))}" placeholder="y"/>
-                        <input class="input" type="number" step="${this.state.settings.paramStep}" data-axis-field="axisManualZ" value="${esc(formatNumberCompact(s.compositionAxisManualZ))}" placeholder="z"/>
-                        <button class="btn small primary" data-act="apply-project-axis-manual">应用手动输入</button>
-                    </div>
+            <label class="field">
+                <span>轴向</span>
+                <input class="input expr-input" data-expression-type="RelativeLocation" data-axis-field="axisExpr" value="${esc(s.compositionAxisExpr || "")}" placeholder="axis 表达式"/>
+            </label>
                 </div>
                 ${this.renderScaleHelperEditor({
                     scope: "project",
@@ -6657,7 +6683,6 @@ class CompositionBuilderApp {
     renderDisplayActionRow(action, idx) {
         const a = normalizeDisplayAction(action);
         const typeOptions = DISPLAY_ACTION_TYPES.map((it) => `<option value="${it.id}" ${a.type === it.id ? "selected" : ""}>${esc(it.title)}</option>`).join("");
-        const presetOptions = this.getRelativeTargetPresetOptionsHtml(a.toPreset);
         const angleControl = this.renderAngleControl({
             scope: "display",
             idx,
@@ -6670,49 +6695,19 @@ class CompositionBuilderApp {
         let body = "";
         if (a.type === "rotateToPoint") {
             body = `
-                <div class="grid2">
-                    <label class="field">
-                        <span>to 预设</span>
-                        <select class="input expr-input" data-display-idx="${idx}" data-display-field="toPreset">${presetOptions}</select>
-                    </label>
-                    <label class="field">
-                        <span>to 输入</span>
-                        <input class="input expr-input" data-display-idx="${idx}" data-display-field="toExpr" value="${esc(a.toExpr)}" placeholder="to 表达式"/>
-                    </label>
-                </div>
-                <div class="grid5 vector-inputs">
-                    <select class="input vector-ctor" data-display-idx="${idx}" data-display-field="toManualCtor">
-                        ${["Vec3", "RelativeLocation", "Vector3f"].map((it) => `<option value="${it}" ${a.toManualCtor === it ? "selected" : ""}>${it}</option>`).join("")}
-                    </select>
-                    <input class="input" type="number" step="${this.state.settings.paramStep}" data-display-idx="${idx}" data-display-field="toManualX" value="${esc(formatNumberCompact(a.toManualX))}" placeholder="x"/>
-                    <input class="input" type="number" step="${this.state.settings.paramStep}" data-display-idx="${idx}" data-display-field="toManualY" value="${esc(formatNumberCompact(a.toManualY))}" placeholder="y"/>
-                    <input class="input" type="number" step="${this.state.settings.paramStep}" data-display-idx="${idx}" data-display-field="toManualZ" value="${esc(formatNumberCompact(a.toManualZ))}" placeholder="z"/>
-                    <button class="btn small primary" data-act="apply-display-manual-to" data-idx="${idx}">套用手动输入</button>
-                </div>
+                <label class="field">
+                    <span>to</span>
+                    <input class="input expr-input" data-expression-type="RelativeLocation" data-display-idx="${idx}" data-display-field="toExpr" value="${esc(a.toExpr)}" placeholder="to 表达式"/>
+                </label>
             `;
         } else if (a.type === "rotateAsAxis") {
             body = `${angleControl}`;
         } else if (a.type === "rotateToWithAngle") {
             body = `
-                <div class="grid2">
-                    <label class="field">
-                        <span>to 预设</span>
-                        <select class="input expr-input" data-display-idx="${idx}" data-display-field="toPreset">${presetOptions}</select>
-                    </label>
-                    <label class="field">
-                        <span>to 输入</span>
-                        <input class="input expr-input" data-display-idx="${idx}" data-display-field="toExpr" value="${esc(a.toExpr)}" placeholder="to 表达式"/>
-                    </label>
-                </div>
-                <div class="grid5 vector-inputs">
-                    <select class="input vector-ctor" data-display-idx="${idx}" data-display-field="toManualCtor">
-                        ${["Vec3", "RelativeLocation", "Vector3f"].map((it) => `<option value="${it}" ${a.toManualCtor === it ? "selected" : ""}>${it}</option>`).join("")}
-                    </select>
-                    <input class="input" type="number" step="${this.state.settings.paramStep}" data-display-idx="${idx}" data-display-field="toManualX" value="${esc(formatNumberCompact(a.toManualX))}" placeholder="x"/>
-                    <input class="input" type="number" step="${this.state.settings.paramStep}" data-display-idx="${idx}" data-display-field="toManualY" value="${esc(formatNumberCompact(a.toManualY))}" placeholder="y"/>
-                    <input class="input" type="number" step="${this.state.settings.paramStep}" data-display-idx="${idx}" data-display-field="toManualZ" value="${esc(formatNumberCompact(a.toManualZ))}" placeholder="z"/>
-                    <button class="btn small primary" data-act="apply-display-manual-to" data-idx="${idx}">套用手动输入</button>
-                </div>
+                <label class="field">
+                    <span>to</span>
+                    <input class="input expr-input" data-expression-type="RelativeLocation" data-display-idx="${idx}" data-display-field="toExpr" value="${esc(a.toExpr)}" placeholder="to 表达式"/>
+                </label>
                 ${angleControl}
             `;
         } else {
@@ -6736,7 +6731,6 @@ class CompositionBuilderApp {
     renderShapeDisplayActionRow(cardId, action, idx) {
         const a = normalizeDisplayAction(action);
         const typeOptions = DISPLAY_ACTION_TYPES.map((it) => `<option value="${it.id}" ${a.type === it.id ? "selected" : ""}>${esc(it.title)}</option>`).join("");
-        const presetOptions = this.getRelativeTargetPresetOptionsHtml(a.toPreset);
         const angleControl = this.renderAngleControl({
             scope: "shape_display",
             cardId,
@@ -6750,49 +6744,19 @@ class CompositionBuilderApp {
         let body = "";
         if (a.type === "rotateToPoint") {
             body = `
-                <div class="grid2">
-                    <label class="field">
-                        <span>to 预设</span>
-                        <select class="input expr-input" data-card-id="${esc(cardId)}" data-card-shape-display-idx="${idx}" data-card-shape-display-field="toPreset">${presetOptions}</select>
-                    </label>
-                    <label class="field">
-                        <span>to 输入</span>
-                        <input class="input expr-input" data-card-id="${esc(cardId)}" data-card-shape-display-idx="${idx}" data-card-shape-display-field="toExpr" value="${esc(a.toExpr)}" placeholder="to 表达式"/>
-                    </label>
-                </div>
-                <div class="grid5 vector-inputs">
-                    <select class="input vector-ctor" data-card-id="${esc(cardId)}" data-card-shape-display-idx="${idx}" data-card-shape-display-field="toManualCtor">
-                        ${["Vec3", "RelativeLocation", "Vector3f"].map((it) => `<option value="${it}" ${a.toManualCtor === it ? "selected" : ""}>${it}</option>`).join("")}
-                    </select>
-                    <input class="input" type="number" step="${this.state.settings.paramStep}" data-card-id="${esc(cardId)}" data-card-shape-display-idx="${idx}" data-card-shape-display-field="toManualX" value="${esc(formatNumberCompact(a.toManualX))}" placeholder="x"/>
-                    <input class="input" type="number" step="${this.state.settings.paramStep}" data-card-id="${esc(cardId)}" data-card-shape-display-idx="${idx}" data-card-shape-display-field="toManualY" value="${esc(formatNumberCompact(a.toManualY))}" placeholder="y"/>
-                    <input class="input" type="number" step="${this.state.settings.paramStep}" data-card-id="${esc(cardId)}" data-card-shape-display-idx="${idx}" data-card-shape-display-field="toManualZ" value="${esc(formatNumberCompact(a.toManualZ))}" placeholder="z"/>
-                    <button class="btn small primary" data-act="apply-shape-display-manual-to" data-card-id="${esc(cardId)}" data-shape-display-idx="${idx}">套用手动输入</button>
-                </div>
+                <label class="field">
+                    <span>to</span>
+                    <input class="input expr-input" data-expression-type="RelativeLocation" data-card-id="${esc(cardId)}" data-card-shape-display-idx="${idx}" data-card-shape-display-field="toExpr" value="${esc(a.toExpr)}" placeholder="to 表达式"/>
+                </label>
             `;
         } else if (a.type === "rotateAsAxis") {
             body = `${angleControl}`;
         } else if (a.type === "rotateToWithAngle") {
             body = `
-                <div class="grid2">
-                    <label class="field">
-                        <span>to 预设</span>
-                        <select class="input expr-input" data-card-id="${esc(cardId)}" data-card-shape-display-idx="${idx}" data-card-shape-display-field="toPreset">${presetOptions}</select>
-                    </label>
-                    <label class="field">
-                        <span>to 输入</span>
-                        <input class="input expr-input" data-card-id="${esc(cardId)}" data-card-shape-display-idx="${idx}" data-card-shape-display-field="toExpr" value="${esc(a.toExpr)}" placeholder="to 表达式"/>
-                    </label>
-                </div>
-                <div class="grid5 vector-inputs">
-                    <select class="input vector-ctor" data-card-id="${esc(cardId)}" data-card-shape-display-idx="${idx}" data-card-shape-display-field="toManualCtor">
-                        ${["Vec3", "RelativeLocation", "Vector3f"].map((it) => `<option value="${it}" ${a.toManualCtor === it ? "selected" : ""}>${it}</option>`).join("")}
-                    </select>
-                    <input class="input" type="number" step="${this.state.settings.paramStep}" data-card-id="${esc(cardId)}" data-card-shape-display-idx="${idx}" data-card-shape-display-field="toManualX" value="${esc(formatNumberCompact(a.toManualX))}" placeholder="x"/>
-                    <input class="input" type="number" step="${this.state.settings.paramStep}" data-card-id="${esc(cardId)}" data-card-shape-display-idx="${idx}" data-card-shape-display-field="toManualY" value="${esc(formatNumberCompact(a.toManualY))}" placeholder="y"/>
-                    <input class="input" type="number" step="${this.state.settings.paramStep}" data-card-id="${esc(cardId)}" data-card-shape-display-idx="${idx}" data-card-shape-display-field="toManualZ" value="${esc(formatNumberCompact(a.toManualZ))}" placeholder="z"/>
-                    <button class="btn small primary" data-act="apply-shape-display-manual-to" data-card-id="${esc(cardId)}" data-shape-display-idx="${idx}">套用手动输入</button>
-                </div>
+                <label class="field">
+                    <span>to</span>
+                    <input class="input expr-input" data-expression-type="RelativeLocation" data-card-id="${esc(cardId)}" data-card-shape-display-idx="${idx}" data-card-shape-display-field="toExpr" value="${esc(a.toExpr)}" placeholder="to 表达式"/>
+                </label>
                 ${angleControl}
             `;
         } else {
@@ -6816,7 +6780,6 @@ class CompositionBuilderApp {
     renderShapeChildDisplayActionRow(cardId, action, idx) {
         const a = normalizeDisplayAction(action);
         const typeOptions = DISPLAY_ACTION_TYPES.map((it) => `<option value="${it.id}" ${a.type === it.id ? "selected" : ""}>${esc(it.title)}</option>`).join("");
-        const presetOptions = this.getRelativeTargetPresetOptionsHtml(a.toPreset);
         const angleControl = this.renderAngleControl({
             scope: "shape_display",
             cardId,
@@ -6832,49 +6795,19 @@ class CompositionBuilderApp {
         let body = "";
         if (a.type === "rotateToPoint") {
             body = `
-                <div class="grid2">
-                    <label class="field">
-                        <span>to 预设</span>
-                        <select class="input expr-input" data-card-id="${esc(cardId)}" data-card-shape-child-display-idx="${idx}" data-card-shape-child-display-field="toPreset">${presetOptions}</select>
-                    </label>
-                    <label class="field">
-                        <span>to 输入</span>
-                        <input class="input expr-input" data-card-id="${esc(cardId)}" data-card-shape-child-display-idx="${idx}" data-card-shape-child-display-field="toExpr" value="${esc(a.toExpr)}" placeholder="to 表达式"/>
-                    </label>
-                </div>
-                <div class="grid5 vector-inputs">
-                    <select class="input vector-ctor" data-card-id="${esc(cardId)}" data-card-shape-child-display-idx="${idx}" data-card-shape-child-display-field="toManualCtor">
-                        ${["Vec3", "RelativeLocation", "Vector3f"].map((it) => `<option value="${it}" ${a.toManualCtor === it ? "selected" : ""}>${it}</option>`).join("")}
-                    </select>
-                    <input class="input" type="number" step="${this.state.settings.paramStep}" data-card-id="${esc(cardId)}" data-card-shape-child-display-idx="${idx}" data-card-shape-child-display-field="toManualX" value="${esc(formatNumberCompact(a.toManualX))}" placeholder="x"/>
-                    <input class="input" type="number" step="${this.state.settings.paramStep}" data-card-id="${esc(cardId)}" data-card-shape-child-display-idx="${idx}" data-card-shape-child-display-field="toManualY" value="${esc(formatNumberCompact(a.toManualY))}" placeholder="y"/>
-                    <input class="input" type="number" step="${this.state.settings.paramStep}" data-card-id="${esc(cardId)}" data-card-shape-child-display-idx="${idx}" data-card-shape-child-display-field="toManualZ" value="${esc(formatNumberCompact(a.toManualZ))}" placeholder="z"/>
-                    <button class="btn small primary" data-act="apply-shape-child-display-manual-to" data-card-id="${esc(cardId)}" data-shape-child-display-idx="${idx}">套用手动输入</button>
-                </div>
+                <label class="field">
+                    <span>to</span>
+                    <input class="input expr-input" data-expression-type="RelativeLocation" data-card-id="${esc(cardId)}" data-card-shape-child-display-idx="${idx}" data-card-shape-child-display-field="toExpr" value="${esc(a.toExpr)}" placeholder="to 表达式"/>
+                </label>
             `;
         } else if (a.type === "rotateAsAxis") {
             body = `${angleControl}`;
         } else if (a.type === "rotateToWithAngle") {
             body = `
-                <div class="grid2">
-                    <label class="field">
-                        <span>to 预设</span>
-                        <select class="input expr-input" data-card-id="${esc(cardId)}" data-card-shape-child-display-idx="${idx}" data-card-shape-child-display-field="toPreset">${presetOptions}</select>
-                    </label>
-                    <label class="field">
-                        <span>to 输入</span>
-                        <input class="input expr-input" data-card-id="${esc(cardId)}" data-card-shape-child-display-idx="${idx}" data-card-shape-child-display-field="toExpr" value="${esc(a.toExpr)}" placeholder="to 表达式"/>
-                    </label>
-                </div>
-                <div class="grid5 vector-inputs">
-                    <select class="input vector-ctor" data-card-id="${esc(cardId)}" data-card-shape-child-display-idx="${idx}" data-card-shape-child-display-field="toManualCtor">
-                        ${["Vec3", "RelativeLocation", "Vector3f"].map((it) => `<option value="${it}" ${a.toManualCtor === it ? "selected" : ""}>${it}</option>`).join("")}
-                    </select>
-                    <input class="input" type="number" step="${this.state.settings.paramStep}" data-card-id="${esc(cardId)}" data-card-shape-child-display-idx="${idx}" data-card-shape-child-display-field="toManualX" value="${esc(formatNumberCompact(a.toManualX))}" placeholder="x"/>
-                    <input class="input" type="number" step="${this.state.settings.paramStep}" data-card-id="${esc(cardId)}" data-card-shape-child-display-idx="${idx}" data-card-shape-child-display-field="toManualY" value="${esc(formatNumberCompact(a.toManualY))}" placeholder="y"/>
-                    <input class="input" type="number" step="${this.state.settings.paramStep}" data-card-id="${esc(cardId)}" data-card-shape-child-display-idx="${idx}" data-card-shape-child-display-field="toManualZ" value="${esc(formatNumberCompact(a.toManualZ))}" placeholder="z"/>
-                    <button class="btn small primary" data-act="apply-shape-child-display-manual-to" data-card-id="${esc(cardId)}" data-shape-child-display-idx="${idx}">套用手动输入</button>
-                </div>
+                <label class="field">
+                    <span>to</span>
+                    <input class="input expr-input" data-expression-type="RelativeLocation" data-card-id="${esc(cardId)}" data-card-shape-child-display-idx="${idx}" data-card-shape-child-display-field="toExpr" value="${esc(a.toExpr)}" placeholder="to 表达式"/>
+                </label>
                 ${angleControl}
             `;
         } else {
@@ -7050,11 +6983,10 @@ class CompositionBuilderApp {
                 </label>
             </div>
             ${bindMode === "point" ? `
-                <div class="grid3 vector-axes">
-                    <label class="field"><span>X</span><input class="input" type="number" step="${step}" data-card-id="${cardId}" data-tree-path="${tp}" data-tree-node-field="pointX" value="${esc(formatNumberCompact(node.point.x))}"/></label>
-                    <label class="field"><span>Y</span><input class="input" type="number" step="${step}" data-card-id="${cardId}" data-tree-path="${tp}" data-tree-node-field="pointY" value="${esc(formatNumberCompact(node.point.y))}"/></label>
-                    <label class="field"><span>Z</span><input class="input" type="number" step="${step}" data-card-id="${cardId}" data-tree-path="${tp}" data-tree-node-field="pointZ" value="${esc(formatNumberCompact(node.point.z))}"/></label>
-                </div>
+                ${renderVectorInput({ value: node.point, label: "点位", step,
+                    attributes: { "data-card-id": cardId, "data-tree-path": tp },
+                    axisAttributes: axis => ({ "data-tree-node-field": `point${axis.toUpperCase()}` })
+                })}
             ` : `
                 <div class="kv-list">
                     <div class="kv-row display-row">
@@ -7075,25 +7007,10 @@ class CompositionBuilderApp {
     _renderTreeNodeAxisBlock(node, tp, cardId, step) {
         return `
             <div class="mini-note">轴向</div>
-            <div class="grid2">
-                <label class="field">
-                    <span>轴向预设</span>
-                    <select class="input expr-input" data-card-id="${cardId}" data-tree-path="${tp}" data-tree-node-axis-field="axisPreset">${this.getRelativeTargetPresetOptionsHtml(node.axisPreset || node.axisExpr)}</select>
-                </label>
-                <label class="field">
-                    <span>轴向输入</span>
-                    <input class="input expr-input" data-card-id="${cardId}" data-tree-path="${tp}" data-tree-node-axis-field="axisExpr" value="${esc(node.axisExpr || "")}" placeholder="axis 表达式"/>
-                </label>
-            </div>
-            <div class="grid5 vector-inputs">
-                <select class="input vector-ctor" data-card-id="${cardId}" data-tree-path="${tp}" data-tree-node-axis-field="axisManualCtor">
-                    ${["Vec3", "RelativeLocation", "Vector3f"].map((it) => `<option value="${it}" ${node.axisManualCtor === it ? "selected" : ""}>${it}</option>`).join("")}
-                </select>
-                <input class="input" type="number" step="${step}" data-card-id="${cardId}" data-tree-path="${tp}" data-tree-node-axis-field="axisManualX" value="${esc(formatNumberCompact(node.axisManualX))}" placeholder="x"/>
-                <input class="input" type="number" step="${step}" data-card-id="${cardId}" data-tree-path="${tp}" data-tree-node-axis-field="axisManualY" value="${esc(formatNumberCompact(node.axisManualY))}" placeholder="y"/>
-                <input class="input" type="number" step="${step}" data-card-id="${cardId}" data-tree-path="${tp}" data-tree-node-axis-field="axisManualZ" value="${esc(formatNumberCompact(node.axisManualZ))}" placeholder="z"/>
-                <button class="btn small primary" data-act="apply-tree-node-axis-manual" data-card-id="${cardId}" data-tree-path="${tp}">套用手动输入</button>
-            </div>`;
+            <label class="field">
+                <span>轴向</span>
+                <input class="input expr-input" data-expression-type="RelativeLocation" data-card-id="${cardId}" data-tree-path="${tp}" data-tree-node-axis-field="axisExpr" value="${esc(node.axisExpr || "")}" placeholder="axis 表达式"/>
+            </label>`;
     }
 
     _renderTreeNodeDisplayBlock(cardId, node, tp) {
@@ -7960,10 +7877,10 @@ class CompositionBuilderApp {
         const activeCard = this.getFocusedCard() || this.state.cards[0] || null;
         const activeIdx = activeCard ? this.getCardIndexById(activeCard.id) : -1;
         if (this.dom.activeCardTabLabel) {
-            this.dom.activeCardTabLabel.textContent = activeIdx >= 0 ? `卡片 ${activeIdx + 1}` : "无卡片";
+            this.dom.activeCardTabLabel.textContent = this.getTreeTarget()?.name || "无卡片";
         }
         if (this.dom.compositionLayersRoot) {
-            this.dom.compositionLayersRoot.innerHTML = this.renderCompositionLayersHtml();
+            this.dom.compositionLayersRoot.innerHTML = this.renderCompositionTree();
         }
         this.dom.cardsRoot.innerHTML = activeCard ? this.renderActiveCardWorkspaceHtml(activeCard, activeIdx) : `
             <section class="workbench-panel empty-card-editor">
@@ -7973,6 +7890,7 @@ class CompositionBuilderApp {
         this.decorateCardSubgroups();
         this.refreshCodeEditors();
         this.updateSelectionStatus();
+        this.syncCompositionMove();
     }
 
     renderCompositionLayersHtml() {
@@ -8032,7 +7950,7 @@ class CompositionBuilderApp {
         const selected = this.selectedCardIds.has(card.id);
         return `
             <section class="card composition-editor-card ${selected ? "selected" : ""}" data-card-id="${card.id}">
-                <header class="card-head composition-editor-head" data-card-id="${card.id}">
+                <header class="card-head composition-editor-head" data-card-id="${card.id}" ${card.viewPath?.length ? "hidden" : ""}>
                     <div class="card-head-left">
                         <input
                             class="input card-name-input"
@@ -8052,15 +7970,16 @@ class CompositionBuilderApp {
                     </div>
                 </header>
                 <div class="composition-editor-grid">
-                    <section class="workbench-panel layer-settings-panel">
+                    <section class="workbench-panel layer-settings-panel" ${card.viewPath?.length ? "hidden" : ""}>
                         <div class="workbench-panel-title">图层属性</div>
                         ${this.renderCardBaseSection(card, idx)}
                         ${this.renderCardSourceSection(card)}
                     </section>
-                    <section class="workbench-panel effect-stack-panel">
+                    <section class="workbench-panel effect-stack-panel" ${!isCompositionLeafParticleType(card.dataType) ? "hidden" : ""}>
                         ${isCompositionLeafParticleType(card.dataType) ? this.renderSingleEffectStackPanel(card) : this.renderShapeStackPanel(card)}
                     </section>
                     <section class="workbench-panel inspector-panel">
+                        ${this.renderTranslationFields()}
                         ${isCompositionLeafParticleType(card.dataType) ? this.renderSingleInspectorPanel(card) : this.renderShapeInspectorPanel(card)}
                     </section>
                 </div>
@@ -8107,11 +8026,10 @@ class CompositionBuilderApp {
             return `
                 <div class="subgroup" data-section-key="source">
                     <div class="subgroup-title">点位来源</div>
-                    <div class="grid3">
-                        <label class="field"><span>X</span><input class="input" type="number" step="${this.state.settings.paramStep}" data-card-id="${card.id}" data-card-point-field="x" value="${esc(String(card.point.x))}"/></label>
-                        <label class="field"><span>Y</span><input class="input" type="number" step="${this.state.settings.paramStep}" data-card-id="${card.id}" data-card-point-field="y" value="${esc(String(card.point.y))}"/></label>
-                        <label class="field"><span>Z</span><input class="input" type="number" step="${this.state.settings.paramStep}" data-card-id="${card.id}" data-card-point-field="z" value="${esc(String(card.point.z))}"/></label>
-                    </div>
+                    ${renderVectorInput({ value: card.point, label: "点位", step: this.state.settings.paramStep,
+                        attributes: { "data-card-id": card.id },
+                        axisAttributes: axis => ({ "data-card-point-field": axis })
+                    })}
                 </div>
             `;
         }
@@ -8364,11 +8282,10 @@ class CompositionBuilderApp {
                         ${card.bindMode === "point" ? `
                             <div class="subgroup" data-section-key="source">
                                 <div class="subgroup-title">点位来源</div>
-                                <div class="grid3 vector-axes">
-                                    <label class="field"><span>X</span><input class="input" type="number" step="${this.state.settings.paramStep}" data-card-id="${card.id}" data-card-point-field="x" value="${esc(String(card.point.x))}"/></label>
-                                    <label class="field"><span>Y</span><input class="input" type="number" step="${this.state.settings.paramStep}" data-card-id="${card.id}" data-card-point-field="y" value="${esc(String(card.point.y))}"/></label>
-                                    <label class="field"><span>Z</span><input class="input" type="number" step="${this.state.settings.paramStep}" data-card-id="${card.id}" data-card-point-field="z" value="${esc(String(card.point.z))}"/></label>
-                                </div>
+                                ${renderVectorInput({ value: card.point, label: "点位", step: this.state.settings.paramStep,
+                                    attributes: { "data-card-id": card.id },
+                                    axisAttributes: axis => ({ "data-card-point-field": axis })
+                                })}
                             </div>
                         ` : `
                             <div class="subgroup" data-section-key="source">
@@ -8513,25 +8430,10 @@ class CompositionBuilderApp {
         const axisBlock = `
             <div class="subgroup" data-section-key="shape_axis">
                 <div class="subgroup-title">轴向</div>
-                <div class="grid2">
-                    <label class="field">
-                        <span>轴向预设</span>
-                        <select class="input expr-input" data-card-id="${cardId}" data-card-shape-axis-field="axisPreset">${this.getRelativeTargetPresetOptionsHtml(card.shapeAxisPreset || card.shapeAxisExpr)}</select>
-                    </label>
-                    <label class="field">
-                        <span>轴向输入</span>
-                        <input class="input expr-input" data-card-id="${cardId}" data-card-shape-axis-field="axisExpr" value="${esc(card.shapeAxisExpr || "")}" placeholder="axis 表达式"/>
-                    </label>
-                </div>
-                <div class="grid5 vector-inputs">
-                    <select class="input vector-ctor" data-card-id="${cardId}" data-card-shape-axis-field="axisManualCtor">
-                        ${["Vec3", "RelativeLocation", "Vector3f"].map((it) => `<option value="${it}" ${card.shapeAxisManualCtor === it ? "selected" : ""}>${it}</option>`).join("")}
-                    </select>
-                    <input class="input" type="number" step="${this.state.settings.paramStep}" data-card-id="${cardId}" data-card-shape-axis-field="axisManualX" value="${esc(formatNumberCompact(card.shapeAxisManualX))}" placeholder="x"/>
-                    <input class="input" type="number" step="${this.state.settings.paramStep}" data-card-id="${cardId}" data-card-shape-axis-field="axisManualY" value="${esc(formatNumberCompact(card.shapeAxisManualY))}" placeholder="y"/>
-                    <input class="input" type="number" step="${this.state.settings.paramStep}" data-card-id="${cardId}" data-card-shape-axis-field="axisManualZ" value="${esc(formatNumberCompact(card.shapeAxisManualZ))}" placeholder="z"/>
-                    <button class="btn small primary" data-act="apply-shape-axis-manual" data-card-id="${cardId}">套用手动输入</button>
-                </div>
+            <label class="field">
+                <span>轴向</span>
+                <input class="input expr-input" data-expression-type="RelativeLocation" data-card-id="${cardId}" data-card-shape-axis-field="axisExpr" value="${esc(card.shapeAxisExpr || "")}" placeholder="axis 表达式"/>
+            </label>
             </div>`;
         const displayBlock = `
             <div class="subgroup" data-section-key="shape_display">
@@ -10426,6 +10328,7 @@ class CompositionBuilderApp {
     }
 
     onPreviewPointerDown(e) {
+        if (this.moveControl?.axis && this.compositionTool === "move") return;
         if (this.previewDistanceTool?.isActive()) return;
         if (e.button !== 0) return;
         this.selectPointerId = e.pointerId;
@@ -10455,6 +10358,7 @@ class CompositionBuilderApp {
         const dy = Math.abs(this.selectState.y1 - this.selectState.y0);
         if (dx >= 3 || dy >= 3) this.selectState.moved = true;
         if (this.selectState.moved) {
+            if (this.compositionTool === "move") this.setCompositionTool("select");
             this.controls.enabled = false;
             this.applySelectBoxRect(this.getSelectionRectFromState(this.selectState), this.selectState.hostRect);
         }
@@ -10481,8 +10385,14 @@ class CompositionBuilderApp {
             const rect = this.getSelectionRectFromState(sel);
             this.selectCardsByClientRect(rect, sel.append);
         } else {
-            const picked = this.pickCardAtClientPoint(sel.x1, sel.y1);
-            if (picked) this.selectCardById(picked, sel.append);
+            const picked = this.pickPreviewPointAtClientPoint(sel.x1, sel.y1);
+            if (picked?.ownerId) {
+                const card = this.getCardById(picked.ownerId);
+                if (card) card.viewPath = this.previewLevelPaths?.[picked.index]?.at(-1)?.slice() || [];
+                this.selectCardById(picked.ownerId, sel.append);
+                this.setEditorWorkspaceView("cards");
+                this.renderCards();
+            }
             else if (!sel.append) {
                 this.selectCards([], false);
             }
@@ -10745,6 +10655,66 @@ class CompositionBuilderApp {
             verticalResizer.style.display = "none";
         }
 
+        const inspectorResizer = this.dom.inspectorResizer;
+        if (inspectorResizer && this.dom.inspectorPanel) {
+            const setWidth = (width) => {
+                this.state.settings.compositionInspectorWidth = clamp(width, 320, this.getInspectorMaxWidth());
+                this.onResize();
+            };
+            inspectorResizer.addEventListener("pointerdown", (event) => {
+                if (event.button !== 0 || window.innerWidth <= 1100) return;
+                event.preventDefault();
+                const startX = event.clientX;
+                const startWidth = this.dom.inspectorPanel.getBoundingClientRect().width;
+                const savedWidth = this.state.settings.compositionInspectorWidth;
+                inspectorResizer.setPointerCapture(event.pointerId);
+                const move = (next) => setWidth(startWidth + startX - next.clientX);
+                const finish = (next) => {
+                    inspectorResizer.removeEventListener("pointermove", move);
+                    inspectorResizer.removeEventListener("pointerup", finish);
+                    inspectorResizer.removeEventListener("pointercancel", cancel);
+                    inspectorResizer.removeEventListener("lostpointercapture", cancel);
+                    document.removeEventListener("keydown", escape);
+                    if (inspectorResizer.hasPointerCapture(event.pointerId)) {
+                        inspectorResizer.releasePointerCapture(event.pointerId);
+                    }
+                    if (next?.type === "pointerup") this.scheduleSave();
+                };
+                const cancel = () => {
+                    this.state.settings.compositionInspectorWidth = savedWidth;
+                    this.onResize();
+                    finish();
+                };
+                const escape = (next) => {
+                    if (next.key === "Escape") {
+                        next.preventDefault();
+                        next.stopImmediatePropagation();
+                        cancel();
+                    }
+                };
+                inspectorResizer.addEventListener("pointermove", move);
+                inspectorResizer.addEventListener("pointerup", finish);
+                inspectorResizer.addEventListener("pointercancel", cancel);
+                inspectorResizer.addEventListener("lostpointercapture", cancel);
+                document.addEventListener("keydown", escape);
+            });
+            inspectorResizer.addEventListener("keydown", (event) => {
+                if (window.innerWidth <= 1100) return;
+                const width = this.dom.inspectorPanel.getBoundingClientRect().width;
+                const step = event.shiftKey ? 40 : 10;
+                const next = { ArrowLeft: width + step, ArrowRight: width - step,
+                    Home: 320, End: this.getInspectorMaxWidth() }[event.key];
+                if (next === undefined) return;
+                event.preventDefault();
+                setWidth(next);
+                this.scheduleSave();
+            });
+        }
+    }
+
+    getInspectorMaxWidth() {
+        // Leave room for the preview and the 16px splitter.
+        return Math.max(320, Math.min(960, (this.dom.previewWorkbench?.clientWidth || 0) - 296));
     }
 
     applySplitSizesFromSettings() {
@@ -10763,6 +10733,14 @@ class CompositionBuilderApp {
         if (this.dom.compositionSideWorkbench) {
             const layerW = clamp(num(this.state.settings.compositionLayerWidth || 300), 260, 420);
             this.dom.compositionSideWorkbench.style.setProperty("--composition-layers-width", `${layerW}px`);
+        }
+        if (this.dom.previewWorkbench && this.dom.inspectorResizer) {
+            const maxWidth = this.getInspectorMaxWidth();
+            const width = clamp(num(this.state.settings.compositionInspectorWidth || 480), 320, maxWidth);
+            this.dom.previewWorkbench.style.setProperty("--inspector-width", `${width}px`);
+            this.dom.inspectorResizer.setAttribute("aria-valuemin", "320");
+            this.dom.inspectorResizer.setAttribute("aria-valuemax", String(Math.round(maxWidth)));
+            this.dom.inspectorResizer.setAttribute("aria-valuenow", String(Math.round(width)));
         }
     }
 
@@ -11591,6 +11569,12 @@ class CompositionBuilderApp {
         })) return;
         if (this.isEditableTarget(e.target)) return;
         if (modalOpen) return;
+        if (e.code === "KeyV" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat
+            && this.getTreeTarget() && this.editorWorkspaceView !== "project") {
+            e.preventDefault();
+            this.setCompositionTool("move");
+            return;
+        }
         if (hit("switchEditor")) {
             e.preventDefault();
             this.switchPage("editor");
@@ -12827,7 +12811,7 @@ class CompositionBuilderApp {
         if (card.bindMode === "point") {
             return `PointsBuilder().addPoint(${relExpr(card.point.x, card.point.y, card.point.z)})`;
         }
-        return this.emitBuilderExprFromState(card.builderState);
+        return translatedBuilderExpression(this.emitBuilderExprFromState(card.builderState), card);
     }
 
     emitBuilderExprFromState(builderState) {
@@ -13635,6 +13619,7 @@ installCompositionPresetMethods(CompositionBuilderApp, {
     findCompositionNestedShapePaths
 });
 
+installCompositionTreeMethods(CompositionBuilderApp);
 const app = new CompositionBuilderApp();
 try {
     const perfDebug = new URLSearchParams(globalThis?.location?.search || "").has("__perfDebug");

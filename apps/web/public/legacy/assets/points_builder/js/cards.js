@@ -959,8 +959,8 @@ function select(options, value, onChange) {
         const pickBtn = document.createElement("button");
         pickBtn.type = "button";
         pickBtn.className = "iconbtn vec3-pick-btn no-drag";
-        pickBtn.title = "拾取坐标";
-        pickBtn.setAttribute("aria-label", "拾取坐标");
+        pickBtn.title = "使用三轴手柄移动坐标";
+        pickBtn.setAttribute("aria-label", "移动坐标");
         pickBtn.textContent = "⌖";
         pickBtn.addEventListener("pointerdown", (ev) => {
             ev.preventDefault();
@@ -3635,6 +3635,19 @@ export function initCardSystem(ctx = {}) {
                 body.appendChild(row("axis", makeVec3Editor(p, "", rebuildPreviewAndKotlin, "axis")));
                 break;
 
+            case "affine_transform": {
+                const matrix = p.matrix || (p.matrix = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+                for (const [label, column] of [["X 轴", 0], ["Y 轴", 4], ["Z 轴", 8], ["位置", 12]]) {
+                    const draft = { x: matrix[column], y: matrix[column + 1], z: matrix[column + 2] };
+                    body.appendChild(row(label, makeVec3Editor(draft, "", () => {
+                        matrix[column] = draft.x;
+                        matrix[column + 1] = draft.y;
+                        matrix[column + 2] = draft.z;
+                        rebuildPreviewAndKotlin();
+                    }, "axis")));
+                }
+                break;
+            }
             case "scale":
                 body.appendChild(row("factor", inputNum(p.factor, v => {
                     p.factor = v;

@@ -1,5 +1,7 @@
 export function initGlobalShortcuts(ctx = {}) {
     const {
+        activateGizmoTool,
+        activatePointSelection,
         handleHotkeyCaptureKeydown,
         btnSaveJson,
         getRotateMode,
@@ -81,8 +83,6 @@ export function initGlobalShortcuts(ctx = {}) {
         setTransformAxisConstraint,
         getTransformConstraintOperation,
         cancelActiveTransformOperation,
-        resetOffsetForTargetIds,
-        resetOffsetForGuideId,
         startOffsetMode,
         getSelectedReferenceGuideId,
         addKindInContext,
@@ -193,6 +193,16 @@ export function initGlobalShortcuts(ctx = {}) {
             if (offsetMode) {
                 e.preventDefault();
                 if (typeof stopOffsetMode === "function") stopOffsetMode();
+                return;
+            }
+            if (linePickMode) {
+                e.preventDefault();
+                if (typeof stopLinePick === "function") stopLinePick();
+                return;
+            }
+            if (pointPickMode) {
+                e.preventDefault();
+                if (typeof stopPointPick === "function") stopPointPick();
                 return;
             }
             if (hkModal && !hkModal.classList.contains("hidden")) {
@@ -467,6 +477,10 @@ export function initGlobalShortcuts(ctx = {}) {
             if (hkModal && !hkModal.classList.contains("hidden") && typeof hideHotkeysModal === "function") hideHotkeysModal();
             if (settingsModal && !settingsModal.classList.contains("hidden") && typeof hideSettingsModal === "function") hideSettingsModal();
             if (rotateMode && typeof stopRotateMode === "function") stopRotateMode({ silent: true });
+            if (typeof getBezierCreateState === "function" && getBezierCreateState()
+                && typeof stopBezierCreate === "function") {
+                stopBezierCreate();
+            }
 
             if (linePickMode && linePickType === "line") {
                 if (typeof stopLinePick === "function") stopLinePick();
@@ -485,6 +499,10 @@ export function initGlobalShortcuts(ctx = {}) {
             if (hkModal && !hkModal.classList.contains("hidden") && typeof hideHotkeysModal === "function") hideHotkeysModal();
             if (settingsModal && !settingsModal.classList.contains("hidden") && typeof hideSettingsModal === "function") hideSettingsModal();
             if (rotateMode && typeof stopRotateMode === "function") stopRotateMode({ silent: true });
+            if (typeof getBezierCreateState === "function" && getBezierCreateState()
+                && typeof stopBezierCreate === "function") {
+                stopBezierCreate();
+            }
 
             if (linePickMode && linePickType === "dotted_line") {
                 if (typeof stopLinePick === "function") stopLinePick();
@@ -503,6 +521,10 @@ export function initGlobalShortcuts(ctx = {}) {
             if (hkModal && !hkModal.classList.contains("hidden") && typeof hideHotkeysModal === "function") hideHotkeysModal();
             if (settingsModal && !settingsModal.classList.contains("hidden") && typeof hideSettingsModal === "function") hideSettingsModal();
             if (rotateMode && typeof stopRotateMode === "function") stopRotateMode({ silent: true });
+            if (typeof getBezierCreateState === "function" && getBezierCreateState()
+                && typeof stopBezierCreate === "function") {
+                stopBezierCreate();
+            }
 
             if (linePickMode && linePickType === "triangle") {
                 if (typeof stopLinePick === "function") stopLinePick();
@@ -522,9 +544,13 @@ export function initGlobalShortcuts(ctx = {}) {
             if (hkModal && !hkModal.classList.contains("hidden") && typeof hideHotkeysModal === "function") hideHotkeysModal();
             if (settingsModal && !settingsModal.classList.contains("hidden") && typeof hideSettingsModal === "function") hideSettingsModal();
             if (rotateMode && typeof stopRotateMode === "function") stopRotateMode({ silent: true });
-            // E 点拾取与 W 钢笔创建是独立工具；切换到 E 时先退出 W，避免画布事件被 W 抢走。
+            // 点移动与钢笔创建是独立工具；切换时先退出钢笔，避免画布事件被抢走。
             if (typeof getBezierCreateState === "function" && getBezierCreateState() && typeof stopBezierCreate === "function") {
                 stopBezierCreate();
+            }
+            if (typeof activatePointSelection === "function") {
+                activatePointSelection();
+                return;
             }
             if (pointPickMode) {
                 if (typeof stopPointPick === "function") stopPointPick();
@@ -544,6 +570,10 @@ export function initGlobalShortcuts(ctx = {}) {
             if (linePickMode && typeof stopLinePick === "function") stopLinePick();
             if (pointPickMode && typeof stopPointPick === "function") stopPointPick();
             if (offsetMode && typeof stopOffsetMode === "function") stopOffsetMode();
+            if (typeof getBezierCreateState === "function" && getBezierCreateState()) {
+                if (!e.repeat && typeof stopBezierCreate === "function") stopBezierCreate({ keepGuide: true });
+                return;
+            }
             if (typeof startBezierCreate === "function") startBezierCreate();
             return;
         }
@@ -615,6 +645,10 @@ export function initGlobalShortcuts(ctx = {}) {
             if (typeof togglePointPickCallbackRotate === "function" && togglePointPickCallbackRotate()) {
                 return;
             }
+            if (typeof activateGizmoTool === "function") {
+                activateGizmoTool("rotate");
+                return;
+            }
             if (offsetMode) {
                 if (typeof stopOffsetMode === "function") stopOffsetMode();
                 return;
@@ -637,29 +671,6 @@ export function initGlobalShortcuts(ctx = {}) {
             if (typeof focusCardById === "function") focusCardById(targetId, false, false, true);
             if (typeof startBezierRotateMode === "function" && startBezierRotateMode(targetId)) return;
             if (typeof addRotateForTargetIds === "function") addRotateForTargetIds(selectedIds.length > 1 ? selectedIds : [targetId]);
-            return;
-        }
-        if (e.code === "KeyV" && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
-            if ((modal && !modal.classList.contains("hidden")) || (hkModal && !hkModal.classList.contains("hidden"))) return;
-            e.preventDefault();
-            if (offsetMode && typeof stopOffsetMode === "function") stopOffsetMode();
-            const guideId = typeof getSelectedReferenceGuideId === "function"
-                ? getSelectedReferenceGuideId()
-                : "";
-            if (guideId && typeof resetOffsetForGuideId === "function") {
-                resetOffsetForGuideId(guideId);
-                return;
-            }
-            let targetId = (typeof getFocusedNodeId === "function") ? getFocusedNodeId() : null;
-            let selectedIds = [];
-            if (typeof getCardSelectionIds === "function") {
-                const sel = getCardSelectionIds();
-                if (sel && sel.size) selectedIds = Array.from(sel).filter(Boolean);
-                if (!targetId && selectedIds.length) targetId = selectedIds[0];
-            }
-            if (!targetId || typeof resetOffsetForTargetIds !== "function") return;
-            if (typeof focusCardById === "function") focusCardById(targetId, false, false, true);
-            resetOffsetForTargetIds(selectedIds.length > 1 ? selectedIds : [targetId]);
             return;
         }
         if (hotkeyMatchEvent(e, hotkeys.actions.triggerFocusedLocalRotate)) {
@@ -693,6 +704,10 @@ export function initGlobalShortcuts(ctx = {}) {
         if (hotkeyMatchEvent(e, hotkeys.actions.triggerFocusedMove)) {
             if ((modal && !modal.classList.contains("hidden")) || (hkModal && !hkModal.classList.contains("hidden"))) return;
             e.preventDefault();
+            if (typeof activateGizmoTool === "function") {
+                activateGizmoTool("translate");
+                return;
+            }
             if (rotateMode) {
                 if (typeof stopRotateMode === "function") stopRotateMode({ silent: true });
                 return;
@@ -706,6 +721,10 @@ export function initGlobalShortcuts(ctx = {}) {
                 if (typeof cancelPointPick === "function") cancelPointPick();
                 else if (typeof stopPointPick === "function") stopPointPick();
                 return;
+            }
+            if (typeof getBezierCreateState === "function" && getBezierCreateState()
+                && typeof stopBezierCreate === "function") {
+                stopBezierCreate();
             }
             const activeTransform = typeof getTransformConstraintOperation === "function"
                 ? getTransformConstraintOperation()

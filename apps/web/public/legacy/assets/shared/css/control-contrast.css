@@ -1,0 +1,54 @@
+/*
+ * Loaded after page/material styles by the project editors. Keep semantic
+ * button fills and ink together; generic surface rules must not split the pair.
+ * Bezier and the independently maintained Emitter layout do not opt in here.
+ */
+body[data-theme="dark-1"] {
+    --card2: #151d26;
+    --muted: #b7c4d3;
+    --muted2: #a6b5c7;
+    --accent-ink: #171513;
+    --danger-ink: #171513;
+}
+
+body[data-theme="light-1"] {
+    --card2: #edf2f7;
+    --muted: #4f5c69;
+    --muted2: #586573;
+    --accent-ink: #171513;
+    --danger-ink: #171513;
+}
+
+body[data-theme^="glass-dark-"] {
+    --glass-muted2: #a6b5c7;
+    --danger-ink: #171513;
+}
+
+body[data-theme^="glass-light-"] {
+    --glass-muted2: #4f5c69;
+    --danger: #b5473c;
+    --danger-ink: #ffffff;
+}
+
+body[data-theme] :is(.btn.primary, button.btn.primary, .tab.active, .config-tab.active, .right-tab.active),
+body[data-theme] :is(.btn.primary, button.btn.primary, .tab.active, .config-tab.active, .right-tab.active):hover {
+    background: var(--accent);
+    color: var(--accent-ink);
+    border-color: var(--accent);
+}
+
+body[data-theme] :is(.btn.danger, button.btn.danger),
+body[data-theme] :is(.btn.danger, button.btn.danger):hover {
+    background: var(--danger);
+    color: var(--danger-ink);
+    border-color: var(--danger);
+}
+
+body[data-theme] :is(.settings-label, .settings-panel-title, .settings-toggle, .chk) {
+    color: var(--text);
+}
+
+body[data-theme] :is(.btn, .tab, .config-tab, .right-tab):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+}

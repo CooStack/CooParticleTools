@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { readAffineMatrix, affineKotlin } from "./affine-transform.js";
 import { sampleAdaptiveBezierNodes, sampleAdaptiveCubic } from "./bezier-sampling.js?v=20260826_1";
 
 export function createKindDefs(ctx) {
@@ -680,6 +681,21 @@ export function createKindDefs(ctx) {
     // KIND
     // -------------------------
     const KIND = {
+        affine_transform: {
+            title: "三维变换",
+            desc: "平移、旋转与非均匀缩放",
+            defaultParams: { matrix: new THREE.Matrix4().toArray() },
+            apply(ctx, node) {
+                const matrix = readAffineMatrix(node.params.matrix);
+                mapAllPointSets(ctx, (point) => {
+                    const next = new THREE.Vector3(point.x, point.y, point.z).applyMatrix4(matrix);
+                    return { ...point, x: next.x, y: next.y, z: next.z };
+                });
+            },
+            kotlin(node) {
+                return affineKotlin(node.params.matrix, U.fmt);
+            }
+        },
         axis: {
             title: "axis(对称轴)",
             desc: "设置旋转轴（axis），不新增点",

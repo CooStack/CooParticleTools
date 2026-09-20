@@ -75,13 +75,13 @@ test('composition prefers the global store over the theme saved in the project',
 });
 
 test('the shell picker follows a theme changed inside a builder', async () => {
-  const workbench = await read('../src/pages/WorkbenchPage.vue');
+  const workbench = await read('../src/components/AppearancePreferences.vue');
   assert.match(workbench, /watchAppTheme\(/);
   // The hook disposes several subscriptions (theme watch, theme applied, glass
   // surface), so assert the disposer is called rather than pinning the arrow's
   // exact shape — the previous single-expression form went stale silently.
   assert.match(workbench, /onBeforeUnmount\(/);
-  assert.match(workbench, /disposeThemeWatch\(\);/);
+  assert.match(workbench, /disposers\.forEach\(\(dispose\) => dispose\(\)\)/);
 });
 
 test('the flat backdrop does not !important over the glass field', async () => {
@@ -119,6 +119,7 @@ test('the emitter page themes from the shared store, not the project file', asyn
   assert.doesNotMatch(source, /:data-theme="project\.settings\.theme"/);
   assert.match(source, /const appTheme = ref\(readAppTheme\(\)\)/);
   assert.match(source, /watchAppTheme\(/);
+  assert.match(source, /onAppThemeChange\(adoptAppTheme\)/);
   // The settings modal publishes upward rather than mutating the project.
   assert.match(source, /@update-theme="appTheme = \$event"/);
 

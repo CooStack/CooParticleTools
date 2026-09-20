@@ -1,4 +1,6 @@
 import { curveToKotlin, sampleLifecycleCurve } from './curves.js';
+import { collectPathErrors, gpuSign } from './path.js';
+import { hasPathScope, pathCommandArgs, emitPathDeclarations, cpuCommandScope, scopedGpuForceLines } from './path-codegen.js';
 import {
   TEXTURE_SHEET_OPTIONS,
   normalizeGeneratorProject
@@ -117,6 +119,19 @@ function vectorExpr(bindingResolver, card, path, value = {}, vec3Type = 'Vec3') 
   const binding = resolveBindingRef(bindingResolver, card, path, 'Vec3');
   if (binding?.value?.type === 'Vec3') return mapVec3Expression(binding.name, vec3Type);
   return `${vec3Type}(${numberExpr(bindingResolver, card, `${path}.x`, value.x)}, ${numberExpr(bindingResolver, card, `${path}.y`, value.y)}, ${numberExpr(bindingResolver, card, `${path}.z`, value.z)})`;
+}
+
+function pathExpressions(bindingResolver, card, vectorType) {
+  return {
+    number: (path, value) => numberExpr(bindingResolver, card, path, value),
+    vector: (path, value, fallback) => {
+      const binding = resolveBindingRef(bindingResolver, card, path, 'Vec3');
+      if (binding) return mapVec3Expression(binding.name, vectorType);
+      if (!['x', 'y', 'z'].some(axis => card.bindings?.[`${path}.${axis}`])) return fallback;
+      return `${vectorType}(${['x', 'y', 'z'].map(axis => card.bindings?.[`${path}.${axis}`]
+        ? numberExpr(bindingResolver, card, `${path}.${axis}`, value[axis]) : `${fallback}.${axis}`).join(', ')})`;
+    }
+  };
 }
 
 function relativeExpr(bindingResolver, card, path, value = {}) {
@@ -685,7 +700,8 @@ function emitCommandQueueDeclarations(project, vec3Type, inlineGravity = false) 
   queues.forEach(({ queue, index }) => {
     lines.push(`private val commandQueue${index + 1} = ParticleCommandQueue()`);
     queue.commands.filter((command) => command.enabled !== false).forEach((command) => {
-      lines.push(`    .add(${commandToKotlin(command, vec3Type, inlineGravity)}) { _, particle -> particle.currentAge >= ${fmtI(command.tick)} }`);
+      const scope = cpuCommandScope(project, command);
+      lines.push(`    .add(${commandToKotlin(command, vec3Type, inlineGravity)}) { ${scope ? 'data' : '_'}, particle -> particle.currentAge >= ${fmtI(command.tick)}${scope ? ` && ${scope}` : ''} }`);
     });
     lines.push('');
   });
@@ -955,15 +971,24 @@ function cparticleSelectorToKotlin(selector, constantMaps) {
   return '';
 }
 
-function emitCParticleForceCommands(project, target, constantMaps) {
+function emitCParticleForceCommands(project, target, constantMaps, bindingResolver) {
   const commands = enabledForceCommands(project);
-  if (!commands.length) return '';
+  const pathCards = project.emitters.filter((c) => c.enabled !== false);
+  if (!commands.length && !pathCards.some((c) => c.useGPU && c.path.enabled)) return '';
   const lines = ['override fun submitCParticleForces(sink: CParticleForceSink) {'];
+  if (pathCards.some(card => Object.entries(card.bindings || {}).some(([key, value]) => key.startsWith('path.') && /\bprogress\b/.test(value)))) {
+    lines.push(`    val progress = (tick.toDouble() / ${fmtD(Math.max(1, Number(project.rootLifecycle?.maxTick) || 1))}).coerceIn(0.0, 1.0)`);
+  }
   for (const command of commands) {
     const force = cparticleForceToKotlin(project, command, target);
     const selector = cparticleSelectorToKotlin(command.selector, constantMaps);
-    lines.push(`    sink.submit(${force}${selector ? `, ${selector}` : ''})`);
+    const scoped = scopedGpuForceLines(project, command, force);
+    if (scoped) lines.push(...scoped);
+    else lines.push(`    sink.submit(${force}${selector ? `, ${selector}` : ''})`);
   }
+  pathCards.forEach((card, i) => {
+    if (card.useGPU && card.path.enabled) lines.push(`    sink.submit(CParticleForce.Path(${pathCommandArgs(card.path, i + 1, target.vec3Type, pathExpressions(bindingResolver, card, target.vec3Type))}), CParticleSelector.SignEquals(${gpuSign(project, card)}))`);
+  });
   lines.push('}');
   return lines.join('\n');
 }
@@ -1067,7 +1092,9 @@ function emitDoTick(project, vec3Type = 'Vec3') {
   const source = String(project?.doTick?.source || '').trim();
   const variables = Array.isArray(project?.parameters?.variables) ? project.parameters.variables : [];
   const automations = variables.filter((item) => item?.automation?.enabled && ['Int', 'Long', 'Float', 'Double'].includes(item?.type) && isGeneratorValueName(item?.name));
-  if (!source && !automations.length) return ['    override fun doTick() {', '    }'];
+  const dynamicPaths = project.emitters.filter(card => card.enabled !== false)
+    .flatMap((card, index) => card.path.enabled && Object.keys(card.bindings || {}).some(key => key.startsWith('path.points.')) ? [index + 1] : []);
+  if (!source && !automations.length && !dynamicPaths.length) return ['    override fun doTick() {', '    }'];
   const lines = ['    override fun doTick() {'];
   const needsLifecycleProgress = /\bprogress\b/.test(source)
     || automations.some((item) => item.automation.source !== 'variable' || !isGeneratorValueName(item.automation.sourceVariable));
@@ -1108,6 +1135,7 @@ function emitDoTick(project, vec3Type = 'Vec3') {
     }
   }
   automations.forEach((item) => lines.push(`        ${automationValueExpr(item, item.automation)}`));
+  dynamicPaths.forEach(index => lines.push(`        particlePath${index}()`));
   lines.push('    }');
   return lines;
 }
@@ -1215,6 +1243,9 @@ function createEmitterVariablePlan(project, cards) {
     `${kind}${index + 1}`
   );
   const usedClassNames = new Set(emitterReservedNames);
+  usedClassNames.add('particleOwners');
+  cards.forEach((_, index) => ['particlePath', 'particlePathGeometry', 'particlePathSlot', 'particlePathBuilt']
+    .forEach((prefix) => usedClassNames.add(`${prefix}${index + 1}`)));
   for (const item of [
     ...(project.parameters?.variables || []),
     ...(project.parameters?.constants || [])
@@ -1532,7 +1563,7 @@ function emitEmitterBlock(bindingResolver, card, index, target, variables, const
   if (usesDataColorCurve(card)) {
     lines.push(`                    colorCurve = ${cparticleColorCurveExpr(bindingResolver, card, dataVar)}`);
   }
-  lines.push('                } to rel');
+  lines.push(`                }${variables.trackPathOwner ? `.also { particleOwners[it] = ${n} }` : ''} to rel`);
   lines.push('            }');
   lines.push('    )');
   lines.push('}');
@@ -1599,7 +1630,8 @@ function emitLifecycleAction(
     .filter(({ card }) => !card.useGPU && cardHasCpuLifecycle(card));
   const gravityLines = emitEmitterGravityApplication(project, bindingResolver);
   const commandLines = includeCommandQueues ? emitCommandQueueApplication(project) : [];
-  const hasCpuWork = lifecycleCards.length || gravityLines.length || commandLines.length;
+  const cpuPaths = enabled.map((card, index) => ({ card, index })).filter(({ card }) => !card.useGPU && card.path.enabled);
+  const hasCpuWork = lifecycleCards.length || gravityLines.length || commandLines.length || cpuPaths.length;
   if (!hasCpuWork && enabled.length && enabled.every((card) => card.useGPU)) return '';
   const lines = [];
   lines.push('override fun singleParticleAction(');
@@ -1629,6 +1661,7 @@ function emitLifecycleAction(
       .replace(/\bprogress\b/g, 'particleSpawnProgress');
     lines.push(`    val emitter${index + 1}BaseAlpha = (${alpha} / 100.0)`);
   });
+  if (hasPathScope(project)) lines.push('    val particleOwner = particleOwners[data]');
   lines.push('    controler.addPreTickAction {');
   if (lifecycleCards.length) {
     lines.push(`        val lifeProgress = if (this.${target.lifetimeProperty} <= 0) 1.0 else (this.currentAge.toDouble() / this.${target.lifetimeProperty}.toDouble()).coerceIn(0.0, 1.0)`);
@@ -1636,6 +1669,9 @@ function emitLifecycleAction(
   if (projectBindingsUseProgress(project)) lines.push(...emitterProgressKotlin(project, 8));
   lines.push(...gravityLines);
   lines.push(...commandLines);
+  cpuPaths.forEach(({ card, index }) => {
+    lines.push(`        if (particleOwner == ${index + 1}) ParticlePathCommand(${pathCommandArgs(card.path, index + 1, target.vec3Type, pathExpressions(bindingResolver, card, target.vec3Type))}).execute(data, this)`);
+  });
   if (lifecycleCards.length) {
     lines.push('        when (data.sign) {');
     const emittedSigns = new Set();
@@ -1736,7 +1772,7 @@ export function generateEmitterScript(project) {
 
 export function generateEmitterKotlin(rawProject) {
   const project = normalizeGeneratorProject(rawProject);
-  const compatibilityErrors = collectCParticleCompatibilityErrors(project);
+  const compatibilityErrors = [...collectCParticleCompatibilityErrors(project), ...collectPathErrors(project)];
   if (compatibilityErrors.length) {
     throw new Error(compatibilityErrors.join('\n'));
   }
@@ -1780,7 +1816,9 @@ export function generateEmitterKotlin(rawProject) {
     card.useGPU && colorCurveEnabled(card) && card.curves.color.mode === 'bezier'
   ));
   const forceCommands = enabledForceCommands(project);
-  const hasForceCommands = forceCommands.length > 0;
+  const hasPaths = enabledEmitters.some((c) => c.path.enabled);
+  const hasGpuPaths = enabledEmitters.some((c) => c.useGPU && c.path.enabled);
+  const hasForceCommands = forceCommands.length > 0 || hasGpuPaths;
   const forceTypes = new Set(forceCommands.map((command) => command.force?.type));
   const hasForceSelectors = forceCommands.some((command) => command.selector?.type && command.selector.type !== 'All');
   const falloffForceTypes = new Set([
@@ -1852,7 +1890,10 @@ export function generateEmitterKotlin(rawProject) {
     lines.push('import cn.coostack.cooparticlesapi.cparticle.force.CParticleForce');
     lines.push('import cn.coostack.cooparticlesapi.cparticle.force.CParticleForceSink');
   }
-  if (hasForceSelectors) lines.push('import cn.coostack.cooparticlesapi.cparticle.force.CParticleSelector');
+  if (hasForceSelectors || hasGpuPaths || (hasGpuEmitters && hasPathScope(project))) lines.push('import cn.coostack.cooparticlesapi.cparticle.force.CParticleSelector');
+  if (hasPaths) lines.push('import cn.coostack.cooparticlesapi.cparticle.path.*');
+  if (enabledEmitters.some((c) => c.path.enabled && c.path.binding)) lines.push('import org.joml.Matrix4f');
+  if (hasPathScope(project)) lines.push('import java.util.WeakHashMap');
   if (hasFalloffForces) {
     lines.push('import cn.coostack.cooparticlesapi.cparticle.force.CParticleFalloff');
     lines.push('import cn.coostack.cooparticlesapi.cparticle.force.CParticleFalloffShape');
@@ -1893,13 +1934,14 @@ export function generateEmitterKotlin(rawProject) {
   lines.push('');
   lines.push('@CooAutoRegister');
   lines.push(`class ${className}(pos: ${target.vec3Type}, world: ${target.worldType}?) : ${baseClass}(pos, world) {`);
+  if (hasPathScope(project)) lines.push(indent(emitPathDeclarations(project, target.vec3Type, (card) => pathExpressions(bindingResolver, card, target.vec3Type)), 4), '');
   const cparticleConstants = emitCParticleConstants(project, constantMaps, pointsBuilderConstants, pointsBuilderDeclarations);
   if (cparticleConstants) {
     lines.push(indent(cparticleConstants, 4));
     lines.push('');
   }
   if (hasForceCommands) {
-    lines.push(indent(emitCParticleForceCommands(project, target, constantMaps), 4));
+    lines.push(indent(emitCParticleForceCommands(project, target, constantMaps, bindingResolver), 4));
     lines.push('');
   }
   const parameterDeclarations = emitProjectParameterDeclarations(project, target.vec3Type);
@@ -1970,7 +2012,7 @@ export function generateEmitterKotlin(rawProject) {
       card,
       index,
       target,
-      emitterVariablePlan[index],
+      { ...emitterVariablePlan[index], trackPathOwner: hasPathScope(project) && !card.useGPU },
       constantMaps,
       lifecyclePlan.singleEmissionTicks[index],
       emitterPointsBuilderParts[index]

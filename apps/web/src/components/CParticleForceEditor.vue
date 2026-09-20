@@ -10,9 +10,9 @@
     </div>
 
     <section class="editor-section">
-      <CollapsibleCard v-for="(command, index) in project.forceCommands" :key="command.id" class="command-card" :title="command.label || command.force.type">
+      <CollapsibleCard v-for="{ command, index } in visibleCommands" :key="command.id" class="command-card" :title="command.label || command.force.type">
         <template #actions>
-          <label class="check-row"><input v-model="command.enabled" type="checkbox" />启用</label>
+          <label class="check-row" :title="pathLockReason(command)"><input v-model="command.enabled" type="checkbox" :disabled="!command.enabled && pathCommandScopes(project, command.id).some(c => !c.path.mutedCommandIds.includes(command.id))" />全局启用</label>
           <div class="inline-actions">
             <button class="icon-btn" type="button" aria-label="上移" :disabled="index === 0" @click="moveForceCommand(index, -1)">
               <svg viewBox="0 0 12 12" aria-hidden="true"><path d="m2.2 7.6 3.8-3.8 3.8 3.8" /></svg>
@@ -25,6 +25,7 @@
             </button>
           </div>
         </template>
+        <div v-if="pathLockReason(command)" class="compatibility-note">{{ pathLockReason(command) }}</div>
         <div class="grid2">
           <label class="field"><span>名称</span><input v-model="command.label" class="input" type="text" /></label>
           <label class="field"><span>Force 类型</span><select v-model="command.force.type" class="input force-select" @change="syncForceType(command)"><option v-for="item in forceTypes" :key="item.id" :value="item.id">{{ item.label }}</option></select></label>
@@ -93,6 +94,7 @@ import { computed } from 'vue';
 import GeneratorParameterValueEditor from './GeneratorParameterValueEditor.vue';
 import NumericInput from './NumericInput.vue';
 import CollapsibleCard from './CollapsibleCard.vue';
+import { pathCommandScopes } from '../modules/generator/path.js';
 import {
   CPARTICLE_FORCE_TYPE_OPTIONS,
   CPARTICLE_SELECTOR_OPTIONS,
@@ -106,14 +108,21 @@ import {
 } from '../modules/generator/parameter-values.js';
 
 const props = defineProps({
-  project: { type: Object, required: true }
+  project: { type: Object, required: true },
+  selectedId: { type: String, default: '' }
 });
+const visibleCommands = computed(() => props.project.forceCommands.map((command, index) => ({ command, index }))
+  .filter(({ command }) => !props.selectedId || command.id === props.selectedId));
 
 const forceTypes = CPARTICLE_FORCE_TYPE_OPTIONS;
 const selectorTypes = CPARTICLE_SELECTOR_OPTIONS;
 const errors = computed(() => collectCParticleForceErrors(props.project).filter((message) => !isMaskDefinitionError(message)));
 const warnings = computed(() => collectCParticleForceWarnings(props.project));
 const vectorItemCache = new WeakMap();
+function pathLockReason(command) {
+  const names = pathCommandScopes(props.project, command.id).map((c) => c.name);
+  return names.length ? `路径作用范围：${names.join('、')}。已确认停用的范围不会因全局启用而恢复；其他发射器仍可使用此命令。` : '';
+}
 
 function isMaskDefinitionError(message) {
   return message.startsWith('sign 标签')

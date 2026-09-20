@@ -1,4 +1,5 @@
-import { createLifecycleCurve, normalizeLifecycleCurve } from './curves.js';
+import { clampNumber, createLifecycleCurve, normalizeLifecycleCurve } from './curves.js';
+import { normalizeParticlePath, syncPathFacing } from './path.js';
 import { createPointsBuilderProject, normalizePointsBuilderProject } from '../pointsbuilder/defaults.js';
 import { THEME_OPTIONS, normalizeThemeId } from '../theme/options.js';
 import {
@@ -650,7 +651,7 @@ export function createGeneratorProject(overrides = {}) {
   return normalizeGeneratorProject({
     id: '',
     tool: 'generator',
-    schemaVersion: 13,
+    schemaVersion: 14,
     name: 'EmitterGenerator',
     description: '参数化粒子发射器生成器',
     ticksPerSecond: 20,
@@ -685,6 +686,9 @@ export function createGeneratorProject(overrides = {}) {
       showGrid: true,
       showAxes: true,
       showSkybox: true,
+      viewportToolbarOpacity: 72,
+      pathCtrlSnapStep: 0.1,
+      pathShiftSnapStep: 0.01,
       pointSize: 0.08,
       particleRenderScale: 1,
       theme: 'dark-1',
@@ -709,6 +713,9 @@ export function normalizeGeneratorProject(raw = {}) {
       showGrid: true,
       showAxes: true,
       showSkybox: true,
+      viewportToolbarOpacity: 72,
+      pathCtrlSnapStep: 0.1,
+      pathShiftSnapStep: 0.01,
       pointSize: 0.08,
       particleRenderScale: 1,
       theme: 'dark-1',
@@ -775,7 +782,7 @@ export function normalizeGeneratorProject(raw = {}) {
     : '';
   const normalized = {
     ...base,
-    schemaVersion: 13,
+    schemaVersion: 14,
     ticksPerSecond: clampInt(base.ticksPerSecond, 1, 200, 20),
     previewTicks: clampInt(base.previewTicks, 1, 2000, 120),
     leftTab: base.leftTab === 'gpu_commands'
@@ -806,6 +813,9 @@ export function normalizeGeneratorProject(raw = {}) {
       showGrid: base.settings.showGrid !== false,
       showAxes: base.settings.showAxes !== false,
       showSkybox: base.settings.showSkybox !== false,
+      viewportToolbarOpacity: clampNumber(base.settings.viewportToolbarOpacity, 25, 100, 72),
+      pathCtrlSnapStep: clampNumber(base.settings.pathCtrlSnapStep, 0.000001, 1000, 0.1),
+      pathShiftSnapStep: clampNumber(base.settings.pathShiftSnapStep, 0.000001, 1000, 0.01),
       pointSize: clampNumber(base.settings.pointSize, 0.01, 0.6, 0.08),
       particleRenderScale: clampNumber(base.settings.particleRenderScale, 0.05, 20, 1),
       theme: normalizeGeneratorTheme(base.settings.theme),
@@ -881,6 +891,7 @@ export function normalizeEmitterCard(raw = {}, index = 0, options = {}) {
     id: String(card.id || makeId('emitter')),
     name: String(card.name || `发射器 #${index + 1}`),
     enabled: card.enabled !== false,
+    path: normalizeParticlePath(card.path),
     useGPU: card.useGPU === true || options.legacyUseGPU === true,
     gpu: {
       updateMode: gpuSource.updateMode === 'dynamic'
@@ -1042,6 +1053,7 @@ export function normalizeEmitterCard(raw = {}, index = 0, options = {}) {
   if (next.particle.lifeMax < next.particle.lifeMin) next.particle.lifeMax = next.particle.lifeMin;
   if (next.particle.sizeMax < next.particle.sizeMin) next.particle.sizeMax = next.particle.sizeMin;
   if (next.particle.speedMax < next.particle.speedMin) next.particle.speedMax = next.particle.speedMin;
+  syncPathFacing(next);
   return next;
 }
 
@@ -1384,11 +1396,6 @@ function normalizeFiniteNumberCandidate(value, fallback = 0) {
   if (value === undefined) return fallback;
   const numeric = Number(value);
   return Number.isFinite(numeric) ? numeric : value;
-}
-
-function clampNumber(value, min, max, fallback = 0) {
-  const numeric = toNumber(value, fallback);
-  return Math.max(min, Math.min(max, numeric));
 }
 
 function clampInt(value, min, max, fallback = 0) {

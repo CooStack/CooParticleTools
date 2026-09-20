@@ -58,8 +58,8 @@ test('the app shell can pick and persist its own theme', async () => {
   const main = await read('../src/main.js');
   assert.match(main, /applyAppTheme\(\)/);
 
-  const workbench = await read('../src/pages/WorkbenchPage.vue');
-  assert.match(workbench, /rail-theme-select/);
+  const workbench = await read('../src/components/AppearancePreferences.vue');
+  assert.match(workbench, /aria-label="主题"/);
   assert.match(workbench, /writeAppTheme/);
 
   // Leaving a builder must hand the shell its own theme back, not clear it.

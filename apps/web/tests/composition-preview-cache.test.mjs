@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createExpressionRuntime } from '../public/legacy/assets/composition_builder/js/expression_runtime.js';
 import { computeAngleAnimatorAngle } from '../public/legacy/assets/composition_builder/js/preview_angle_animator.js';
+import { translatedPoint } from '../public/legacy/assets/composition_builder/js/translation.js';
 
 const sourceUrl = new URL(
   '../public/legacy/assets/composition_builder/js/preview_runtime_mixin.js',
@@ -18,13 +19,14 @@ const executableSource = source
     /^import\s+\*\s+as\s+THREE[^\n]*\n/,
     'const THREE = { BufferAttribute: class BufferAttribute { constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.needsUpdate = false; } } };\n'
   )
-  .replace(/^import\s+\{[\s\S]*?\}\s+from\s+"[^"]+";\r?\n/m, '')
+  .replace(/^import\s+\{[\s\S]*?\}\s+from\s+"[^"]+";\r?\n/gm, '')
   .replaceAll('import.meta.url', '"file:///preview_runtime_mixin.js"')
   .replace('export function installPreviewRuntimeMethods', 'function installPreviewRuntimeMethods');
 const installPreviewRuntimeMethods = new Function(
   'computeAngleAnimatorAngle',
+  'translatedPoint',
   `${executableSource}\nreturn installPreviewRuntimeMethods;`
-)(computeAngleAnimatorAngle);
+)(computeAngleAnimatorAngle, translatedPoint);
 
 class PreviewHarness {}
 

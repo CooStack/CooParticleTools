@@ -75,8 +75,12 @@ if (-not $SkipInstall) {
   }
 }
 
-$electronPackage = Get-Content (Join-Path $electronRoot "package.json") -Raw | ConvertFrom-Json
-$artifactName = "CooParticlesAPI-Tools-$($electronPackage.version)-Setup.exe"
+$rootPackage = Get-Content (Join-Path $repoRoot "package.json") -Raw | ConvertFrom-Json
+$releaseVersion = [string]$rootPackage.version
+if ([string]::IsNullOrWhiteSpace($releaseVersion)) {
+  throw "Release version is missing from $repoRoot\package.json."
+}
+$artifactName = "CooParticlesAPI-Tools-$releaseVersion-Setup.exe"
 $artifact = Join-Path $repoRoot "dist\windows\$artifactName"
 $buildStartedAt = Get-Date
 

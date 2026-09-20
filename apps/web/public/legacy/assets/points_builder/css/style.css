@@ -55,19 +55,19 @@ body[data-theme^="light"] {
 }
 
 body[data-theme="dark-1"] {
-    --bg: #101317;
-    --panel: #171d23;
-    --panel2: #12171d;
-    --card: #1d242b;
-    --card2: #181f26;
-    --line: rgba(255, 255, 255, .08);
-    --line2: rgba(255, 255, 255, .14);
-    --text: rgba(236, 240, 245, .94);
-    --muted: rgba(152, 166, 181, .68);
-    --muted2: rgba(152, 166, 181, .44);
-    --accent: #8fa7b8;
-    --danger: #c96f62;
-    --ok: #b49363;
+    --bg: #0d1218;
+    --panel: #151b23;
+    --panel2: #11171e;
+    --card: #1a232d;
+    --card2: #151d26;
+    --line: rgba(214, 227, 240, .1);
+    --line2: rgba(214, 227, 240, .18);
+    --text: #ecf2f8;
+    --muted: #7f91a5;
+    --muted2: rgba(127, 145, 165, .54);
+    --accent: #8eadd6;
+    --danger: #dc7b72;
+    --ok: #7dc5a1;
     --input-bg: rgba(14, 18, 23, .72);
     --input-bg-focus: rgba(17, 22, 28, .84);
     --input-option-bg: #141a20;
@@ -146,19 +146,19 @@ body[data-theme="dark-3"] {
 }
 
 body[data-theme="light-1"] {
-    --bg: #edf1f4;
-    --panel: #f7f8fa;
-    --panel2: #eef1f4;
-    --card: #fbfcfd;
-    --card2: #eef2f5;
-    --line: rgba(79, 93, 109, .12);
-    --line2: rgba(79, 93, 109, .18);
-    --text: rgba(34, 42, 52, .92);
-    --muted: rgba(92, 103, 118, .64);
-    --muted2: rgba(92, 103, 118, .44);
-    --accent: #70879b;
-    --danger: #b36358;
-    --ok: #a07f52;
+    --bg: #eef3f8;
+    --panel: #f9fbfd;
+    --panel2: #e8eef5;
+    --card: #ffffff;
+    --card2: #f2f6fa;
+    --line: rgba(65, 84, 105, .14);
+    --line2: rgba(65, 84, 105, .22);
+    --text: #1d2936;
+    --muted: #5c6977;
+    --muted2: rgba(92, 105, 119, .5);
+    --accent: #7899bd;
+    --danger: #c5675d;
+    --ok: #3d9972;
     --input-bg: rgba(255, 255, 255, .85);
     --input-bg-focus: rgba(255, 255, 255, .92);
     --input-option-bg: #ffffff;
@@ -295,6 +295,92 @@ body {
     flex: 1 1 auto;
 }
 
+.points-tools {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: var(--gap);
+    padding: 6px 12px;
+    overflow-x: auto;
+    border-bottom: 1px solid var(--line);
+    background: color-mix(in srgb, var(--panel) 78%, transparent);
+    backdrop-filter: blur(14px) saturate(1.2);
+}
+
+.points-tools-group {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: 4px;
+}
+
+.points-tools-group + .points-tools-group {
+    border-left: 1px solid var(--line);
+    padding-left: var(--gap);
+}
+
+.points-selection-modes {
+    gap: 0;
+}
+
+.points-selection-modes .btn {
+    border-radius: 0;
+}
+
+.points-selection-modes .btn:first-child {
+    border-radius: var(--radius2) 0 0 var(--radius2);
+}
+
+.points-selection-modes .btn:last-child {
+    border-radius: 0 var(--radius2) var(--radius2) 0;
+}
+
+.points-tools .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 34px;
+    padding: 0 9px;
+    border-radius: var(--radius2);
+    white-space: nowrap;
+}
+
+.points-tools .btn[aria-pressed="true"],
+.points-tools .btn[aria-expanded="true"] {
+    color: var(--text);
+    background: color-mix(in srgb, var(--accent) 24%, var(--panel));
+    border-color: var(--accent);
+}
+
+.points-tools .btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+
+[data-tool-icon] {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 16px;
+    background: currentColor;
+    mask: var(--tool-icon) center / contain no-repeat;
+}
+
+[data-tool-icon="move"] { --tool-icon: url("../../shared/icons/lucide/move.svg"); }
+[data-tool-icon="rotate-cw"] { --tool-icon: url("../../shared/icons/lucide/rotate-cw.svg"); }
+[data-tool-icon="maximize"] { --tool-icon: url("../../shared/icons/lucide/maximize.svg"); }
+[data-tool-icon="waypoints"] { --tool-icon: url("../../shared/icons/lucide/waypoints.svg"); }
+[data-tool-icon="flip-horizontal"] { --tool-icon: url("../../shared/icons/lucide/flip-horizontal.svg"); }
+[data-tool-icon="repeat"] { --tool-icon: url("../../shared/icons/lucide/repeat.svg"); }
+[data-tool-icon="circle-dot"] { --tool-icon: url("../../shared/icons/lucide/circle-dot.svg"); }
+[data-tool-icon="minus"] { --tool-icon: url("../../shared/icons/lucide/minus.svg"); }
+[data-tool-icon="triangle"] { --tool-icon: url("../../shared/icons/lucide/triangle.svg"); }
+[data-tool-icon="spline"] { --tool-icon: url("../../shared/icons/lucide/spline.svg"); }
+[data-tool-icon="mouse-pointer-2"] { --tool-icon: url("../../shared/icons/lucide/mouse-pointer-2.svg"); }
+[data-tool-icon="ruler"] { --tool-icon: url("../../shared/icons/lucide/ruler.svg"); }
+[data-tool-icon="magnet"] { --tool-icon: url("../../shared/icons/lucide/magnet.svg"); }
+[data-tool-icon="settings-2"] { --tool-icon: url("../../shared/icons/lucide/settings-2.svg"); }
+
 .topbar-tools {
     display: flex;
     align-items: center;
@@ -336,6 +422,102 @@ body {
     font-size: 12px;
     font-weight: 800;
     color: rgba(255,255,255,.88);
+}
+
+.snap-tools-popover {
+    width: min(380px, calc(100vw - 20px));
+}
+
+.snap-mode-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.snap-mode-card-shell {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 8px;
+    min-height: 98px;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--card) 74%, transparent);
+    color: var(--text);
+    transition: background .15s ease, border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+}
+
+.snap-mode-card-shell:hover,
+.snap-mode-card-shell:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 52%, var(--line));
+    background: color-mix(in srgb, var(--accent) 11%, var(--card));
+    transform: translateY(-1px);
+}
+
+.snap-mode-card-shell.active {
+    border-color: color-mix(in srgb, var(--accent) 78%, var(--line));
+    background: color-mix(in srgb, var(--accent) 19%, var(--card));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent), inset 0 1px 0 rgba(255,255,255,.08);
+}
+
+.snap-mode-card {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+    font: inherit;
+    text-align: left;
+    transition: none;
+}
+
+.snap-mode-card:hover,
+.snap-mode-card:focus-visible {
+    border-color: transparent;
+    background: transparent;
+    outline: none;
+}
+
+.snap-mode-card:focus-visible {
+    outline: 2px solid color-mix(in srgb, var(--accent) 72%, transparent);
+    outline-offset: 3px;
+}
+
+.snap-mode-range {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding-top: 7px;
+    border-top: 1px solid color-mix(in srgb, var(--line) 88%, transparent);
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.snap-mode-range-input {
+    width: 74px;
+    height: 24px;
+    padding: 0 6px;
+    text-align: right;
+    font-size: 11px;
+}
+
+.snap-mode-card-title {
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.snap-mode-card-detail {
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.35;
 }
 
 .settings-block {
@@ -3537,10 +3719,16 @@ body.resizing-panels .panel.right {
     min-height: 34px;
     display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: 8px;
     padding: 8px 12px;
     border-bottom: 1px solid var(--line);
     color: var(--muted);
     font-size: 11px;
+}
+
+.instance-registry-status > span {
+    min-width: 0;
 }
 
 .instance-registry-list {
@@ -3551,16 +3739,6 @@ body.resizing-panels .panel.right {
     flex-direction: column;
     gap: 8px;
     padding: 10px 12px 12px;
-}
-
-.instance-registry-help {
-    flex: 0 0 auto;
-    padding: 7px 9px;
-    border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line));
-    border-radius: 6px;
-    color: var(--muted);
-    background: color-mix(in srgb, var(--accent) 7%, transparent);
-    font-size: 11px;
 }
 
 .instance-registry-item {
@@ -5149,6 +5327,27 @@ body.resizing-subblock-y * {
 }
 
 @media (max-width: 980px) {
+    #app:has(#pointsTools) > .layout {
+        overflow-y: auto;
+        flex: 1 1 0;
+    }
+
+    #app:has(#pointsTools) > .layout > .viewer {
+        order: -1;
+        flex: 0 0 360px;
+        min-height: 360px;
+    }
+
+    #app:has(#pointsTools) > .layout > .panel {
+        width: 100% !important;
+        flex: 0 0 360px !important;
+        min-height: 300px;
+    }
+
+    #app:has(#pointsTools) > .layout.kotlin-hidden > .panel.right {
+        display: none;
+    }
+
     .layout {
         flex-direction: column;
         gap: var(--gap);

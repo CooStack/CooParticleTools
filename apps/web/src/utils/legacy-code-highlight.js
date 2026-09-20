@@ -64,33 +64,14 @@ export function highlightKotlin(raw) {
       continue;
     }
 
-    if (ch === '"') {
+    if (ch === '"' || ch === "'") {
       let cursor = index + 1;
       let escaped = false;
       while (cursor < source.length) {
         const current = source[cursor];
         if (escaped) escaped = false;
         else if (current === '\\') escaped = true;
-        else if (current === '"') {
-          cursor += 1;
-          break;
-        }
-        cursor += 1;
-      }
-      const piece = source.slice(index, cursor);
-      output += wrap('tok-str', escapeHtml(piece));
-      index = cursor;
-      continue;
-    }
-
-    if (ch === "'") {
-      let cursor = index + 1;
-      let escaped = false;
-      while (cursor < source.length) {
-        const current = source[cursor];
-        if (escaped) escaped = false;
-        else if (current === '\\') escaped = true;
-        else if (current === "'") {
+        else if (current === ch) {
           cursor += 1;
           break;
         }

@@ -85,7 +85,7 @@ test('segment guides expose endpoints and N interior division points', () => {
   );
 });
 
-test('infinite guides snap along their axis using their own step', () => {
+test('infinite guides snap to their geometric projection', () => {
   const guide = createPointsBuilderReferenceGuide({
     id: 'guide-line',
     axis: 'X',
@@ -95,18 +95,18 @@ test('infinite guides snap along their axis using their own step', () => {
   });
   const candidate = findReferenceGuideSnapCandidate(
     [guide],
-    { x: 2.74, y: 2, z: 3.08 },
+    { x: 2.74, y: 2.08, z: 3.07 },
     'XZ',
-    0.3,
+    0.2,
     { includeEndpoints: false }
   );
 
   assert.ok(candidate);
   assert.deepEqual(candidate.point, {
-    x: 2.5,
-    y: 2,
+    x: 2.74,
+    y: 2.08,
     z: 3,
-    snapType: 'step'
+    snapType: 'projection'
   });
 });
 
@@ -128,13 +128,71 @@ test('reference endpoint snapping can be disabled without disabling other guide 
   });
 
   assert.equal(
-    findReferenceGuideSnapCandidate([guide], { x: 0.05, y: 0, z: 0 }, 'XZ', 0.1)?.point.snapType,
+    findReferenceGuideSnapCandidate(
+      [guide],
+      { x: 0.05, y: 0, z: 0 },
+      'XZ',
+      0.1,
+      { onlyEndpoints: true }
+    )?.point.snapType,
     'endpoint'
   );
   assert.equal(
     findReferenceGuideSnapCandidate(
       [guide],
       { x: 0.05, y: 0, z: 0 },
+      'XZ',
+      0.1,
+      { onlyEndpoints: true, includeEndpoints: false }
+    ),
+    null
+  );
+  assert.equal(
+    findReferenceGuideSnapCandidate(
+      [guide],
+      { x: 3.05, y: 0, z: 0.07 },
+      'XZ',
+      0.1,
+      { projection: true, includeEndpoints: false }
+    )?.point.snapType,
+    'projection'
+  );
+});
+
+test('reference-line projection stays inside the segment and endpoint snapping stays independent for the Bezier preview', async () => {
+  const guide = createPointsBuilderReferenceGuide({
+    id: 'guide-bezier-endpoint-toggle',
+    axis: 'X',
+    origin: { x: 0, y: 0, z: 0 },
+    start: 0,
+    end: 6,
+    divisionCount: 1
+  });
+
+  assert.equal(
+    findReferenceGuideSnapCandidate(
+      [guide],
+      { x: 3.05, y: 0, z: 0.07 },
+      'XZ',
+      0.1,
+      { includeEndpoints: false }
+    )?.point.snapType,
+    'projection'
+  );
+  assert.deepEqual(
+    findReferenceGuideSnapCandidate(
+      [guide],
+      { x: 3.05, y: 0, z: 0.07 },
+      'XZ',
+      0.1,
+      { includeEndpoints: false }
+    )?.point,
+    { x: 3.05, y: 0, z: 0, snapType: 'projection' }
+  );
+  assert.equal(
+    findReferenceGuideSnapCandidate(
+      [guide],
+      { x: 6.05, y: 0, z: 0.07 },
       'XZ',
       0.1,
       { includeEndpoints: false }
@@ -144,13 +202,59 @@ test('reference endpoint snapping can be disabled without disabling other guide 
   assert.equal(
     findReferenceGuideSnapCandidate(
       [guide],
-      { x: 3.05, y: 0, z: 0 },
+      { x: -0.05, y: 0, z: 0.07 },
       'XZ',
       0.1,
       { includeEndpoints: false }
-    )?.point.snapType,
-    'division'
+    ),
+    null
   );
+  const offsetGuide = createPointsBuilderReferenceGuide({
+    id: 'guide-bezier-offset-origin',
+    axis: 'X',
+    origin: { x: 10, y: 0, z: 1 },
+    start: -2,
+    end: 2,
+    divisionCount: 1
+  });
+  assert.deepEqual(
+    findReferenceGuideSnapCandidate(
+      [offsetGuide],
+      { x: 11.05, y: 0, z: 1.07 },
+      'XZ',
+      0.1,
+      { projection: true, includeEndpoints: false }
+    )?.point,
+    { x: 11.05, y: 0, z: 1, snapType: 'projection' }
+  );
+  assert.equal(
+    findReferenceGuideSnapCandidate(
+      [guide],
+      { x: 3.05, y: 0, z: 0 },
+      'XZ',
+      0.1,
+      { onlyEndpoints: true }
+    ),
+    null
+  );
+  assert.equal(
+    findReferenceGuideSnapCandidate(
+      [guide],
+      { x: 0.05, y: 0, z: 0 },
+      'XZ',
+      0.1,
+      { onlyEndpoints: true }
+    )?.point.snapType,
+    'endpoint'
+  );
+
+  const mainSource = await readFile(
+    new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url),
+    'utf8'
+  );
+  assert.match(mainSource, /reference_endpoint/);
+  assert.match(mainSource, /source === "reference_guide"[\s\S]*?projection: true[\s\S]*?includeEndpoints: false/);
+  assert.match(mainSource, /source === "reference_endpoint"[\s\S]*?onlyEndpoints: true/);
 });
 
 test('guides outside the active plane normal range do not snap', () => {
@@ -323,12 +427,62 @@ test('both PointsBuilder entry pages expose the reference guide tab', async () =
   for (const source of [standalone, composition]) {
     assert.match(source, /id="btnReferenceGuidesTab"/);
     assert.match(source, /id="referenceGuidesRoot"/);
-    assert.match(source, /id="chkSnapReferenceEndpoints"[\s\S]*?吸附参考端点/);
+    assert.match(source, /id="snapToolsPopover"[\s\S]*?吸附工具/);
+    assert.match(source, /data-snap-mode="reference_guide"/);
+    assert.match(source, /投影吸附/);
+    assert.match(source, /data-snap-mode="reference_endpoint"/);
+    assert.match(source, /id="chkSnapReferenceGuides"/);
+    assert.match(source, /id="chkSnapReferenceEndpoints"/);
   }
   assert.match(mainSource, /createReferenceGuideController/);
-  assert.match(mainSource, /source === "reference_guide"/);
-  assert.match(mainSource, /includeEndpoints: !chkSnapReferenceEndpoints \|\| chkSnapReferenceEndpoints\.checked/);
+  assert.match(mainSource, /source === "reference_guide"[\s\S]*?includeEndpoints: false/);
+  assert.match(mainSource, /source === "reference_endpoint"[\s\S]*?onlyEndpoints: true/);
+  assert.match(mainSource, /btnSnapTools/);
   assert.match(gridSource, /getMetrics: \(\) => \(\{ \.\.\.lastMetrics \}\)/);
+});
+
+test('snap modes expose independent effective distances and keep reference lines as a fallback', async () => {
+  const [standalone, composition, mainSource, topbarSource] = await Promise.all([
+    readFile(new URL('../public/legacy/pointsbuilder.html', import.meta.url), 'utf8'),
+    readFile(new URL('../public/legacy/composition_pointsbuilder.html', import.meta.url), 'utf8'),
+    readFile(new URL('../public/legacy/assets/points_builder/js/main.js', import.meta.url), 'utf8'),
+    readFile(new URL('../public/legacy/assets/points_builder/js/main-topbar-boot.js', import.meta.url), 'utf8')
+  ]);
+
+  const rangeInputs = [
+    ['line_division', 'inpSnapLineDivisionRange'],
+    ['reference_guide', 'inpSnapReferenceGuideRange'],
+    ['reference_endpoint', 'inpSnapReferenceEndpointRange'],
+    ['geometry_center', 'inpSnapGeometryCenterRange'],
+    ['grid', 'inpSnapGridRange'],
+    ['particle', 'inpSnapParticleRange']
+  ];
+  for (const source of [standalone, composition]) {
+    assert.match(source, /id="snapToolsPopover"[\s\S]*?id="snapRenderPopover"/);
+    for (const [mode, inputId] of rangeInputs) {
+      assert.match(source, new RegExp(`data-snap-mode="${mode}"`));
+      assert.match(source, new RegExp(`id="${inputId}"[\\s\\S]*?data-snap-range-mode="${mode}"`));
+    }
+    assert.doesNotMatch(source, /<div class="settings-label">粒子吸附范围<\/div>/);
+  }
+  for (const key of [
+    'lineDivisionSnapRange',
+    'referenceGuideSnapRange',
+    'referenceEndpointSnapRange',
+    'geometryCenterSnapRange',
+    'gridSnapRange',
+    'particleSnapRange'
+  ]) {
+    assert.match(mainSource, new RegExp(key));
+  }
+  assert.match(mainSource, /function getSnapRange\(id\)/);
+  assert.match(mainSource, /function findGridSnapCandidate\(/);
+  assert.match(mainSource, /source === "reference_guide"[\s\S]*?referenceGuideSnapRange/);
+  assert.match(mainSource, /source === "reference_endpoint"[\s\S]*?referenceEndpointSnapRange/);
+  assert.match(mainSource, /source === "grid"[\s\S]*?findGridSnapCandidate/);
+  assert.match(mainSource, /snapPriority: \["line_division", "reference_endpoint", "geometry_center", "grid", "particle", "reference_guide"\]/);
+  assert.match(mainSource, /LEGACY_DEFAULT_SNAP_PRIORITY/);
+  assert.match(topbarSource, /snapRangeInputBindings/);
 });
 
 test('grid hover highlights one cell segment instead of an infinite line', async () => {
@@ -360,7 +514,7 @@ test('reference guides are selected directly but moved only through the V offset
   assert.match(mainSource, /getGuideOrigin\?\.\(offsetGuideId\)[\s\S]*?historyCapture\("move_reference_guide"\)/);
   assert.match(mainSource, /if \(offsetMode\) \{[\s\S]*?armCanvasClickSuppress\(ev\);[\s\S]*?applyOffsetAtPoint\(mapped\);[\s\S]*?return;[\s\S]*?\}/);
   assert.match(shortcutSource, /startOffsetMode\(null, \{ guideId \}\)/);
-  assert.match(shortcutSource, /resetOffsetForGuideId\(guideId\)/);
+  assert.doesNotMatch(shortcutSource, /resetOffsetForGuideId\(guideId\)/);
 });
 
 test('measured guides and selected-guide duplication are wired into PointsBuilder commands', async () => {

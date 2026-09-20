@@ -85,9 +85,9 @@ test('runMenuCommand handles every actionable id in the model', () => {
   }
 });
 
-test('the window is frameless with a themeable overlay and a hidden native menu bar', () => {
-  assert.match(mainSource, /titleBarStyle:\s*'hidden'/);
-  assert.match(mainSource, /titleBarOverlay:\s*\{/);
+test('the window is frameless with custom controls and a hidden native menu bar', () => {
+  assert.match(mainSource, /frame:\s*false/);
+  assert.match(mainSource, /titleBarOverlay:\s*false/);
   assert.match(mainSource, /setMenuBarVisibility\(false\)/);
   // The native Menu must still be installed, or the accelerators above stop working.
   assert.match(mainSource, /Menu\.setApplicationMenu\(Menu\.buildFromTemplate/);

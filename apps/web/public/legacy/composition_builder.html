@@ -7,9 +7,14 @@
     <link rel="stylesheet" href="./assets/composition_builder/css/style.css?v=20260823_1"/>
     <link rel="stylesheet" href="./assets/shared/css/glass-theme.css?v=20260825_1"/>
     <link rel="stylesheet" href="./assets/shared/css/custom-select.css?v=20260825_2"/>
+    <link rel="stylesheet" href="./assets/shared/css/control-contrast.css?v=20260919_1"/>
+    <link rel="stylesheet" href="./assets/shared/css/editor-islands.css?v=20260919_1"/>
+    <link rel="stylesheet" href="./assets/shared/css/workspace-layout.css"/>
+    <script type="module" src="./assets/shared/js/workspace-legacy.js"></script>
+    <link rel="stylesheet" href="./assets/shared/css/vector-input.css?v=20260919_1"/>
     <script src="./assets/src/js/compat/spa-router-bridge.js?v=20260710_5"></script>
 </head>
-<body data-theme="dark-1">
+<body data-theme="dark-1" data-editor-layout="islands">
 <div id="app">
     <header class="topbar">
         <div class="topbar-left">
@@ -38,7 +43,9 @@
         </aside>
         <div id="editorResizer" class="editor-resizer" aria-hidden="true"></div>
         <section class="panel right">
-            <div class="panel-title preview-title-row">
+            <div class="preview-workbench">
+                <div id="viewerWrap" class="viewer-wrap">
+            <div class="panel-title preview-title-row surface">
                 <span>预览</span>
                 <div class="preview-actions">
                     <button id="btnPausePreview" class="btn small">暂停</button>
@@ -50,7 +57,7 @@
                 </div>
             </div>
             <div class="viewer-hud">
-                <div class="hud-left">
+                <div class="hud-left surface">
                     <div id="statusPoints" class="badge">点数: 0</div>
                     <div id="statusSnapMode" class="badge hidden"></div>
                     <div id="statusSelection" class="badge">选中: 无</div>
@@ -63,12 +70,15 @@
                     <div class="badge">左键框选</div>
                 </div>
             </div>
-            <div class="preview-workbench">
-                <div id="viewerWrap" class="viewer-wrap">
+                    <div id="compositionTools" class="composition-tools" role="toolbar" aria-label="合成工具">
+                        <button class="iconbtn" type="button" data-composition-tool="select" aria-label="选择" title="选择" aria-pressed="true"><img src="./assets/shared/icons/lucide/mouse-pointer-2.svg" alt=""/></button>
+                        <button class="iconbtn" type="button" data-composition-tool="move" aria-label="移动合成" title="移动合成" aria-pressed="false"><img src="./assets/shared/icons/lucide/move.svg" alt=""/></button>
+                    </div>
                     <div id="threeHost" class="three-host"></div>
                     <div id="selectBox" class="select-box hidden"></div>
                 </div>
-                <aside class="preview-editor-column">
+                <div id="inspectorResizer" class="editor-resizer inspector-resizer" role="separator" tabindex="0" aria-label="调整属性栏宽度" aria-orientation="vertical" aria-controls="compositionInspector"></div>
+                <aside id="compositionInspector" class="preview-editor-column surface">
                     <nav class="preview-editor-tabs" role="tablist" aria-label="设置范围">
                         <button id="btnProjectEditorTab" class="preview-editor-tab" type="button" role="tab" aria-selected="false" aria-controls="projectSection" tabindex="-1">
                             <span>项目设置</span>

@@ -5,6 +5,8 @@
  * implementations.
  */
 
+import { previewRandom } from '../preview/random-context.js';
+
 export const GENERATOR_EXPRESSION_TYPES = Object.freeze({
   Unknown: 'Unknown',
   Int: 'Int',
@@ -1463,7 +1465,7 @@ function evaluateCallNode(node, scope, symbols) {
       sign: Math.sign,
       clamp: (value, min, max) => Math.min(Math.max(Number(value), Number(min)), Number(max)),
       lerp: (a, b, progress) => Number(a) + (Number(b) - Number(a)) * Number(progress),
-      random: Math.random
+      random: previewRandom
     }[name];
     if (fn) return fn(...args.map((value) => typeof value === 'bigint' ? Number(value) : value));
   }

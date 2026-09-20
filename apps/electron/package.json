@@ -1,6 +1,5 @@
 {
   "name": "coo-particles-api-tools",
-  "version": "0.1.0",
   "private": true,
   "description": "Electron shell for the CooParticlesAPI Tools Python local client.",
   "author": "CooStack",
@@ -16,9 +15,9 @@
     "build:web": "pnpm --dir ../web build",
     "build:backend": "node scripts/build-backend.js",
     "build:win": "pnpm run dist:win",
-    "dist:win": "pnpm run build:web && pnpm run build:backend && electron-builder --win nsis --x64",
+    "dist:win": "pnpm run build:web && pnpm run build:backend && node scripts/build-windows.js",
     "test": "node --test tests/*.test.js",
-    "check": "node --check src/main.js && node --check src/preload.js && node --check src/app-menu.js && node --check src/atomic-text-file.js && node --check src/backend-launch.js && node --check src/project-auto-save.js && node --check src/preferences-store.js && node --check src/project-close-guard.js && node --check src/project-preset-files.js && node --check src/legacy-navigation.js && node --check scripts/build-backend.js && node --check scripts/ensure-electron.js"
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/app-menu.js && node --check src/atomic-text-file.js && node --check src/backend-launch.js && node --check src/project-auto-save.js && node --check src/preferences-store.js && node --check src/project-close-guard.js && node --check src/project-preset-files.js && node --check src/legacy-navigation.js && node --check scripts/build-backend.js && node --check scripts/build-windows.js && node --check scripts/ensure-electron.js"
   },
   "devDependencies": {
     "electron": "^43.1.0",

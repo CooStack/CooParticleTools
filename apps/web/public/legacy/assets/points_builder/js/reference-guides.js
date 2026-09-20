@@ -112,10 +112,12 @@ export function getReferenceGuideSnapPoints(guide, options = {}) {
     const start = finiteNumber(guide.start, -2);
     const end = finiteNumber(guide.end, 2);
     const points = [];
-    if (options.includeEndpoints !== false && guide.snapEndpoints !== false) {
+    const includeEndpoints = options.includeEndpoints !== false && guide.snapEndpoints !== false;
+    if (includeEndpoints) {
         points.push({ ...guidePoint(guide, start), snapType: "endpoint" });
         points.push({ ...guidePoint(guide, end), snapType: "endpoint" });
     }
+    if (options.onlyEndpoints === true) return points;
     const divisionCount = Math.max(1, Math.min(64, Math.trunc(finiteNumber(guide.divisionCount, 1))));
     for (let index = 1; index <= divisionCount; index++) {
         const t = index / (divisionCount + 1);
@@ -133,30 +135,56 @@ function pointDistanceSquared(left, right) {
         + (left.z - right.z) ** 2;
 }
 
-function infiniteGuideSnapPoint(guide, raw) {
+function projectReferenceGuideSnapPoint(guide, raw, options = {}) {
     const point = {
         x: finiteNumber(guide?.origin?.x, 0),
         y: finiteNumber(guide?.origin?.y, 0),
-        z: finiteNumber(guide?.origin?.z, 0),
-        snapType: "step"
+        z: finiteNumber(guide?.origin?.z, 0)
     };
     const key = AXIS_KEYS[guide?.axis] || "x";
-    const step = Math.max(0.000001, finiteNumber(guide.step, 1));
-    const originValue = point[key];
-    point[key] = originValue + Math.round((finiteNumber(raw?.[key], originValue) - originValue) / step) * step;
-    return point;
+    const rawValue = finiteNumber(raw?.[key], point[key]);
+    if (guide?.mode === "line") {
+        point[key] = rawValue;
+        return { ...point, snapType: "projection" };
+    }
+    if (guide?.mode !== "segment") return null;
+
+    const start = finiteNumber(guide.start, -2);
+    const end = finiteNumber(guide.end, 2);
+    const span = end - start;
+    if (Math.abs(span) <= 1e-9) return null;
+    const startValue = point[key] + start;
+    const endValue = point[key] + end;
+    const parameter = (rawValue - startValue) / (endValue - startValue);
+    const includeEndpoints = options.includeEndpoints !== false && guide.snapEndpoints !== false;
+    if (parameter < 0 || parameter > 1) return null;
+    if (!includeEndpoints && (parameter <= 0 || parameter >= 1)) return null;
+    point[key] = startValue + span * parameter;
+    return { ...point, snapType: "projection" };
 }
 
 export function findReferenceGuideSnapCandidate(guides, raw, plane = "XZ", maxDistance = Infinity, options = {}) {
     const safeRaw = raw && typeof raw === "object" ? raw : { x: 0, y: 0, z: 0 };
     const limit = Math.max(0, finiteNumber(maxDistance, Infinity));
+    const useProjection = options.projection !== false;
     let best = null;
     let bestDistanceSquared = Infinity;
     for (const guide of Array.isArray(guides) ? guides : []) {
         if (!guide || guide.visible === false || guide.snapEnabled === false) continue;
-        const candidates = guide.mode === "line"
-            ? [infiniteGuideSnapPoint(guide, safeRaw)]
-            : getReferenceGuideSnapPoints(guide, options);
+        let candidates;
+        if (options.onlyEndpoints === true) {
+            candidates = guide.mode === "segment"
+                ? getReferenceGuideSnapPoints(guide, {
+                    onlyEndpoints: true,
+                    includeEndpoints: options.includeEndpoints !== false
+                })
+                : [];
+        } else {
+            const projection = useProjection
+                ? projectReferenceGuideSnapPoint(guide, safeRaw, options)
+                : null;
+            candidates = projection ? [projection] : [];
+        }
         for (const point of candidates) {
             const candidateDistanceSquared = pointDistanceSquared(safeRaw, point);
             if (candidateDistanceSquared >= bestDistanceSquared) continue;
@@ -179,7 +207,7 @@ function renderGuideItem(guide, selectedId = "") {
     const selected = guide.id === selectedId;
     const summary = segment
         ? `线段 · 长度 ${formatNumber(length)}`
-        : `直线 · 步长 ${formatNumber(guide.step)}`;
+        : "直线 · 投影吸附";
     return `
         <article class="reference-guide-item${locked ? " locked" : ""}${selected ? " selected" : ""}" data-guide-id="${escapeHtml(guide.id)}" aria-current="${selected ? "true" : "false"}">
             <div class="reference-guide-head">
@@ -233,8 +261,7 @@ function renderGuideEditor(guide) {
                 <div class="reference-guide-meta">实际长度 ${formatNumber(length)}</div>
             ` : `
                 <div class="reference-guide-grid reference-guide-grid--line">
-                    <label><span>吸附步长</span><input class="input" type="number" data-guide-field="step" value="${formatNumber(guide.step)}" min="0.000001" step="0.1"${disabled}/></label>
-                    <div class="reference-guide-meta">无限直线 · 按 step 吸附</div>
+                    <div class="reference-guide-meta">无限直线 · 按投影点吸附</div>
                 </div>
             `}
         </section>

@@ -1,73 +1,12 @@
 <template>
   <div class="workbench-page">
-    <aside class="workbench-rail">
-      <div class="rail-brand">
-        <span class="rail-mark">CP</span>
-        <div>
-          <strong>CooParticles</strong>
-          <small>Project Studio</small>
-        </div>
-      </div>
-
-      <nav class="rail-nav" aria-label="项目导航">
-        <RouterLink :to="{ name: 'workbench' }">项目</RouterLink>
-        <RouterLink :to="{ name: 'plugins' }">插件</RouterLink>
-        <button type="button" @click="openAppPreferences">首选项</button>
-      </nav>
-
-      <label class="rail-theme">
-        <span>主题</span>
-        <select v-model="appTheme" class="rail-theme-select">
-          <template v-for="group in themeGroups" :key="group.name">
-            <optgroup v-if="group.name" :label="group.name">
-              <option v-for="theme in group.items" :key="theme.id" :value="theme.id">{{ theme.label }}</option>
-            </optgroup>
-          </template>
-        </select>
-      </label>
-
-      <label class="rail-theme glass-pref-row">
-        <span>玻璃模糊度</span>
-        <div class="glass-pref-field">
-          <input
-            v-model.number="glassBlur"
-            type="range"
-            :min="glassLimits.blur.min"
-            :max="glassLimits.blur.max"
-            step="1"
-            aria-label="玻璃模糊度"
-          />
-          <span class="glass-pref-value">{{ glassBlur }}px</span>
-        </div>
-      </label>
-
-      <label class="rail-theme glass-pref-row">
-        <span>玻璃磨砂度</span>
-        <div class="glass-pref-field">
-          <input
-            v-model.number="glassFrost"
-            type="range"
-            :min="glassLimits.frost.min"
-            :max="glassLimits.frost.max"
-            step="1"
-            aria-label="玻璃磨砂度"
-          />
-          <span class="glass-pref-value">{{ glassFrost }}%</span>
-        </div>
-      </label>
-
-      <div class="rail-status">
-        <span :class="['status-dot', shellAvailable ? 'online' : '']"></span>
-        <span>{{ shellAvailable ? 'Desktop runtime' : 'Web runtime' }}</span>
-      </div>
-    </aside>
+    <WorkspaceNav />
 
     <main class="workbench-main">
-      <header class="workbench-header">
+      <header class="workbench-header surface">
         <div>
-          <span class="workbench-kicker">Project Studio</span>
           <h1>项目</h1>
-          <p>{{ uniqueProjectItems.length }} 个已索引项目</p>
+          <p>{{ workspaceItems.length }} 个项目与文件</p>
         </div>
         <div class="workbench-actions">
           <button class="primary-action" type="button" @click="showCreateDialog">新建项目</button>
@@ -76,17 +15,14 @@
         </div>
       </header>
 
-      <div v-if="pageError" class="error-banner" role="alert">
+      <div v-if="pageError && !createDialogOpen" class="error-banner" role="alert">
         <span>{{ pageError }}</span>
         <button type="button" aria-label="关闭" @click="pageError = ''">×</button>
       </div>
 
-      <section class="project-section" aria-labelledby="project-index-title">
+      <section class="project-section" aria-label="项目与文件" :aria-busy="loading">
         <div class="section-head">
-          <div>
-            <h2 id="project-index-title">项目索引</h2>
-            <small>项目文件与旧版本机项目</small>
-          </div>
+          <input v-model="searchQuery" class="project-search" type="search" aria-label="搜索项目或路径" placeholder="搜索项目或路径" />
           <div class="project-index-actions">
             <label class="project-filter-field">
               <span>类型</span>
@@ -96,64 +32,36 @@
                 </option>
               </select>
             </label>
-            <button type="button" class="text-button" @click="loadProjectIndex">刷新</button>
+            <button type="button" class="text-button" :disabled="loading" @click="refreshWorkspace">{{ loading ? '刷新中...' : '刷新' }}</button>
           </div>
         </div>
 
         <div v-if="filteredProjectItems.length" class="project-list">
-          <article v-for="item in filteredProjectItems" :key="`${item.tool}:${item.id}`" class="project-row">
-            <button class="project-open" type="button" @click="openIndexedProject(item)">
-              <span class="project-type-mark">{{ typeInitial(item.tool) }}</span>
+          <article v-for="item in filteredProjectItems" :key="item.key" class="project-row">
+            <button class="project-open" type="button" :disabled="openingKey !== ''" @click="openWorkspaceItem(item)">
+              <span class="project-type-mark">{{ item.source === 'recent' ? 'JSON' : typeInitial(item.tool) }}</span>
               <span class="project-copy">
                 <strong>{{ item.name }}</strong>
-                <small>{{ typeLabel(item.tool) }} · {{ formatDateTime(item.updatedAt) }}</small>
-                <small v-if="item.filePath" class="project-path">{{ item.filePath }}</small>
+                <small class="project-path" :title="item.filePath">{{ item.filePath || '本地项目' }}</small>
               </span>
+              <span class="project-meta">{{ openingKey === item.key ? '打开中...' : item.source === 'recent' ? '最近打开' : typeLabel(item.tool) }}</span>
             </button>
-            <button class="row-action danger-action" type="button" @click="deleteIndexedProject(item)">
+            <button v-if="item.source === 'index'" class="row-action danger-action" type="button" :aria-label="`${item.filePath ? '移除索引' : '删除项目'}：${item.name}`" @click="deleteIndexedProject(item)">
               {{ item.filePath ? '移除' : '删除' }}
             </button>
           </article>
         </div>
-        <div v-else class="empty-state">
-          <strong>{{ uniqueProjectItems.length ? '没有符合当前类型的项目' : '还没有项目' }}</strong>
-          <button v-if="uniqueProjectItems.length" type="button" @click="projectTypeFilter = ''">显示全部</button>
-          <button v-else type="button" @click="showCreateDialog">新建项目</button>
-        </div>
-      </section>
-
-      <section v-if="unindexedRecentFiles.length" class="project-section" aria-labelledby="recent-files-title">
-        <div class="section-head">
-          <div>
-            <h2 id="recent-files-title">最近文件</h2>
-            <small>从本机打开</small>
-          </div>
-          <button type="button" class="text-button" @click="loadRecentFiles">刷新</button>
-        </div>
-
-        <div class="recent-list">
-          <button
-            v-for="item in unindexedRecentFiles"
-            :key="item.filePath"
-            type="button"
-            class="recent-row"
-            @click="openRecentFile(item.filePath)"
-          >
-            <span class="file-mark">JSON</span>
-            <span>
-              <strong>{{ item.name }}</strong>
-              <small>{{ item.filePath }}</small>
-            </span>
-          </button>
+        <div v-else class="empty-state" role="status">
+          <strong>{{ loading ? '正在加载项目...' : workspaceItems.length ? '没有匹配的项目或文件' : '还没有项目' }}</strong>
+          <button v-if="searchQuery || projectTypeFilter" type="button" @click="clearFilters">清除筛选</button>
         </div>
       </section>
     </main>
 
     <div v-if="createDialogOpen" class="dialog-backdrop" @click.self="closeCreateDialog">
-      <section class="create-dialog" role="dialog" aria-modal="true" aria-labelledby="create-project-title">
+      <section ref="createDialogRef" class="create-dialog" role="dialog" aria-modal="true" aria-labelledby="create-project-title" tabindex="-1">
         <header class="dialog-head">
           <div>
-            <span class="workbench-kicker">New Project</span>
             <h2 id="create-project-title">新建项目</h2>
           </div>
           <button class="dialog-close" type="button" aria-label="关闭" @click="closeCreateDialog">×</button>
@@ -167,8 +75,10 @@
             class="project-type-option"
             :class="{ selected: selectedProjectType === type.id }"
             :aria-checked="selectedProjectType === type.id"
+            :tabindex="selectedProjectType === type.id ? 0 : -1"
             role="radio"
             @click="selectProjectType(type.id)"
+            @keydown="handleProjectTypeKey($event, type.id)"
           >
             <span class="project-type-mark large">{{ typeInitial(type.id) }}</span>
             <span>
@@ -182,6 +92,8 @@
           <span>项目名称</span>
           <input ref="nameInputRef" v-model.trim="projectName" type="text" @input="projectNameDirty = true" @keydown.enter="createProject" />
         </label>
+
+        <div v-if="pageError" class="error-banner" role="alert">{{ pageError }}</div>
 
         <label v-if="shellAvailable" class="name-field">
           <span>项目位置</span>
@@ -225,8 +137,12 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import WorkspaceNav from '../components/WorkspaceNav.vue';
+import { useModalFocus } from '../composables/useModalFocus.js';
+import { deploymentProfile } from '../config/deployment.js';
+import { EDITOR_PAGE_LOADERS } from '../router/page-loaders.js';
 import {
   PROJECT_TYPES,
   classifyProjectData,
@@ -237,12 +153,8 @@ import {
   parseProjectText,
   projectNameForTypeChange
 } from '../modules/projects/project-types.js';
-import {
-  PROJECT_TYPE_FILTERS,
-  dedupeProjectItems,
-  filterProjectItems,
-  normalizeProjectFilePath
-} from '../modules/projects/project-index.js';
+import { PROJECT_TYPE_FILTERS } from '../modules/projects/project-index.js';
+import { buildWorkspaceItems, filterWorkspaceItems } from '../modules/projects/workspace-items.js';
 import { getProjectRepository } from '../services/repositories/project-repository.js';
 import {
   getElectronShell,
@@ -251,28 +163,28 @@ import {
   sanitizeFileBase,
   stashPendingProject
 } from '../services/shell/electron-shell.js';
-import { formatDateTime } from '../utils/format.js';
-import { groupThemeOptions } from '../modules/theme/options.js';
-import { onAppThemeChange, readAppTheme, watchAppTheme, writeAppTheme } from '../modules/theme/app-theme.js';
-import {
-  GLASS_SURFACE_LIMITS,
-  onGlassSurfaceChange,
-  readGlassSurface,
-  writeGlassSurface
-} from '../modules/theme/glass-surface.js';
 
 const route = useRoute();
 const router = useRouter();
 const projectRepository = getProjectRepository();
+const LEGACY_EDITOR_SCRIPT_PRELOADS = Object.freeze([
+  'legacy/assets/composition_builder/js/main.js?v=20260828_2',
+  'legacy/assets/points_builder/js/main.js?v=20260828_6'
+]);
 const projectTypes = PROJECT_TYPES;
 const projectTypeFilters = PROJECT_TYPE_FILTERS;
 const projectItems = ref([]);
 const projectTypeFilter = ref('');
+const searchQuery = ref('');
+const loading = ref(false);
+const openingKey = ref('');
 const recentFiles = ref([]);
 const pageError = ref('');
 const fileInputRef = ref(null);
 const nameInputRef = ref(null);
 const createDialogOpen = ref(false);
+const createDialogRef = ref(null);
+useModalFocus(createDialogOpen, createDialogRef, closeCreateDialog);
 const creatingProject = ref(false);
 const choosingProjectLocation = ref(false);
 const selectedProjectType = ref('generator');
@@ -282,77 +194,57 @@ const projectFilePath = ref('');
 const projectPackageName = ref('');
 const projectMapping = ref('yarn');
 const shellAvailable = computed(() => isElectronShell());
-const themeGroups = groupThemeOptions();
-const appTheme = ref(readAppTheme());
-/*
- * `syncingTheme` stops the round trip: an external change sets the ref, which
- * would otherwise fire the watcher and write the same value straight back out.
- */
-let syncingTheme = false;
-watch(appTheme, (next) => {
-  if (syncingTheme) return;
-  writeAppTheme(next);
-});
 
-function adoptTheme(next) {
-  if (next === appTheme.value) return;
-  syncingTheme = true;
-  appTheme.value = next;
-  nextTick(() => {
-    syncingTheme = false;
+function preloadLegacyEditorScripts() {
+  if (typeof document === 'undefined') return;
+  const existing = new Set(
+    Array.from(document.head.querySelectorAll('link[data-coo-legacy-editor-preload]'))
+      .map((link) => link.href)
+  );
+  LEGACY_EDITOR_SCRIPT_PRELOADS.forEach((assetPath) => {
+    const href = new URL(`${deploymentProfile.appBase}${assetPath}`, window.location.origin).href;
+    if (existing.has(href)) return;
+    const link = document.createElement('link');
+    link.rel = 'preload';
+    link.as = 'script';
+    link.crossOrigin = 'anonymous';
+    link.fetchPriority = 'low';
+    link.dataset.cooLegacyEditorPreload = 'true';
+    link.href = href;
+    document.head.append(link);
+    existing.add(href);
   });
 }
 
-// A builder iframe can change the theme too; keep the picker in step with it.
-const disposeThemeWatch = watchAppTheme(adoptTheme);
-// And the durable theme arrives asynchronously at startup (the renderer's origin
-// changes every launch, so the cache the ref was seeded from may be empty).
-const disposeThemeApplied = onAppThemeChange(adoptTheme);
-
-/*
- * The glass material's blur / frost. Same shape as the theme above, including
- * the round-trip guard — a builder iframe's own sliders reach us through the
- * storage event main.js listens on, which then notifies through
- * onGlassSurfaceChange.
- */
-const glassLimits = GLASS_SURFACE_LIMITS;
-const initialGlassSurface = readGlassSurface();
-const glassBlur = ref(initialGlassSurface.blur);
-const glassFrost = ref(initialGlassSurface.frost);
-
-let syncingGlass = false;
-watch([glassBlur, glassFrost], ([blur, frost]) => {
-  if (syncingGlass) return;
-  writeGlassSurface({ blur, frost });
-});
-
-const disposeGlassApplied = onGlassSurfaceChange((value) => {
-  if (value.blur === glassBlur.value && value.frost === glassFrost.value) return;
-  syncingGlass = true;
-  glassBlur.value = value.blur;
-  glassFrost.value = value.frost;
-  nextTick(() => {
-    syncingGlass = false;
+function preloadEditorPageChunks() {
+  Object.values(EDITOR_PAGE_LOADERS).forEach((loadPage) => {
+    void loadPage().catch(() => {});
   });
-});
-
-onBeforeUnmount(() => {
-  disposeThemeWatch();
-  disposeThemeApplied();
-  disposeGlassApplied();
-});
+}
 
 const supportsPackageConfig = computed(() => ['generator', 'composition'].includes(selectedProjectType.value));
-const uniqueProjectItems = computed(() => dedupeProjectItems(projectItems.value));
-const filteredProjectItems = computed(() => filterProjectItems(uniqueProjectItems.value, projectTypeFilter.value));
-const unindexedRecentFiles = computed(() => {
-  const indexedPaths = new Set(
-    uniqueProjectItems.value
-      .map((item) => normalizeProjectFilePath(item.filePath))
-      .filter(Boolean)
-  );
-  return recentFiles.value.filter((item) => !indexedPaths.has(normalizeProjectFilePath(item.filePath)));
-});
+const workspaceItems = computed(() => buildWorkspaceItems(projectItems.value, recentFiles.value));
+const filteredProjectItems = computed(() => filterWorkspaceItems(workspaceItems.value, {
+  type: projectTypeFilter.value,
+  query: searchQuery.value
+}));
+
+function clearFilters() {
+  searchQuery.value = '';
+  projectTypeFilter.value = '';
+}
+
+async function openWorkspaceItem(item) {
+  if (openingKey.value) return;
+  openingKey.value = item.key;
+  pageError.value = '';
+  try {
+    if (item.source === 'recent') await openRecentFile(item.filePath);
+    else await openIndexedProject(item);
+  } finally {
+    openingKey.value = '';
+  }
+}
 
 function typeLabel(rawType) {
   const type = normalizeProjectType(rawType);
@@ -362,12 +254,6 @@ function typeLabel(rawType) {
 
 function typeInitial(rawType) {
   return getProjectType(rawType)?.initial || '?';
-}
-
-function openAppPreferences() {
-  window.dispatchEvent(new CustomEvent('coo-shell-command', {
-    detail: { type: 'open-preferences' }
-  }));
 }
 
 function setError(error) {
@@ -381,6 +267,7 @@ function showCreateDialog() {
 }
 
 function closeCreateDialog() {
+  if (creatingProject.value || choosingProjectLocation.value) return;
   createDialogOpen.value = false;
   projectFilePath.value = '';
   if (route.query.create) {
@@ -404,7 +291,19 @@ function selectProjectType(type) {
   if (!projectPackageName.value || projectPackageName.value === previousPackageDefault) {
     projectPackageName.value = selectedProjectType.value === 'composition' ? 'cn.coostack.compositions' : '';
   }
-  nextTick(() => nameInputRef.value?.select());
+}
+
+function handleProjectTypeKey(event, type) {
+  const index = projectTypes.findIndex((item) => item.id === type);
+  let target;
+  if (['ArrowRight', 'ArrowDown'].includes(event.key)) target = (index + 1) % projectTypes.length;
+  else if (['ArrowLeft', 'ArrowUp'].includes(event.key)) target = (index + projectTypes.length - 1) % projectTypes.length;
+  else if (event.key === 'Home') target = 0;
+  else if (event.key === 'End') target = projectTypes.length - 1;
+  else return;
+  event.preventDefault();
+  selectProjectType(projectTypes[target].id);
+  nextTick(() => createDialogRef.value?.querySelectorAll('[role="radio"]')[target]?.focus());
 }
 
 async function chooseProjectLocation() {
@@ -603,7 +502,6 @@ async function loadProjectIndex() {
     projectItems.value = (await projectRepository.list())
       .filter((item) => normalizeProjectType(item.tool));
   } catch (error) {
-    projectItems.value = [];
     setError(error);
   }
 }
@@ -617,8 +515,19 @@ async function loadRecentFiles() {
   try {
     const result = await shell.getRecentProjects();
     recentFiles.value = Array.isArray(result?.items) ? result.items : [];
-  } catch {
-    recentFiles.value = [];
+  } catch (error) {
+    setError(error);
+  }
+}
+
+async function refreshWorkspace() {
+  if (loading.value) return;
+  loading.value = true;
+  pageError.value = '';
+  try {
+    await Promise.all([loadProjectIndex(), loadRecentFiles()]);
+  } finally {
+    loading.value = false;
   }
 }
 
@@ -636,9 +545,10 @@ function syncRouteIntent() {
 watch(() => [route.query.create, route.query.projectError, route.query.projectType], syncRouteIntent);
 
 onMounted(() => {
+  refreshWorkspace();
   syncRouteIntent();
-  loadProjectIndex();
-  loadRecentFiles();
+  preloadLegacyEditorScripts();
+  preloadEditorPageChunks();
 });
 </script>
 
@@ -646,64 +556,33 @@ onMounted(() => {
 .workbench-page {
   min-height: var(--app-vh);
   display: grid;
-  grid-template-columns: 236px minmax(0, 1fr);
+  grid-template-columns: 192px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px;
   color: var(--text);
   background:
     radial-gradient(1100px 760px at 6% -6%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 56%),
     var(--bg);
 }
 
-.workbench-rail {
-  display: flex;
-  flex-direction: column;
-  gap: 28px;
-  padding: 22px 18px;
-  border-right: 1px solid var(--line);
-  background: var(--panel);
-}
-
-.rail-brand,
 .section-head,
 .workbench-header,
 .dialog-head,
-.dialog-actions,
-.rail-status {
+.dialog-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
 }
 
-.rail-brand {
-  justify-content: flex-start;
-}
-
-.rail-brand > div {
-  min-width: 0;
-}
-
-.rail-brand strong,
-.rail-brand small {
-  display: block;
-}
-
-.rail-brand small {
-  margin-top: 3px;
-}
-
-.rail-brand small,
 .workbench-header p,
 .section-head small,
 .project-copy small,
-.recent-row small,
-.project-type-option small,
-.rail-status {
+.project-type-option small {
   color: var(--muted);
 }
 
-.rail-mark,
-.project-type-mark,
-.file-mark {
+.project-type-mark {
   display: grid;
   place-items: center;
   flex: 0 0 auto;
@@ -715,89 +594,9 @@ onMounted(() => {
   font-weight: 700;
 }
 
-.rail-mark {
-  width: 42px;
-  height: 42px;
-  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
-  color: color-mix(in srgb, var(--accent) 82%, white 18%);
-  background: color-mix(in srgb, var(--accent) 12%, var(--card2));
-}
-
-.rail-nav {
-  display: grid;
-  gap: 4px;
-}
-
-.rail-nav a,
-.rail-nav button {
-  min-height: 36px;
-  display: flex;
-  align-items: center;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--radius2);
-  color: var(--muted);
-  background: transparent;
-  font-size: inherit;
-  text-align: left;
-  transition: background var(--speed) ease, color var(--speed) ease;
-}
-
-.rail-nav a.router-link-active,
-.rail-nav a:hover,
-.rail-nav button:hover {
-  color: var(--text);
-  background: var(--hover-veil);
-}
-
-.rail-nav a.router-link-active {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  box-shadow: inset 2px 0 0 var(--accent);
-}
-
-.rail-status {
-  justify-content: flex-start;
-  margin-top: auto;
-  font-size: 12px;
-}
-
-.rail-theme {
-  display: grid;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.rail-theme-select {
-  width: 100%;
-  height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius2);
-  color: var(--text);
-  background: var(--input-bg);
-  outline: 0;
-}
-
-.rail-theme-select:focus {
-  border-color: color-mix(in srgb, var(--accent) 58%, transparent);
-  box-shadow: var(--focus-ring);
-}
-
-.status-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--muted2);
-}
-
-.status-dot.online {
-  background: var(--ok);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent);
-}
-
 .workbench-main {
-  width: min(1120px, 100%);
+  width: 100%;
+  min-width: 0;
   padding: 28px 32px 48px;
   display: grid;
   align-content: start;
@@ -806,17 +605,10 @@ onMounted(() => {
 
 .workbench-header {
   align-items: flex-start;
-  padding-bottom: 22px;
-  border-bottom: 1px solid var(--line);
-}
-
-.workbench-kicker {
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
 }
 
 .workbench-header h1,
@@ -828,7 +620,7 @@ onMounted(() => {
 
 .workbench-header h1 {
   margin-top: 4px;
-  font-size: 30px;
+  font-size: 24px;
 }
 
 .workbench-header p {
@@ -907,8 +699,24 @@ button:disabled {
 }
 
 .section-head {
-  align-items: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
 }
+
+.project-search {
+  flex: 1 1 220px;
+  min-width: 0;
+  max-width: 420px;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  color: var(--text);
+  background: var(--input-bg);
+}
+.project-search:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.project-meta { margin-left: auto; flex-shrink: 0; color: var(--muted); font-size: 12px; }
+.project-copy { flex: 1; }
+.project-copy strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .project-index-actions,
 .project-filter-field {
@@ -950,21 +758,19 @@ button:disabled {
   font-size: 12px;
 }
 
-.project-list,
-.recent-list {
+.project-list {
   display: grid;
   gap: 8px;
 }
 
 .project-row {
-  min-height: 66px;
+  min-height: 60px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   border: 1px solid var(--line);
   border-radius: var(--radius2);
-  background: var(--card);
-  box-shadow: var(--elev-1);
+  background: var(--panel);
   transition: background var(--speed) ease, border-color var(--speed) ease, box-shadow var(--speed) ease;
 }
 
@@ -978,11 +784,10 @@ button:disabled {
   box-shadow: inset 2px 0 0 var(--accent), var(--elev-1);
 }
 
-.project-open,
-.recent-row {
+.project-open {
   width: 100%;
   min-width: 0;
-  min-height: 64px;
+  min-height: 60px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -993,8 +798,7 @@ button:disabled {
   background: transparent;
 }
 
-.project-open:hover,
-.recent-row:hover {
+.project-open:hover {
   background: var(--hover-veil);
 }
 
@@ -1011,13 +815,11 @@ button:disabled {
 }
 
 .project-copy,
-.recent-row > span:last-child,
 .project-type-option > span:last-child {
   min-width: 0;
 }
 
 .project-copy small,
-.recent-row small,
 .project-type-option small {
   display: block;
   margin-top: 4px;
@@ -1035,23 +837,6 @@ button:disabled {
   border-color: color-mix(in srgb, var(--danger) 46%, transparent);
   color: color-mix(in srgb, var(--danger) 86%, white 14%);
   background: color-mix(in srgb, var(--danger) 12%, transparent);
-}
-
-.file-mark {
-  width: 44px;
-  height: 28px;
-  font-size: 10px;
-}
-
-.recent-row {
-  border: 1px solid var(--line);
-  background: var(--panel2);
-  transition: background var(--speed) ease, border-color var(--speed) ease;
-}
-
-.recent-row:hover {
-  border-color: var(--line2);
-  background: color-mix(in srgb, var(--panel2) 88%, var(--hover-veil));
 }
 
 .empty-state {
@@ -1263,17 +1048,19 @@ button:disabled {
  * are large and mostly chrome, so they keep static paint only; the moving light
  * lives on the rows and buttons below, which carry no filter.
  */
-:global(body[data-theme^='glass-'] .workbench-rail),
 :global(body[data-theme^='glass-'] .create-dialog) {
   border: 1px solid transparent;
   background:
+    var(--glass-chromatic-sheen) padding-box,
     linear-gradient(157deg, var(--glass-sheen-1) 0%, transparent 30%, transparent 68%, var(--glass-sheen-2) 100%) padding-box,
     linear-gradient(var(--glass-fill-2), var(--glass-fill-2)) padding-box,
     linear-gradient(148deg,
       var(--glass-rim-hi) 0%,
+      var(--glass-rim-cool) 16%,
       var(--glass-rim-lo) 24%,
       var(--glass-rim-lo) 56%,
       var(--glass-rim-mid) 78%,
+      var(--glass-rim-warm) 84%,
       var(--glass-rim-hi) 100%) border-box;
   backdrop-filter: var(--glass-blur);
   box-shadow:
@@ -1282,8 +1069,6 @@ button:disabled {
     var(--glass-shadow);
 }
 
-:global(body[data-theme^='glass-'] .project-row),
-:global(body[data-theme^='glass-'] .recent-row),
 :global(body[data-theme^='glass-'] .project-type-option) {
   border: 1px solid transparent;
   background:
@@ -1300,14 +1085,14 @@ button:disabled {
       transparent 100%) border-box,
     linear-gradient(148deg,
       var(--glass-rim-mid) 0%,
+      var(--glass-rim-cool) 14%,
       var(--glass-rim-lo) 28%,
       var(--glass-rim-lo) 62%,
+      var(--glass-rim-warm) 84%,
       var(--glass-rim-mid) 100%) border-box;
   box-shadow: inset 0 1px 0 0 var(--glass-inner-hi);
 }
 
-:global(body[data-theme^='glass-'] .project-row:hover),
-:global(body[data-theme^='glass-'] .recent-row:hover),
 :global(body[data-theme^='glass-'] .project-type-option:hover) {
   background:
     radial-gradient(300px circle at var(--cp-glass-mx) var(--cp-glass-my),
@@ -1323,8 +1108,10 @@ button:disabled {
       transparent 100%) border-box,
     linear-gradient(148deg,
       var(--glass-rim-hi) 0%,
+      var(--glass-rim-cool) 14%,
       var(--glass-rim-lo) 28%,
       var(--glass-rim-lo) 62%,
+      var(--glass-rim-warm) 84%,
       var(--glass-rim-mid) 100%) border-box;
   box-shadow:
     inset 0 1px 0 0 var(--glass-inner-hi),
@@ -1345,7 +1132,7 @@ button:disabled {
  * resampling the page behind it, which is what made the builders stutter; a
  * button sitting on an already-blurred panel gains nothing from a second blur.
  */
-:global(body[data-theme^='glass-'] .workbench-page button:not(.primary-action):not(.text-button):not(.row-action):not(.dialog-close)) {
+:global(body[data-theme^='glass-'] .workbench-main button:not(.primary-action):not(.text-button):not(.row-action):not(.dialog-close):not(.project-open)) {
   border: 1px solid transparent;
   background:
     radial-gradient(150px circle at var(--cp-glass-mx) var(--cp-glass-my),
@@ -1361,8 +1148,10 @@ button:disabled {
       transparent 100%) border-box,
     linear-gradient(148deg,
       var(--glass-rim-mid) 0%,
+      var(--glass-rim-cool) 14%,
       var(--glass-rim-lo) 34%,
       var(--glass-rim-lo) 66%,
+      var(--glass-rim-warm) 84%,
       var(--glass-rim-mid) 100%) border-box;
   box-shadow: inset 0 1px 0 var(--glass-inner-hi);
 }
@@ -1388,46 +1177,10 @@ button:disabled {
   font-weight: 600;
 }
 
-/*
- * The theme picker is a plain <select>, so it gets the same sunken fill and lens
- * border as every other select in the app rather than the button treatment it
- * used to borrow — which is what made it look like a different control.
- */
-:global(body[data-theme^='glass-'] .rail-theme-select) {
-  border: 1px solid transparent;
-  color: var(--glass-text);
-  background:
-    linear-gradient(var(--glass-sunken), var(--glass-sunken)) padding-box,
-    linear-gradient(148deg, var(--glass-rim-lo) 0%, var(--glass-rim-mid) 100%) border-box;
-  box-shadow: inset 0 1px 2px rgba(2, 5, 12, 0.12);
-}
-
 @media (max-width: 820px) {
   .workbench-page {
     grid-template-columns: 1fr;
-  }
-
-  .workbench-rail {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 14px;
-    padding: 12px 16px;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-  }
-
-  .rail-nav {
-    display: flex;
-  }
-
-  .rail-nav a,
-  .rail-nav button {
-    min-height: 36px;
-  }
-
-  .rail-status {
-    margin-top: 0;
+    grid-template-rows: auto 1fr;
   }
 
   .workbench-main {
@@ -1436,21 +1189,9 @@ button:disabled {
 }
 
 @media (max-width: 580px) {
-  .workbench-rail {
-    grid-template-columns: 1fr auto;
-  }
-
-  .rail-nav {
-    grid-column: 1 / -1;
-    grid-row: 2;
-  }
-
-  .rail-status {
-    justify-self: end;
-  }
-
   .workbench-header {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .section-head {
@@ -1504,13 +1245,9 @@ button:disabled {
     grid-template-columns: 1fr;
   }
 
-  .project-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .danger-action {
-    width: calc(100% - 20px);
-    margin: 0 10px 10px;
-  }
+  .project-meta { display: none; }
+  .project-search { width: 100%; max-width: none; }
+  .project-open { padding-left: 0; gap: 8px; }
+  .danger-action { margin-right: 0; }
 }
 </style>

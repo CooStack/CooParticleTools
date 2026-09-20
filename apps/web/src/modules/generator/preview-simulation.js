@@ -10,6 +10,8 @@ import {
 } from './expression-runtime.js';
 import { sampleBezierSegment, sampleLifecycleCurve } from './curves.js';
 import { getCParticleTexturePreview } from './cparticle-forces.js';
+import { buildPathSampler, evaluateParticlePath, collectPathErrors, pathWarnings } from './path.js';
+import { previewRandom, withPreviewRandom } from '../preview/random-context.js';
 
 const MAX_SIM_PARTICLES = 65536;
 const MAX_PREWARM_VISUAL_SAMPLES = 16384;
@@ -134,6 +136,7 @@ function resolveEmitterCard(project, card, resolver, index = 0) {
   const render = card?.render || {};
   return {
     ...card,
+    path: resolveParticlePath(card, resolver),
     emitter: {
       ...emitter,
       offset: resolveVectorPath(resolver, card, 'emitter.offset', emitter.offset, ['RelativeLocation']),
@@ -386,7 +389,22 @@ function attachPreviewMessages(target, errors, warnings) {
   return target;
 }
 
-export function createGeneratorPreviewRuntime() {
+function resolveParticlePath(card, resolver) {
+  if (!card.path) return card.path;
+  const path = { ...card.path };
+  for (const key of ['playPeriodTicks', 'offsetRadius', 'phaseRadians', 'angularVelocityRadiansPerTick']) {
+    path[key] = resolveNumberPath(resolver, card, `path.${key}`, path[key], path[key]);
+  }
+  path.points = path.points.map((point, index) => ({
+    ...point,
+    ...Object.fromEntries(['position', 'inHandle', 'outHandle'].map((part) => [
+      part, resolveVectorPath(resolver, card, `path.points.${index}.${part}`, point[part], ['Vec3'])
+    ]))
+  }));
+  return path;
+}
+
+export function createGeneratorPreviewRuntime({ seed = 173 } = {}) {
   const runtime = {
     tick: 0,
     particles: [],
@@ -426,8 +444,9 @@ export function createGeneratorPreviewRuntime() {
   }
 
   function step(project, tickCount = 1) {
+    if (collectPathErrors(project).length) return;
     const steps = Math.max(1, Math.trunc(Number(tickCount) || 1));
-    for (let i = 0; i < steps; i += 1) tickOnce(project || {});
+    for (let i = 0; i < steps; i += 1) withPreviewRandom(seed + Math.imul(runtime.tick, 2654435761), () => tickOnce(project || {}));
   }
 
   function tickOnce(project) {
@@ -512,12 +531,16 @@ export function createGeneratorPreviewRuntime() {
     const queues = collectCommandQueues(project.commandQueues);
     const forceCommands = collectCParticleForceCommands(project, signValues, commandMaskValues);
     const gravityBySign = collectEmitterGravityBySign(emitters.filter((card) => !card.cparticleEnabled));
+    const pathSamplers = new Map(emitters.filter((c) => c.path?.enabled).map((c) => [c.id, buildPathSampler(c.path)]));
     for (let index = runtime.particles.length - 1; index >= 0; index -= 1) {
       const particle = runtime.particles[index];
+      const currentCard = emitterById.get(particle.cardId) || particle.card;
       particle.age += 1;
-      if (particle.cparticleEnabled) {
+      if (!currentCard.path?.enabled && particle.cparticleEnabled) {
+        particle.pathMutedIds = currentCard.path?.mutedCommandIds || [];
         if (forceCommands.length) applyCParticleForceCommands(forceCommands, particle, tick);
-      } else {
+      } else if (!currentCard.path?.enabled) {
+        particle.pathMutedIds = currentCard.path?.mutedCommandIds || [];
         applyEmitterPhysics(particle, gravityBySign);
         if (queues.length) applyCommandQueues(queues, particle, tick);
       }
@@ -527,8 +550,17 @@ export function createGeneratorPreviewRuntime() {
       particle.pos.x += particle.vel.x;
       particle.pos.y += particle.vel.y;
       particle.pos.z += particle.vel.z;
+      let pathDisappeared = false;
+      if (currentCard.path?.enabled) {
+        const result = evaluateParticlePath(currentCard.path, particle.age, particle.life, pathSamplers.get(currentCard.id), { position: particle.spawnPos, age: 0 });
+        Object.assign(particle.pos, result.position);
+        if (result.rotation) particle.pathRotation = result.rotation;
+        particle.vel = vec();
+        if (result.wrapped) Object.assign(particle.prev, result.position);
+        pathDisappeared = result.disappear;
+      }
 
-      if (particle.age >= particle.life) {
+      if (particle.age >= particle.life || pathDisappeared) {
         if (!particle.cparticleEnabled && project.deathBehavior?.enabled && project.deathBehavior?.mode === 'respawn') {
           const currentCard = emitterById.get(particle.cardId) || particle.card || {};
           respawnParticle(
@@ -556,7 +588,7 @@ export function createGeneratorPreviewRuntime() {
   }
 
   function snapshot(project, options = {}) {
-    const plan = getRenderPlan(project);
+    const plan = withPreviewRandom(seed ^ runtime.tick ^ 0x51a3, () => getRenderPlan(project));
     const points = runtime.snapshotPoints;
     points.length = 0;
     const particles = runtime.particles;
@@ -578,7 +610,7 @@ export function createGeneratorPreviewRuntime() {
   }
 
   function snapshotRenderData(project) {
-    const plan = getRenderPlan(project);
+    const plan = withPreviewRandom(seed ^ runtime.tick ^ 0x51a3, () => getRenderPlan(project));
     if (!plan.effectSignature || plan.effectSignature.includes('|') || !plan.canUseBillboardBuffers) {
       return snapshot(project);
     }
@@ -638,19 +670,52 @@ export function createGeneratorPreviewRuntime() {
       effectSignature: resolveEffectSignature(contexts),
       textureSheet: resolveTextureSheet(contexts),
       canUseBillboardBuffers: canUseBillboardBuffers(contexts),
-      errors: resolverErrors,
-      warnings: collectCParticlePreviewForceWarnings(project)
+      errors: [...resolverErrors, ...collectPathErrors(project).map((message) => ({ message }))],
+      warnings: [...collectCParticlePreviewForceWarnings(project), ...pathWarnings(project).map((message) => ({ message }))]
     };
     return runtime.renderPlan;
   }
 
   return {
+    resolvePath(project, card) {
+      syncParameterRuntime(runtime, project.parameters);
+      return resolveParticlePath(card, createBindingResolver(project, {
+        expressionScope: createGeneratorExpressionScope(project.parameters, runtime.variables, {
+          tick: runtime.tick, progress: getLifecycleProgress(project.rootLifecycle, runtime.tick)
+        })
+      }));
+    },
+    refreshPaths(project) {
+      if (collectPathErrors(project).length) return;
+      syncParameterRuntime(runtime, project.parameters);
+      const resolver = createBindingResolver(project, {
+        expressionScope: createGeneratorExpressionScope(project.parameters, runtime.variables, {
+          tick: runtime.tick, progress: getLifecycleProgress(project.rootLifecycle, runtime.tick)
+        })
+      });
+      const cards = new Map((project.emitters || []).map((c) => [c.id, { ...c, path: resolveParticlePath(c, resolver) }]));
+      const samplers = new Map();
+      for (const particle of runtime.particles) {
+        const card = cards.get(particle.cardId);
+        if (!card?.path?.enabled) continue;
+        if (!samplers.has(card.id)) samplers.set(card.id, buildPathSampler(card.path));
+        const result = evaluateParticlePath(card.path, particle.age, particle.life, samplers.get(card.id), { position: particle.spawnPos, age: 0 });
+        Object.assign(particle.pos, result.position);
+        if (result.rotation) particle.pathRotation = result.rotation;
+        Object.assign(particle.prev, result.position);
+        particle.vel = vec();
+      }
+    },
     reset,
     clearParticles,
     step,
     snapshot,
     snapshotRenderData,
     getTick: () => runtime.tick,
+    getPathMarker: (cardId) => {
+      const particle = runtime.particles.find((p) => p.cardId === cardId);
+      return particle ? { position: { ...particle.pos }, age: particle.age } : null;
+    },
     getParticleCount: () => runtime.particles.length,
     getVariables: () => ({ ...runtime.variables })
   };
@@ -799,7 +864,7 @@ function createParticle(card, builderPoints, birthRenderContext = null, cparticl
       ? card.gpu?.charge === null ? Number.NaN : Number(card.gpu?.charge)
       : Number.NaN,
     cparticleSlot,
-    seed: Math.trunc(Math.random() * 0x7fffffff),
+    seed: Math.trunc(previewRandom() * 0x7fffffff),
     respawnCount: 0,
     previewSpawnRenderContext: birthRenderContext,
     previewPoint: {}
@@ -813,6 +878,7 @@ function respawnParticle(particle, card, builderPoints, birthRenderContext = nul
   particle.cparticleEnabled = next.cparticleEnabled;
   particle.pos = next.pos;
   particle.spawnPos = next.spawnPos;
+  particle.pathRotation = null;
   particle.prev = { ...next.pos };
   particle.vel = next.vel;
   particle.age = 0;
@@ -928,6 +994,7 @@ function normalizeCParticlePreviewCommand(command, signValues, commandMaskValues
       : {};
   if (!CPARTICLE_PREVIEW_SUPPORTED_FORCE_TYPES.has(forceType)) return null;
   return {
+    id: command.id,
     type: forceType,
     params,
     texturePreview: forceType === 'Texture'
@@ -952,6 +1019,7 @@ function normalizeCParticlePreviewSelector(rawSelector, signValues, commandMaskV
 
 function applyCParticleForceCommands(commands, particle, tick) {
   commands.forEach((command) => {
+    if (particle.pathMutedIds?.includes(command.id)) return;
     if (!matchesCParticlePreviewSelector(command.selector, particle)) return;
     applyCParticleForceCommand(command, particle, tick);
   });
@@ -1378,6 +1446,7 @@ function applyCommandQueues(queues, particle, tick) {
   queues.forEach((queue) => {
     if (queue.signs && !queue.signs.has(particle.sign)) return;
     queue.commands.forEach((command) => {
+      if (particle.pathMutedIds?.includes(command.id)) return;
       if (particle.age < Math.trunc(Number(command.tick || 0))) return;
       applyCommand(command, particle, tick);
     });
@@ -1596,7 +1665,8 @@ function createEmitterSnapshotContext(card) {
     enabled: card?.enabled !== false,
     effectClass: render.effectClass,
     textureSheet: render.textureSheet,
-    billboardMode: render.billboardMode,
+    billboardMode: card.path?.enabled && card.path.faceMotion ? 'none' : render.billboardMode,
+    pathFaceMotion: card.path?.enabled && card.path.faceMotion,
     axis: render.axis || { x: 0, y: 1, z: 0 },
     roll: Number(render.roll || 0),
     yaw: Number(render.yaw || 0),
@@ -1778,6 +1848,7 @@ function particleToPreviewPoint(particle, context) {
   point.roll = visual.roll + (relativeRotation?.roll || 0);
   point.yaw = visual.yaw;
   point.pitch = visual.pitch + (relativeRotation?.pitch || 0);
+  if (context.pathFaceMotion && particle.pathRotation) Object.assign(point, particle.pathRotation);
   point.scaleX = sx;
   point.scaleY = sy;
   point.size = Math.max(0.01, sx, sy);
@@ -1927,20 +1998,20 @@ function sampleEmitterPoint(card, builderPoints) {
   }
   if (type === 'box') {
     const box = card.emitter?.box || {};
-    let point = vec((Math.random() - 0.5) * Number(box.x || 1), (Math.random() - 0.5) * Number(box.y || 1), (Math.random() - 0.5) * Number(box.z || 1));
+    let point = vec((previewRandom() - 0.5) * Number(box.x || 1), (previewRandom() - 0.5) * Number(box.y || 1), (previewRandom() - 0.5) * Number(box.z || 1));
     if (box.surface) {
       const axis = randomInt(0, 2);
-      if (axis === 0) point.x = (Math.random() < 0.5 ? -0.5 : 0.5) * Number(box.x || 1);
-      if (axis === 1) point.y = (Math.random() < 0.5 ? -0.5 : 0.5) * Number(box.y || 1);
-      if (axis === 2) point.z = (Math.random() < 0.5 ? -0.5 : 0.5) * Number(box.z || 1);
+      if (axis === 0) point.x = (previewRandom() < 0.5 ? -0.5 : 0.5) * Number(box.x || 1);
+      if (axis === 1) point.y = (previewRandom() < 0.5 ? -0.5 : 0.5) * Number(box.y || 1);
+      if (axis === 2) point.z = (previewRandom() < 0.5 ? -0.5 : 0.5) * Number(box.z || 1);
     }
     return add(point, offset);
   }
   if (type === 'sphere' || type === 'sphere_surface') {
     const radius = type === 'sphere' ? Number(card.emitter?.sphere?.r || 1) : Number(card.emitter?.sphereSurface?.r || 1);
-    const theta = Math.random() * Math.PI * 2;
-    const phi = Math.acos(2 * Math.random() - 1);
-    const r = type === 'sphere' ? radius * Math.cbrt(Math.random()) : radius;
+    const theta = previewRandom() * Math.PI * 2;
+    const phi = Math.acos(2 * previewRandom() - 1);
+    const r = type === 'sphere' ? radius * Math.cbrt(previewRandom()) : radius;
     return add(vec(Math.sin(phi) * Math.cos(theta) * r, Math.cos(phi) * r, Math.sin(phi) * Math.sin(theta) * r), offset);
   }
   if (type === 'line') {
@@ -1949,7 +2020,7 @@ function sampleEmitterPoint(card, builderPoints) {
     return add(multiply(dir, randomInt(0, count - 1) * Number(card.emitter?.line?.step || 0.2)), offset);
   }
   if (type === 'circle') {
-    const angle = Math.random() * Math.PI * 2;
+    const angle = previewRandom() * Math.PI * 2;
     const r = Number(card.emitter?.circle?.r || 1);
     return add(rotateFromYAxis(vec(Math.cos(angle) * r, 0, Math.sin(angle) * r), vectorFrom(card.emitter?.circle?.axis, vec(0, 1, 0))), offset);
   }
@@ -1963,15 +2034,15 @@ function sampleEmitterPoint(card, builderPoints) {
   }
   if (type === 'spiral') {
     const spiral = card.emitter?.spiral || {};
-    const t = Math.random();
+    const t = previewRandom();
     const radius = mix(Number(spiral.startR || 0.5), Number(spiral.endR || 2.5), Math.pow(t, Number(spiral.rBias || 1)));
     const height = Math.pow(t, Number(spiral.hBias || 1)) * Number(spiral.height || 2);
     const angle = t * Number(spiral.rotateSpeed || 0.35) * Math.PI * 8;
     return add(rotateFromYAxis(vec(Math.cos(angle) * radius, height, Math.sin(angle) * radius), vectorFrom(spiral.axis, vec(0, 1, 0))), offset);
   }
   const ring = card.emitter?.ring || {};
-  const angle = Math.random() * Math.PI * 2;
-  const radius = Number(ring.r || 1) + (Math.random() - 0.5) * Number(ring.thickness || 0);
+  const angle = previewRandom() * Math.PI * 2;
+  const radius = Number(ring.r || 1) + (previewRandom() - 0.5) * Number(ring.thickness || 0);
   return add(rotateFromYAxis(vec(Math.cos(angle) * radius, 0, Math.sin(angle) * radius), vectorFrom(ring.axis, vec(0, 1, 0))), offset);
 }
 
@@ -2154,7 +2225,7 @@ function rgbToHex(r, g, b) {
 }
 
 function random(min, max) {
-  return min + (max - min) * Math.random();
+  return min + (max - min) * previewRandom();
 }
 
 function randomInt(min, max) {

@@ -11,8 +11,12 @@ export function initTopbarAndBoot(ctx = {}) {
         inpSnapStep,
         inpRotateSnapDeg,
         inpSnapParticleRange,
+        snapRangeInputBindings,
+        getSnapRange,
+        setSnapRange,
         inpOffsetPreviewLimit,
         btnHotkeys,
+        btnSnapTools,
         btnSnapRenderSettings,
         btnCloseSettings,
         settingsMask,
@@ -566,7 +570,23 @@ export function initTopbarAndBoot(ctx = {}) {
         });
     }
 
-    if (inpSnapParticleRange) {
+    if (Array.isArray(snapRangeInputBindings) && typeof getSnapRange === "function" && typeof setSnapRange === "function") {
+        snapRangeInputBindings.forEach((binding) => {
+            const input = binding?.input;
+            const id = String(binding?.id || "");
+            if (!input || !id) return;
+            if (input.value === "") input.value = String(getSnapRange(id));
+            setSnapRange(id, input.value, { skipSave: true });
+            input.addEventListener("input", () => {
+                const n = parseFloat(input.value);
+                if (!Number.isFinite(n) || n <= 0) return;
+                setSnapRange(id, n);
+            });
+            input.addEventListener("blur", () => {
+                setSnapRange(id, input.value);
+            });
+        });
+    } else if (inpSnapParticleRange) {
         if (inpSnapParticleRange.value === "") inpSnapParticleRange.value = String(particleSnapRangeRef.value);
         setParticleSnapRange(inpSnapParticleRange.value, { skipSave: true });
         inpSnapParticleRange.addEventListener("input", () => {
@@ -605,6 +625,7 @@ export function initTopbarAndBoot(ctx = {}) {
     }
 
     const snapRenderPopover = document.getElementById("snapRenderPopover");
+    const snapToolsPopover = document.getElementById("snapToolsPopover");
 
     function isSnapRenderPopoverOpen() {
         return !!(snapRenderPopover && !snapRenderPopover.classList.contains("hidden"));
@@ -630,6 +651,7 @@ export function initTopbarAndBoot(ctx = {}) {
 
     function showSnapRenderPopover() {
         if (!snapRenderPopover) return;
+        hideSnapToolsPopover();
         snapRenderPopover.classList.remove("hidden");
         btnSnapRenderSettings?.setAttribute("aria-expanded", "true");
         positionSnapRenderPopover();
@@ -639,6 +661,42 @@ export function initTopbarAndBoot(ctx = {}) {
     function toggleSnapRenderPopover() {
         if (isSnapRenderPopoverOpen()) hideSnapRenderPopover();
         else showSnapRenderPopover();
+    }
+
+    function isSnapToolsPopoverOpen() {
+        return !!(snapToolsPopover && !snapToolsPopover.classList.contains("hidden"));
+    }
+
+    function positionSnapToolsPopover() {
+        if (!snapToolsPopover || !btnSnapTools) return;
+        const margin = 8;
+        const rect = btnSnapTools.getBoundingClientRect();
+        const panelRect = snapToolsPopover.getBoundingClientRect();
+        const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+        const left = Math.max(margin, Math.min(rect.left, vw - panelRect.width - margin));
+        const top = Math.max(margin, rect.bottom + 8);
+        snapToolsPopover.style.left = `${Math.round(left)}px`;
+        snapToolsPopover.style.top = `${Math.round(top)}px`;
+    }
+
+    function hideSnapToolsPopover() {
+        if (!snapToolsPopover) return;
+        snapToolsPopover.classList.add("hidden");
+        btnSnapTools?.setAttribute("aria-expanded", "false");
+    }
+
+    function showSnapToolsPopover() {
+        if (!snapToolsPopover) return;
+        hideSnapRenderPopover();
+        snapToolsPopover.classList.remove("hidden");
+        btnSnapTools?.setAttribute("aria-expanded", "true");
+        positionSnapToolsPopover();
+        requestAnimationFrame(positionSnapToolsPopover);
+    }
+
+    function toggleSnapToolsPopover() {
+        if (isSnapToolsPopoverOpen()) hideSnapToolsPopover();
+        else showSnapToolsPopover();
     }
 
     if (snapRenderPopover && !snapRenderPopover.__pbSnapRenderPopoverBound) {
@@ -651,15 +709,42 @@ export function initTopbarAndBoot(ctx = {}) {
             hideSnapRenderPopover();
         }, true);
         window.addEventListener("resize", hideSnapRenderPopover);
-        window.addEventListener("scroll", hideSnapRenderPopover, true);
+        window.addEventListener("scroll", (event) => {
+            if (event.target?.closest?.("#pointsTools")) positionSnapRenderPopover();
+            else if (!(event.target instanceof Node) || !snapRenderPopover.contains(event.target)) hideSnapRenderPopover();
+        }, true);
         window.addEventListener("keydown", (ev) => {
             if (ev.code === "Escape") hideSnapRenderPopover();
+        }, true);
+    }
+    if (snapToolsPopover && !snapToolsPopover.__pbSnapToolsPopoverBound) {
+        snapToolsPopover.__pbSnapToolsPopoverBound = true;
+        document.addEventListener("pointerdown", (ev) => {
+            if (!isSnapToolsPopoverOpen()) return;
+            const target = ev.target;
+            if (snapToolsPopover.contains(target)) return;
+            if (btnSnapTools && btnSnapTools.contains(target)) return;
+            hideSnapToolsPopover();
+        }, true);
+        window.addEventListener("resize", hideSnapToolsPopover);
+        window.addEventListener("scroll", (event) => {
+            if (event.target?.closest?.("#pointsTools")) positionSnapToolsPopover();
+            else if (!(event.target instanceof Node) || !snapToolsPopover.contains(event.target)) hideSnapToolsPopover();
+        }, true);
+        window.addEventListener("keydown", (ev) => {
+            if (ev.code === "Escape") hideSnapToolsPopover();
         }, true);
     }
 
     btnHotkeys?.addEventListener("click", () => {
         hideSnapRenderPopover();
+        hideSnapToolsPopover();
         showSettingsModal();
+    });
+    btnSnapTools?.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        toggleSnapToolsPopover();
     });
     btnSnapRenderSettings?.addEventListener("click", (ev) => {
         ev.preventDefault();

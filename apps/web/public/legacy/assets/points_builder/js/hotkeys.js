@@ -39,7 +39,7 @@ export function initHotkeysSystem(ctx) {
     const HOTKEY_STORAGE_KEY = "pb_hotkeys_v2";
 
     const DEFAULT_HOTKEYS = {
-        version: 13,
+        version: 14,
         actions: {
             openPicker: "KeyN",
             openPresetPicker: "Shift+KeyP",
@@ -47,7 +47,7 @@ export function initHotkeysSystem(ctx) {
             pickLineXZ: "KeyQ",
             pickDottedLineXZ: "Shift+KeyQ",
             pickTriangle: "KeyT",
-            pickPoint: "KeyE",
+            pickPoint: "Shift+KeyV",
             pickBezierStartEnd: "KeyW",
             openMeasureTool: "KeyM",
             toggleFullscreen: "KeyG",
@@ -202,6 +202,10 @@ export function initHotkeysSystem(ctx) {
                 if (!out.actions.triggerFocusedLocalRotate) out.actions.triggerFocusedLocalRotate = "KeyF";
                 // v13 migration: ring preset placement defaults to Shift+H.
                 if (!out.actions.openPresetRingTool) out.actions.openPresetRingTool = "Shift+KeyH";
+                // v14 migration: preserve custom keys, move the old point-move default.
+                if (!Number.isFinite(storedVersion) || storedVersion < 14) {
+                    if (out.actions.pickPoint === "KeyE") out.actions.pickPoint = "Shift+KeyV";
+                }
                 return out;
             }
         } catch (e) {
@@ -222,6 +226,10 @@ export function initHotkeysSystem(ctx) {
         if (btnPickLine) btnPickLine.title = `快捷键：${hotkeyToHuman(hotkeys.actions.pickLineXZ || "") || "未设置"}`;
         if (btnPickTriangle) btnPickTriangle.title = `快捷键：${hotkeyToHuman(hotkeys.actions.pickTriangle || "") || "未设置"}`;
         if (btnPickPoint) btnPickPoint.title = `快捷键：${hotkeyToHuman(hotkeys.actions.pickPoint || "") || "未设置"}`;
+        const pointTool = document.querySelector('[data-point-tool="select-points"]');
+        const moveTool = document.querySelector('[data-point-tool="move"]');
+        if (pointTool) pointTool.title = `选择点并启用移动手柄；快捷键：${hotkeyToHuman(hotkeys.actions.pickPoint) || "未设置"}`;
+        if (moveTool) moveTool.title = `移动选中的点或卡片；快捷键：${hotkeyToHuman(hotkeys.actions.triggerFocusedMove) || "未设置"}`;
         if (btnLocalRotate) btnLocalRotate.title = `本地旋转；快捷键：${hotkeyToHuman(hotkeys.actions.triggerFocusedLocalRotate || "") || "未设置"}`;
         if (btnOpenPresetRingTool) btnOpenPresetRingTool.title = `环形放置；快捷键：${hotkeyToHuman(hotkeys.actions.openPresetRingTool || "") || "未设置"}`;
         if (btnFullscreen) btnFullscreen.title = `快捷键：${hotkeyToHuman(hotkeys.actions.toggleFullscreen || "") || "未设置"}`;
@@ -277,7 +285,7 @@ export function initHotkeysSystem(ctx) {
         {id: "pickLineXZ", title: "进入 XZ 拾取直线", desc: "默认 Q"},
         {id: "pickDottedLineXZ", title: "进入 XZ 拾取虚线直线", desc: "默认 Shift+Q"},
         {id: "pickTriangle", title: "进入 XZ 拾取三角形", desc: "默认 T"},
-        {id: "pickPoint", title: "点拾取（填充当前输入）", desc: "默认 E"},
+        {id: "pickPoint", title: "选择点并启用移动手柄", desc: "默认 Shift+V"},
         {id: "pickBezierStartEnd", title: "进入 Bezier 创建流", desc: "默认 W"},
         {id: "openMeasureTool", title: "轴向选点创建参考线", desc: "默认 M；首点后按 X/Y/Z 或移动鼠标约束方向"},
         {id: "toggleFullscreen", title: "预览全屏 / 退出全屏", desc: "默认 G"},
@@ -297,8 +305,8 @@ export function initHotkeysSystem(ctx) {
         {id: "lockPlaneHold", title: "锁定平面坐标（仅移动法线轴）", desc: "默认 X"},
         {id: "copyFocused", title: "复制当前聚焦卡片", desc: "默认 Ctrl/Cmd + D"},
         {id: "mirrorCopy", title: "镜像复制（直线/三角形/Bezier/Offset）", desc: "默认 Ctrl/Cmd + Shift + D"},
-        {id: "triggerFocusedMove", title: "触发聚焦卡片移动", desc: "默认 V；Shift+V 重置到原点"},
-        {id: "triggerFocusedRotate", title: "触发聚焦卡片旋转", desc: "默认 R"},
+        {id: "triggerFocusedMove", title: "移动选中的点或卡片", desc: "默认 V"},
+        {id: "triggerFocusedRotate", title: "旋转选中的点或卡片", desc: "默认 R"},
         {id: "triggerFocusedLocalRotate", title: "触发聚焦卡片本地旋转", desc: "默认 F"},
         {id: "deleteFocused", title: "删除当前聚焦卡片", desc: "默认 Backspace"},
         {id: "undo", title: "撤销", desc: "默认 Ctrl/Cmd + Z"},

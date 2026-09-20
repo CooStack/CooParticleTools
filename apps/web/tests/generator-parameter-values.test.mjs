@@ -48,7 +48,7 @@ test('default generator schema and Kotlin output remain byte-stable after normal
   const project = createGeneratorProject();
   const kotlin = generateEmitterKotlin(project);
 
-  assert.equal(project.schemaVersion, 13);
+  assert.equal(project.schemaVersion, 14);
   assert.equal(generateEmitterKotlin(normalizeGeneratorProject(project)), kotlin);
   assert.equal(sha256(kotlin), '1362eba904390bee201b2f3de79a985fa1f855c1221d85f26759f36299189687');
 });
@@ -338,7 +338,7 @@ test('schema 10 migration only enables lifecycle curves that differ from their d
   const migrated = normalizeGeneratorProject(raw);
   const card = migrated.emitters[0];
 
-  assert.equal(migrated.schemaVersion, 13);
+  assert.equal(migrated.schemaVersion, 14);
   assert.equal(card.curves.size.x.enabled, false);
   assert.equal(card.curves.size.y.enabled, false);
   assert.equal(card.curves.light.enabled, true);

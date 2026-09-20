@@ -1,5 +1,6 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.182.0/build/three.module.min.js";
 import { computeAngleAnimatorAngle } from "./preview_angle_animator.js";
+import { translatedPoint } from "./translation.js";
 
 export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
     const {
@@ -101,6 +102,10 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
 
     class PreviewRuntimeMixin {
     rebuildPreview(options = {}) {
+        if (this.moveDraft) {
+            this.movePreviewRebuildPending = true;
+            return false;
+        }
         const immediate = options?.immediate === true || typeof window === "undefined";
         if (immediate) {
             const pendingHandle = this.previewBuildHandle;
@@ -136,6 +141,12 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         if (this.dom?.statusPoints) this.dom.statusPoints.textContent = "构建预览中...";
         const requestId = this.previewBuildRequestId;
         const run = () => {
+            if (this.moveDraft) {
+                this.previewBuildInProgress = false;
+                this.previewBuildHandle = 0;
+                this.movePreviewRebuildPending = true;
+                return;
+            }
             if (requestId !== this.previewBuildRequestId) {
                 this.previewBuildInProgress = false;
                 this.rebuildPreview();
@@ -293,6 +304,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                 }
             }
 
+            for (let i = 0; i < basePoints.length; i++) basePoints[i] = translatedPoint(basePoints[i], card);
             if (!basePoints.length) continue;
             const rootStart = rootVirtualTotal;
             const repeatCount = getRootRepeatCount(card);
@@ -3861,6 +3873,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
     }
 
     updatePreviewAnimation() {
+        if (this.moveDraft) return;
         if (this.previewBuildInProgress) return;
         if (!this.pointsGeom || !this.previewBasePoints.length) return;
         const now = performance.now();
@@ -6483,7 +6496,8 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         const cparticlePolicy = inheritedCParticlePolicy?.enabled === true || nodeOwnGpu
             ? { enabled: true }
             : null;
-        const src = this.resolveShapeSourcePoints(node.bindMode, node.point, node.builderState);
+        const src = this.resolveShapeSourcePoints(node.bindMode, node.point, node.builderState)
+            .map((point) => translatedPoint(point, node));
         if (!src.length) return [];
         const offsetCfg = suppressOwnAngleOffset ? null : this.resolvePreviewAngleOffsetConfig(node);
         const repeatCount = offsetCfg ? Math.max(1, int(offsetCfg.count || 1)) : 1;

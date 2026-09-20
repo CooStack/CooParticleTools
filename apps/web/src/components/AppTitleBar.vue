@@ -1,6 +1,6 @@
 <template>
   <header v-if="visible" class="app-titlebar" :style="barStyle">
-    <div class="app-titlebar-drag">
+    <div class="app-titlebar-drag" @dblclick="windowCommand('toggle-maximize')">
       <span class="app-titlebar-mark" aria-hidden="true">CP</span>
       <span class="app-titlebar-name">{{ appName }}</span>
     </div>
@@ -69,13 +69,19 @@
       </div>
     </nav>
 
-    <div class="app-titlebar-spacer"></div>
+    <div class="app-titlebar-spacer" @dblclick="windowCommand('toggle-maximize')"></div>
+    <div v-if="shell?.runWindowCommand" class="app-window-controls" role="group" aria-label="窗口控制">
+      <button type="button" class="app-window-button" aria-label="最小化窗口" title="最小化" @click="windowCommand('minimize')"><SharedIcon name="minus" /></button>
+      <button type="button" class="app-window-button" :aria-label="restoreWindow ? '还原窗口' : '最大化窗口'" :title="restoreWindow ? '还原' : '最大化'" @click="windowCommand('toggle-maximize')"><SharedIcon :name="restoreWindow ? 'copy' : 'square'" /></button>
+      <button type="button" class="app-window-button app-window-button--close" aria-label="关闭窗口" title="关闭" @click="windowCommand('close')"><SharedIcon name="x" /></button>
+    </div>
   </header>
 </template>
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { getElectronShell } from '../services/shell/electron-shell.js';
+import SharedIcon from './SharedIcon.vue';
 
 const shell = getElectronShell();
 const model = ref([]);
@@ -84,8 +90,13 @@ const openMenuId = ref('');
 const openSubmenuId = ref('');
 const menuRef = ref(null);
 let disposeMenuModel = null;
+let disposeWindowState = null;
+let disposed = false;
+let windowStateRevision = 0;
+const windowState = ref({ maximized: false, fullScreen: false });
+const restoreWindow = computed(() => windowState.value.maximized || windowState.value.fullScreen);
 
-const visible = computed(() => Boolean(chrome.value?.customTitleBar && model.value.length));
+const visible = computed(() => Boolean(chrome.value?.customTitleBar));
 const barHeight = computed(() => chrome.value?.titleBarHeight || 34);
 /*
  * The height the shell must reserve. 0 until the IPC handshake resolves, so the
@@ -116,6 +127,16 @@ function formatAccelerator(raw) {
 function closeMenus() {
   openMenuId.value = '';
   openSubmenuId.value = '';
+}
+
+async function windowCommand(command) {
+  closeMenus();
+  try {
+    const result = await shell?.runWindowCommand?.(command);
+    if (!disposed && result?.ok && command !== 'close') windowState.value = result;
+  } catch {
+    // The window may already be closing.
+  }
 }
 
 function toggleMenu(id) {
@@ -156,13 +177,25 @@ function handleKeydown(event) {
 
 onMounted(async () => {
   if (!shell?.getWindowChrome) return;
+  disposeWindowState = shell.onWindowState?.((state) => {
+    windowStateRevision += 1;
+    windowState.value = state;
+  }) || null;
   try {
     chrome.value = await shell.getWindowChrome();
-    model.value = (await shell.getMenuModel?.()) || [];
   } catch {
     chrome.value = null;
     return;
   }
+  try {
+    const revision = windowStateRevision;
+    const state = await shell.getWindowState?.();
+    if (!disposed && state && revision === windowStateRevision) windowState.value = state;
+    model.value = (await shell.getMenuModel?.()) || [];
+  } catch {
+    // Window controls remain available even when loading the menu fails.
+  }
+  if (disposed) return;
   disposeMenuModel = shell.onMenuModel?.((next) => {
     if (Array.isArray(next)) model.value = next;
   }) || null;
@@ -171,6 +204,8 @@ onMounted(async () => {
 });
 
 onBeforeUnmount(() => {
+  disposed = true;
+  disposeWindowState?.();
   disposeMenuModel?.();
   document.removeEventListener('pointerdown', handlePointerDown, true);
   document.removeEventListener('keydown', handleKeydown, true);
@@ -197,7 +232,8 @@ defineExpose({ visible, reservedHeight });
 }
 
 .app-titlebar-drag {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -226,6 +262,8 @@ defineExpose({ visible, reservedHeight });
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .app-titlebar-menu {
@@ -244,9 +282,10 @@ defineExpose({ visible, reservedHeight });
 }
 
 .app-titlebar-menu-button {
-  padding: 0 10px;
+  padding: 0 8px;
+  margin: 3px 1px;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius3);
   color: var(--muted);
   background: transparent;
   font-size: 12px;
@@ -263,11 +302,39 @@ defineExpose({ visible, reservedHeight });
   box-shadow: inset 0 -2px 0 var(--accent);
 }
 
-/* The drag region must not swallow the window controls Electron overlays. */
 .app-titlebar-spacer {
   flex: 1 1 auto;
   -webkit-app-region: drag;
   app-region: drag;
+}
+
+.app-window-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  flex: 0 0 auto;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+.app-window-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius3);
+  background: var(--card2);
+  color: var(--text);
+  cursor: pointer;
+}
+.app-window-button:hover { background: var(--hover-veil); border-color: var(--line2); }
+.app-window-button--close:hover { background: color-mix(in srgb, var(--danger) 22%, var(--panel)); border-color: var(--danger); }
+.app-window-button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (max-width: 540px) {
+  .app-titlebar-name { display: none; }
+  .app-titlebar-drag { padding-inline: 6px; }
 }
 
 .app-titlebar-dropdown {

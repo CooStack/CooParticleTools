@@ -4,9 +4,13 @@
     <meta charset="utf-8"/>
     <meta name="viewport" content="width=device-width,initial-scale=1"/>
     <title>CompositionBuilder - PointsBuilder 编辑器</title>
-    <link rel="stylesheet" href="./assets/points_builder/css/style.css?v=20260828_3"/>
+    <link rel="stylesheet" href="./assets/points_builder/css/style.css?v=20260831_2"/>
     <link rel="stylesheet" href="./assets/shared/css/glass-theme.css?v=20260825_1"/>
     <link rel="stylesheet" href="./assets/shared/css/custom-select.css?v=20260825_2"/>
+    <link rel="stylesheet" href="./assets/shared/css/control-contrast.css?v=20260919_1"/>
+    <link rel="stylesheet" href="./assets/shared/css/editor-islands.css?v=20260919_1"/>
+    <link rel="stylesheet" href="./assets/shared/css/workspace-layout.css"/>
+    <script type="module" src="./assets/shared/js/workspace-legacy.js"></script>
     <script src="./assets/src/js/compat/spa-router-bridge.js?v=20260710_5"></script>
     <style>
         body.composition-no-kotlin #btnRightKotlinTab,
@@ -15,7 +19,7 @@
         }
     </style>
 </head>
-<body data-theme="dark-1" class="composition-no-kotlin">
+<body data-theme="dark-1" class="composition-no-kotlin" data-editor-layout="islands">
 <div id="app">
     <header class="topbar">
         <div class="topbar-left">
@@ -27,6 +31,7 @@
         </div>
 
         <div class="topbar-tools">
+            <button id="btnSnapTools" class="btn tool-btn" type="button" title="选择启用的吸附模式" aria-haspopup="dialog" aria-expanded="false" aria-controls="snapToolsPopover">吸附工具</button>
             <button id="btnSnapRenderSettings" class="btn tool-btn" title="吸附渲染设置">吸附渲染</button>
             <button id="btnLocalRotate" class="btn tool-btn" title="本地旋转：先选卡片，再点锚点并拖动旋转">本地旋转</button>
         </div>
@@ -59,6 +64,91 @@
         </div>
     </header>
 
+    <div id="snapToolsPopover" class="snap-render-popover snap-tools-popover hidden" role="dialog" aria-label="吸附工具">
+        <div class="snap-render-popover-title">吸附工具</div>
+        <div id="snapModeCards" class="snap-mode-cards" role="group" aria-label="吸附模式">
+            <div class="snap-mode-card-shell" data-snap-mode-shell="line_division">
+                <button class="snap-mode-card" type="button" data-snap-mode="line_division" aria-pressed="false">
+                    <span class="snap-mode-card-title">N分点</span>
+                    <span class="snap-mode-card-detail" data-snap-mode-detail>已关闭</span>
+                </button>
+                <label class="snap-mode-range">
+                    <span>距离</span>
+                    <input id="inpSnapLineDivisionRange" class="input snap-mode-range-input" data-snap-range-mode="line_division"
+                           type="number" value="0.5" step="0.01" min="0.000001" aria-label="N分点吸附生效距离"
+                           title="指针距离分点小于该值时吸附"/>
+                </label>
+            </div>
+            <div class="snap-mode-card-shell" data-snap-mode-shell="reference_guide">
+                <button class="snap-mode-card" type="button" data-snap-mode="reference_guide" aria-pressed="false">
+                    <span class="snap-mode-card-title">参考线</span>
+                    <span class="snap-mode-card-detail" data-snap-mode-detail>投影吸附（不含端点）</span>
+                </button>
+                <label class="snap-mode-range">
+                    <span>距离</span>
+                    <input id="inpSnapReferenceGuideRange" class="input snap-mode-range-input" data-snap-range-mode="reference_guide"
+                           type="number" value="0.5" step="0.01" min="0.000001" aria-label="参考线吸附生效距离"
+                           title="指针距离参考线投影小于该值时吸附"/>
+                </label>
+            </div>
+            <div class="snap-mode-card-shell" data-snap-mode-shell="reference_endpoint">
+                <button class="snap-mode-card" type="button" data-snap-mode="reference_endpoint" aria-pressed="false">
+                    <span class="snap-mode-card-title">参考端点</span>
+                    <span class="snap-mode-card-detail" data-snap-mode-detail>暂无端点</span>
+                </button>
+                <label class="snap-mode-range">
+                    <span>距离</span>
+                    <input id="inpSnapReferenceEndpointRange" class="input snap-mode-range-input" data-snap-range-mode="reference_endpoint"
+                           type="number" value="0.5" step="0.01" min="0.000001" aria-label="参考端点吸附生效距离"
+                           title="指针距离参考端点小于该值时吸附"/>
+                </label>
+            </div>
+            <div class="snap-mode-card-shell" data-snap-mode-shell="geometry_center">
+                <button class="snap-mode-card" type="button" data-snap-mode="geometry_center" aria-pressed="false">
+                    <span class="snap-mode-card-title">中心</span>
+                    <span class="snap-mode-card-detail" data-snap-mode-detail>已关闭</span>
+                </button>
+                <label class="snap-mode-range">
+                    <span>距离</span>
+                    <input id="inpSnapGeometryCenterRange" class="input snap-mode-range-input" data-snap-range-mode="geometry_center"
+                           type="number" value="0.5" step="0.01" min="0.000001" aria-label="中心吸附生效距离"
+                           title="指针距离图形中心小于该值时吸附"/>
+                </label>
+            </div>
+            <div class="snap-mode-card-shell" data-snap-mode-shell="grid">
+                <button class="snap-mode-card" type="button" data-snap-mode="grid" aria-pressed="false">
+                    <span class="snap-mode-card-title">网格</span>
+                    <span class="snap-mode-card-detail" data-snap-mode-detail>已关闭</span>
+                </button>
+                <label class="snap-mode-range">
+                    <span>距离</span>
+                    <input id="inpSnapGridRange" class="input snap-mode-range-input" data-snap-range-mode="grid"
+                           type="number" value="0.5" step="0.01" min="0.000001" aria-label="网格吸附生效距离"
+                           title="指针距离网格交点小于该值时吸附"/>
+                </label>
+            </div>
+            <div class="snap-mode-card-shell" data-snap-mode-shell="particle">
+                <button class="snap-mode-card" type="button" data-snap-mode="particle" aria-pressed="false">
+                    <span class="snap-mode-card-title">粒子点</span>
+                    <span class="snap-mode-card-detail" data-snap-mode-detail>已关闭</span>
+                </button>
+                <label class="snap-mode-range">
+                    <span>距离</span>
+                    <input id="inpSnapParticleRange" class="input snap-mode-range-input" data-snap-range-mode="particle"
+                           type="number" value="0.35" step="0.01" min="0.000001" aria-label="粒子点吸附生效距离"
+                           title="指针距离粒子点小于该值时吸附"/>
+                </label>
+            </div>
+        </div>
+        <div class="snap-mode-state" hidden aria-hidden="true">
+            <input id="chkSnapGrid" type="checkbox" checked/>
+            <input id="chkSnapParticle" type="checkbox" checked/>
+            <input id="chkSnapReferenceGuides" type="checkbox" checked/>
+            <input id="chkSnapReferenceEndpoints" type="checkbox" checked/>
+        </div>
+        <div class="settings-note">点击卡片切换启用状态；距离是该模式的最大生效距离（世界坐标）。</div>
+    </div>
+
     <div id="snapRenderPopover" class="snap-render-popover hidden" role="dialog" aria-label="吸附渲染设置">
         <div class="snap-render-popover-title">吸附渲染设置</div>
         <div class="settings-form">
@@ -75,6 +165,7 @@
                 <div class="settings-label">吸附优先级</div>
                 <div id="snapPriorityList" class="snap-priority-list" aria-label="吸附优先级"></div>
             </div>
+            <div class="settings-note">列表越靠上优先级越高；参考线默认作为投影吸附兜底。</div>
             <div class="settings-note">0 关闭；1 中点；2 三分点。</div>
         </div>
     </div>
@@ -101,23 +192,11 @@
 
         <section class="viewer">
             <div class="viewer-hud">
-                <div class="hud-left">
+                <div class="hud-left surface">
                     <div id="statusLinePick" class="badge hidden"></div>
                     <div id="statusPoints" class="badge">点数：</div>
                 </div>
-                <div class="hud-right">
-                    <label class="chk">
-                        <input id="chkSnapGrid" type="checkbox" checked/>
-                        吸附网格
-                    </label>
-                    <label class="chk">
-                        <input id="chkSnapParticle" type="checkbox" checked>
-                        吸附粒子
-                    </label>
-                    <label class="chk">
-                        <input id="chkSnapReferenceEndpoints" type="checkbox" checked/>
-                        吸附参考端点
-                    </label>
+                <div class="hud-right surface">
                     <label class="chk">
                         <span style="opacity:.7;">吸附平面</span>
                         <select id="selSnapPlane" class="input plane-select">
@@ -179,7 +258,12 @@
             </section>
             <section id="rightInstancesPage" class="right-page right-instances-page" role="tabpanel"
                      aria-labelledby="btnRightInstancesTab">
-                <div id="builderInstanceRegistryStatus" class="instance-registry-status"></div>
+                <div id="builderInstanceRegistryStatus" class="instance-registry-status">
+                    <span id="builderInstanceRegistrySummary"></span>
+                    <button id="btnClearUnreferencedBuilderInstances" class="btn small danger" type="button" hidden>
+                        清空0引用实例
+                    </button>
+                </div>
                 <div id="builderInstanceRegistryList" class="instance-registry-list"></div>
             </section>
             <div id="effectRingEditorParking" class="effect-ring-editor-parking" hidden>
@@ -359,12 +443,6 @@
                                    title="旋转时按住 Shift 吸附到该角度"/>
                         </div>
                         <div class="settings-row">
-                            <div class="settings-label">粒子吸附范围</div>
-                            <input id="inpSnapParticleRange" class="input" type="number" value="0.35" step="0.01"
-                                   min="0.000001"
-                                   title="与粒子距离小于该值时吸附"/>
-                        </div>
-                        <div class="settings-row">
                             <div class="settings-label">粒子大小</div>
                             <input id="inpPointSize" class="input" type="number" value="0.5" step="0.01" min="0.001"
                                    max="5"/>
@@ -507,6 +585,6 @@
       }
     }
 </script>
-<script type="module" src="./assets/src/js/pages/composition-pointsbuilder.page.js?v=20260828_3"></script>
+    <script type="module" src="./assets/src/js/pages/composition-pointsbuilder.page.js?v=20260831_8"></script>
 </body>
 </html>

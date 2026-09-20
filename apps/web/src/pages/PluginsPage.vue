@@ -1,21 +1,17 @@
 <template>
-  <div class="plugins-page">
-    <header class="plugins-header">
+  <div class="plugins-workspace">
+    <WorkspaceNav />
+    <div class="plugins-page">
+    <header class="plugins-header surface">
       <div>
-        <RouterLink class="back-link" :to="{ name: 'workbench' }">工作台</RouterLink>
         <h1>插件</h1>
-        <p>本地插件目录与已注册路由。</p>
+        <p>{{ plugins.length }} 个插件</p>
       </div>
-      <button type="button" @click="reloadPlugins">重新加载</button>
+      <button type="button" :disabled="loading" @click="loadPlugins(true)">{{ loading ? '加载中...' : '重新加载' }}</button>
     </header>
 
     <main class="plugins-main">
       <section class="plugins-section">
-        <div class="plugins-section-head">
-          <h2>插件列表</h2>
-          <small>{{ plugins.length }} loaded</small>
-        </div>
-
         <div v-if="loading" class="empty-state">加载中...</div>
         <div v-else-if="error" class="empty-state error">{{ error }}</div>
         <div v-else-if="!plugins.length" class="empty-state">暂无插件。</div>
@@ -28,7 +24,7 @@
                 <small>{{ plugin.id }} · {{ plugin.version || '0.0.0' }}</small>
               </div>
               <span :class="['plugin-status', plugin.enabled ? 'enabled' : 'disabled']">
-                {{ plugin.enabled ? 'enabled' : 'disabled' }}
+                {{ plugin.enabled ? '已启用' : '已停用' }}
               </span>
             </div>
 
@@ -41,22 +37,25 @@
         </div>
       </section>
     </main>
+    </div>
   </div>
 </template>
 
 <script setup>
 import { onMounted, ref } from 'vue';
 import { http } from '../services/api/http.js';
+import WorkspaceNav from '../components/WorkspaceNav.vue';
 
 const plugins = ref([]);
 const loading = ref(false);
 const error = ref('');
 
-async function loadPlugins() {
+async function loadPlugins(reload = false) {
+  if (loading.value) return;
   loading.value = true;
   error.value = '';
   try {
-    const result = await http('/plugins');
+    const result = await http(reload ? '/plugins/reload' : '/plugins', reload ? { method: 'POST', body: '{}' } : undefined);
     plugins.value = Array.isArray(result?.items) ? result.items : [];
   } catch (caught) {
     error.value = caught?.message || String(caught);
@@ -65,25 +64,23 @@ async function loadPlugins() {
   }
 }
 
-async function reloadPlugins() {
-  loading.value = true;
-  error.value = '';
-  try {
-    const result = await http('/plugins/reload', { method: 'POST', body: '{}' });
-    plugins.value = Array.isArray(result?.items) ? result.items : [];
-  } catch (caught) {
-    error.value = caught?.message || String(caught);
-  } finally {
-    loading.value = false;
-  }
-}
-
-onMounted(loadPlugins);
+onMounted(() => loadPlugins());
 </script>
 
 <style scoped>
-.plugins-page {
+.plugins-workspace {
   min-height: var(--app-vh);
+  display: grid;
+  grid-template-columns: 192px minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px;
+}
+.plugins-page { min-width: 0; }
+@media (max-width: 820px) {
+  .plugins-workspace { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+}
+.plugins-page {
+  min-height: 0;
   color: var(--text);
   background:
     radial-gradient(1100px 760px at 6% -6%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 56%),
@@ -96,7 +93,8 @@ onMounted(loadPlugins);
   justify-content: space-between;
   gap: 16px;
   padding: 28px;
-  border-bottom: 1px solid var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
   background: var(--panel);
 }
 
@@ -145,16 +143,12 @@ onMounted(loadPlugins);
 }
 
 .plugins-main {
-  width: min(1120px, 100%);
+  width: 100%;
   padding: 28px;
 }
 
 .plugins-section {
-  border: 1px solid var(--line);
-  border-radius: var(--radius2);
-  background: var(--card);
-  box-shadow: var(--shadow2);
-  padding: 18px;
+  padding: 0;
 }
 
 .plugins-section-head,
@@ -280,17 +274,19 @@ onMounted(loadPlugins);
  * the filter. See the long note in glass-theme.css. Static paint only here; the
  * moving light lives on the rows and buttons below, which carry no filter.
  */
-:global(body[data-theme^='glass-'] .plugins-header),
-:global(body[data-theme^='glass-'] .plugins-section) {
+:global(body[data-theme^='glass-'] .plugins-header) {
   border: 1px solid transparent;
   background:
+    var(--glass-chromatic-sheen) padding-box,
     linear-gradient(157deg, var(--glass-sheen-1) 0%, transparent 30%, transparent 68%, var(--glass-sheen-2) 100%) padding-box,
     linear-gradient(var(--glass-fill-2), var(--glass-fill-2)) padding-box,
     linear-gradient(148deg,
       var(--glass-rim-hi) 0%,
+      var(--glass-rim-cool) 16%,
       var(--glass-rim-lo) 24%,
       var(--glass-rim-lo) 56%,
       var(--glass-rim-mid) 78%,
+      var(--glass-rim-warm) 84%,
       var(--glass-rim-hi) 100%) border-box;
   backdrop-filter: var(--glass-blur);
   box-shadow:
@@ -322,8 +318,10 @@ onMounted(loadPlugins);
       transparent 100%) border-box,
     linear-gradient(148deg,
       var(--glass-rim-mid) 0%,
+      var(--glass-rim-cool) 14%,
       var(--glass-rim-lo) 28%,
       var(--glass-rim-lo) 62%,
+      var(--glass-rim-warm) 84%,
       var(--glass-rim-mid) 100%) border-box;
   box-shadow: inset 0 1px 0 0 var(--glass-inner-hi);
 }

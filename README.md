@@ -94,17 +94,16 @@ Node.js。重复运行同一个安装包或安装更高版本时，会覆盖程�
 项目、插件和缓存位于 `%LOCALAPPDATA%\CooParticlesAPITools`；Electron 偏好设置
 和最近项目记录位于 `%APPDATA%\coo-particles-api-tools`。
 
-修改发布版本号时，同时修改根目录 `package.json` 和
-`apps/electron/package.json` 中的 `version`，例如从 `0.1.0` 改为 `0.2.0`：
+修改发布版本号时，只需要修改根目录 `package.json` 中的 `version`。打包脚本会在
+构建时把这个版本注入 Electron 应用，例如从 `0.1.1` 改为 `0.2.0`：
 
 ```powershell
 npm pkg set version=0.2.0
-npm pkg set --prefix apps/electron version=0.2.0
 .\scripts\package-windows.ps1 -SkipInstall
 ```
 
-也可以直接编辑这两个 JSON 文件。`apps/electron/package.json` 的版本会自动用于
-安装包文件名；不要修改 `build.appId`，否则 NSIS 可能把它识别成另一款应用，无法执行覆盖升级。
+`apps/electron/package.json` 不再单独维护发布版本；不要修改 `build.appId`，否则 NSIS
+可能把它识别成另一款应用，无法执行覆盖升级。
 
 Optional Electron shell environment:
 
