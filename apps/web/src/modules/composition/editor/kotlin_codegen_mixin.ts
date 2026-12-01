@@ -1,4 +1,5 @@
 import { translatedPoint, translatedBuilderExpression } from "./translation.ts";
+import { compileTickActions, emitTickActions, emitTickVector, tickDouble } from "../../tick-actions.ts";
 import {
     getCompositionKotlinTarget,
     mapCompositionKotlinType,
@@ -59,9 +60,9 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
     };
 
     class KotlinCodegenMixin {
-    generateKotlin() {
-        const className = sanitizeKotlinClassName(this.state.projectName || "NewComposition");
-        const packageName = this.normalizeGeneratedPackageName(this.state.packageName || "cn.coostack.compositions");
+    generateKotlin(target?: { name: string; packageName: string }) {
+        const className = target?.name || sanitizeKotlinClassName(this.state.projectName || "NewComposition");
+        const packageName = target?.packageName || this.normalizeGeneratedPackageName(this.state.packageName || "cn.coostack.compositions");
         const mappingTarget = getCompositionKotlinTarget(this.state.mapping);
         const sequencedRoot = this.state.compositionType === "sequenced";
         const baseClass = sequencedRoot ? "AutoSequencedParticleComposition" : "AutoParticleComposition";
@@ -127,7 +128,7 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
             body.push(particlesMethod);
             const removeMethod = this.buildRemoveMethod();
             if (removeMethod) body.push(removeMethod);
-            body.push(this.buildOnDisplayMethod(className));
+            body.push(this.buildOnDisplayMethod(className, mappingTarget.vec3Type));
         } finally {
             this.builderCodegenContext = previousBuilderContext || null;
         }
@@ -1425,7 +1426,7 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
         ].join("\n");
     }
 
-    buildOnDisplayMethod(className) {
+    buildOnDisplayMethod(className, vec3Type = "Vec3") {
         const actions = this.state.displayActions || [];
         const projectScale = normalizeScaleHelperConfig(this.state.projectScale, { type: "none" });
         const projectAlpha = normalizeAlphaHelperConfig(this.state.projectAlpha, { type: "none" });
@@ -1482,6 +1483,36 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
                 if (expr && check.valid) bodyLines.push(translateJsBlockToKotlin(expr, "            "));
             }
         }
+        const symbols = [...this.state.globalVars, ...this.state.globalConsts.map(item => ({ ...item, mutable: false }))];
+        const tickProgram = compileTickActions(this.state.tickActions, symbols, false, true,
+            { sequenced: this.state.compositionType === "sequenced" });
+        if (tickProgram.errors.length) throw new Error(tickProgram.errors.join("\n"));
+        const hasFlow = tickProgram.actions[0]?.kind === "entry";
+        const hasTickRange = hasFlow || tickProgram.actions.some(action => action.from > 0 || action.until !== -1
+            || (action.kind === "branch" && !action.target));
+        const writesCodec = action => this.state.globalVars.some(variable => variable.name === action.target && variable.codec);
+        const reference = name => `this@${className}.${name}`;
+        const emitDisplayAction = (action, operand, inputs) => {
+            const angle = inputs?.angle
+                ? `${inputs.angle}.toDouble() * ${tickDouble(Math.PI / 180)}`
+                : tickDouble(action.amount * (Math.PI / 180));
+            if (action.kind === "composeReveal") return `if (!client) this@${className}.addMultiple(${inputs?.value ?? operand ?? action.amount})`;
+            if (action.kind === "composeFace" || action.kind === "composeFaceSpin") {
+                const direction = inputs?.value ?? emitTickVector(action, "RelativeLocation", operand);
+                const rotate = target => action.kind === "composeFace" ? `rotateToPoint(${target})` : `rotateToWithAngle(${target}, ${angle})`;
+                return operand || inputs?.value ? `run<Unit> { val direction = ${direction}; if (direction.length() > 0.0) ${rotate("direction")} }` : rotate(direction);
+            }
+            return `rotateAsAxis(${angle})`;
+        };
+        bodyLines.push(...emitTickActions(tickProgram.actions, "visualTickIndex", reference,
+            emitDisplayAction, hasFlow ? action => writesCodec(action) ? "markDirty()" : "" : undefined, vec3Type).map(line => `            ${line}`));
+        if (!hasFlow && tickProgram.actions.some(writesCodec)) {
+            const codecActions = tickProgram.actions.filter(writesCodec);
+            const always = codecActions.some(action => action.from === 0 && action.until === -1);
+            const ranges = codecActions.map(action => `(${action.from} <= visualTickIndex${action.until === -1 ? "" : ` && visualTickIndex <= ${action.until}`})`);
+            bodyLines.push(always ? "            markDirty()" : `            if (${ranges.join(" || ")}) markDirty()`);
+        }
+        if (hasTickRange) bodyLines.push("            if (visualTickIndex < Int.MAX_VALUE) visualTickIndex++");
         if (!bodyLines.length) {
             return [
                 "    override fun onDisplay() {",
@@ -1490,6 +1521,7 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
         }
         const lines = [];
         lines.push("    override fun onDisplay() {");
+        if (hasTickRange) lines.push("        var visualTickIndex = 0");
         lines.push("        addPreTickAction {");
         lines.push(...bodyLines);
         lines.push("        }");

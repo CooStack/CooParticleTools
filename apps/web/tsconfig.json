@@ -1,0 +1,27 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "skipLibCheck": true,
+    "types": ["vite/client", "node"]
+  },
+  "include": [
+    "src/modules/editor-host/documents.ts",
+    "src/modules/editor-host/bootstrap.ts",
+    "src/modules/editor-host/redirect.ts",
+    "src/modules/code-tip/**/*.ts",
+    "src/pages/pointsbuilder/*.vue",
+    "src/pages/composition/*.vue",
+    "src/pages/generator/*.vue",
+    "src/pages/shaderbuilder/*.vue",
+    "src/pages/bezier/*.vue",
+    "src/pages/code-tip/*.vue",
+    "scripts/editor-documents.ts",
+    "scripts/code-tip-sandbox.ts"
+  ]
+}

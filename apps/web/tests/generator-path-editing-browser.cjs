@@ -15,7 +15,7 @@ const path = require('node:path');
     await page.locator('.generator-canvas canvas').waitFor();
     await page.getByRole('button', { name: '暂停', exact: true }).click();
     await page.locator('.view-switch').getByRole('button', { name: '路径', exact: true }).click();
-    await page.getByText('启用路径', { exact: true }).locator('input').check();
+    await page.getByRole('checkbox', { name: '启用路径', exact: true }).check();
     await page.getByRole('button', { name: '运动', exact: true }).click();
     const project = () => page.evaluate(() => JSON.parse(localStorage.getItem('vue_emitter_generator_state_v2')));
     const choose = async (label, value) => {

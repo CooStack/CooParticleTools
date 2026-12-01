@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { computeAngleAnimatorAngle } from "./preview_angle_animator.ts";
 import { translatedPoint } from "./translation.ts";
+import { compileTickActions, runTickActions } from "../../tick-actions.ts";
 
 export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
     const {
@@ -1517,6 +1518,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         this.previewGpuParticleFallbackReason = "";
         const count = Math.max(0, int(this.previewBasePoints?.length || 0));
         if (!count || !this.pointsGeom) return reject("没有可渲染点");
+        if (this.state.tickActions?.length) return reject("每 Tick 动作会更新项目变量");
         const globalActions = Array.isArray(this.state?.displayActions) ? this.state.displayActions : [];
         for (const rawAction of globalActions) {
             const action = normalizeDisplayAction(rawAction);
@@ -2218,9 +2220,10 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
             gpuInitialLifecycle[lifecycleOffset] = Number.isFinite(Number(visual.__resolvedCurrentAge))
                 ? Math.max(0, num(visual.__resolvedCurrentAge))
                 : 0;
-            gpuInitialLifecycle[lifecycleOffset + 1] = Number.isFinite(Number(visual.__resolvedLifetime))
-                ? Math.max(1, num(visual.__resolvedLifetime))
-                : 100;
+            gpuInitialLifecycle[lifecycleOffset + 1] = isGpuParticle
+                && !visual.__particleLifetimeInitialized && !visual.__manualCurrentAge
+                ? 2147483647
+                : Number.isFinite(Number(visual.__resolvedLifetime)) ? Math.max(1, num(visual.__resolvedLifetime)) : 100;
             if (isGpuParticle) {
                 gpuAlphaCurves[i] = visual.__alphaCurve || null;
                 gpuScaleCurves[i] = visual.__scaleCurve || null;
@@ -2231,7 +2234,10 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                     || !!visual.__alphaCurve
                     || !!visual.__scaleCurve
                     || !!visual.__colorCurve;
-                gpuLifecycleFlags[i] = hasPointLifecycle ? 1 : 0;
+                // Composition defaults to an unlimited lifespan. Curves and initial
+                // age can sample its appearance without advancing it on each tick.
+                gpuLifecycleFlags[i] = visual.__particleLifetimeInitialized === true
+                    && Number(visual.__resolvedLifetime) < 2147483647 ? 1 : 0;
                 hasGpuLifecycleData = hasGpuLifecycleData || hasPointLifecycle;
             }
             let rgb = linearColorCache.get(visualKey);
@@ -4485,6 +4491,10 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                     runtimeVars: frameRuntimeGlobals,
                     persistExpressionVars: false
                 });
+                if (frameRuntimeGlobals.__tickFlowQuaternion) {
+                    const [x, y, z, w] = frameRuntimeGlobals.__tickFlowQuaternion;
+                    anchor = new THREE.Vector3(anchor.x, anchor.y, anchor.z).applyQuaternion(new THREE.Quaternion(x, y, z, w));
+                }
                 anchorsByBirth[anchorRef] = anchor;
             }
             let px = anchor.x;
@@ -5738,8 +5748,9 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                 : null);
         const replayGlobalVars = baseRuntimeScope ? this.buildPreviewRuntimeGlobals(0, 0, 0) : null;
         const replayStartAxis = options.axis || this.resolveCompositionAxisDirection();
+        const hasFlowGrowth = globalRuntimeActions?.__tickActions?.some(action => action.kind === "composeReveal");
         const hasReplayExpressions = !!(replayGlobalVars && Array.isArray(globalRuntimeActions)
-            && globalRuntimeActions.some((act) => act?.type === "expression"));
+            && (hasFlowGrowth || globalRuntimeActions.some((act) => act?.type === "expression")));
 
         for (let t = 0; t <= steps; t++) {
             let visibleLimit = Number.POSITIVE_INFINITY;
@@ -5768,7 +5779,9 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                 hasTickSource = true;
             }
 
-            let visible = hasTickSource ? clamp(int(visibleLimit), 0, maxCards) : 0;
+            const flowCount = Math.max(0, int(tickRuntimeScope?.__tickFlowVisible || 0));
+            let visible = clamp((hasTickSource ? int(visibleLimit) : 0) + flowCount, 0, maxCards);
+            if (hasFlowGrowth) hasTickSource = true;
             if (visible < previousVisible) visible = previousVisible;
             counts[t] = visible;
             if (hasTickSource) hasSource = true;
@@ -7523,6 +7536,12 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         }
         out.__hasExpression = hasExpression;
         out.__allExpression = out.length > 0 && !hasNonExpression;
+        if (scope === "display" && this.state.tickActions?.length) {
+            const symbols = [...(this.state.globalVars || []), ...(this.state.globalConsts || []).map(item => ({ ...item, mutable: false }))];
+            const program = compileTickActions(this.state.tickActions, symbols, false, true,
+                { sequenced: this.state.compositionType === "sequenced" });
+            if (!program.errors.length) out.__tickActions = program.actions;
+        }
         return out;
     }
 
@@ -8105,7 +8124,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                 assign(name, this.evaluateNumericExpression(expr, { elapsedTick, ageTick, pointIndex, includeVectors: false }));
                 continue;
             }
-            assign(name, expr);
+            assign(name, type === "String" ? this.readTickString(expr) : expr);
         }
         for (const c of (this.state.globalConsts || [])) {
             const name = String(c?.name || "").trim();
@@ -8114,6 +8133,10 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
             const expr = String(c?.value || "0");
             if (type === "Boolean") {
                 assign(name, /^true$/i.test(expr.trim()));
+            } else if (type === "String") {
+                assign(name, this.readTickString(expr));
+            } else if (["Vec3", "RelativeLocation", "Vector3f"].includes(type)) {
+                assign(name, this.parseVecLikeValue(expr));
             } else {
                 assign(name, this.evaluateNumericExpression(expr, { elapsedTick, ageTick, pointIndex, includeVectors: false }));
             }
@@ -8125,6 +8148,15 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         }
         out.status = rawStatus;
         return out;
+    }
+
+    readTickString(value) {
+        try {
+            const decoded = JSON.parse(value);
+            return typeof decoded === "string" ? decoded : value;
+        } catch {
+            return value;
+        }
     }
 
     ensurePreviewRuntimeStatus(runtimeVars, elapsedTick = 0) {
@@ -8322,7 +8354,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
 
     applyExpressionGlobalsOnce(runtimeActions, elapsedTick, ageTick, runtimeVars, startAxis = null) {
         const actions = Array.isArray(runtimeActions) ? runtimeActions : [];
-        if (!actions.length || !runtimeVars || typeof runtimeVars !== "object") return;
+        if ((!actions.length && !actions.__tickActions?.length) || !runtimeVars || typeof runtimeVars !== "object") return;
         let axis = this.parseJsVec(startAxis || this.resolveCompositionAxisDirection());
         for (const action of actions) {
             if (action?.type !== "expression") continue;
@@ -8341,6 +8373,31 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                 }
             );
             axis = res?.axis || axis;
+        }
+        if (actions.__tickActions) {
+            runTickActions(actions.__tickActions, Math.floor(elapsedTick), runtimeVars, action => {
+                if (action.kind === "composeReveal") {
+                    runtimeVars.__tickFlowVisible = Math.min(2147483647, (runtimeVars.__tickFlowVisible || 0) + Math.max(0, int(action.amount)));
+                } else if (action.kind === "composeRotate" || action.kind === "composeFace" || action.kind === "composeFaceSpin") {
+                    const q = new THREE.Quaternion().fromArray(runtimeVars.__tickFlowQuaternion || [0, 0, 0, 1]);
+                    const current = new THREE.Vector3(axis.x, axis.y, axis.z);
+                    if (runtimeVars.__tickFlowAxis) current.fromArray(runtimeVars.__tickFlowAxis);
+                    current.normalize();
+                    const direction = action.kind === "composeRotate" ? current
+                        : new THREE.Vector3(action.vector.x, action.vector.y, action.vector.z).normalize();
+                    if (!direction.lengthSq() || !Number.isFinite(action.amount)) return;
+                    if (action.kind !== "composeFace") q.premultiply(new THREE.Quaternion().setFromAxisAngle(current, action.amount * (Math.PI / 180)));
+                    if (action.kind !== "composeRotate") {
+                        // Match the API's yaw/pitch frames rather than a shortest-arc rotation.
+                        const frame = ({ x, y, z }) => new THREE.Quaternion()
+                            .setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(-x, z))
+                            .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.atan2(y, Math.hypot(x, z))));
+                        if (current.dot(direction) < 1 - 1e-15) q.premultiply(frame(direction).multiply(frame(current).invert()));
+                        runtimeVars.__tickFlowAxis = direction.toArray();
+                    }
+                    runtimeVars.__tickFlowQuaternion = q.normalize().toArray();
+                }
+            });
         }
         const projectAlphaCfg = normalizeAlphaHelperConfig(this.state?.projectAlpha, { type: "none" });
         if (String(projectAlphaCfg.runMode || "auto") === "manual") {

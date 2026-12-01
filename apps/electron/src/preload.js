@@ -49,6 +49,21 @@ contextBridge.exposeInMainWorld('cooParticlesShell', {
   },
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
   openProjectFile: (options) => ipcRenderer.invoke('shell:openProjectFile', options || {}),
+  takeAssociatedProjects: () => ipcRenderer.invoke('shell:takeAssociatedProjects'),
+  onAssociatedProjects: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('shell:associatedProjects', listener);
+    return () => ipcRenderer.removeListener('shell:associatedProjects', listener);
+  },
+  listParticleWorkspace: () => ipcRenderer.invoke('shell:listParticleWorkspace'),
+  chooseParticleWorkspace: () => ipcRenderer.invoke('shell:chooseParticleWorkspace'),
+  chooseParticleModule: () => ipcRenderer.invoke('shell:chooseParticleModule'),
+  bindParticleModule: (payload) => ipcRenderer.invoke('shell:bindParticleModule', payload),
+  createParticleWorkspacePackage: (payload) => ipcRenderer.invoke('shell:createParticleWorkspacePackage', payload),
+  createParticleWorkspaceProject: (payload) => ipcRenderer.invoke('shell:createParticleWorkspaceProject', payload),
+  getWorkspaceExportTarget: (filePath) => ipcRenderer.invoke('shell:getWorkspaceExportTarget', filePath),
+  exportWorkspaceKotlin: (filePath, text, options) => ipcRenderer.invoke('shell:exportWorkspaceKotlin', filePath, text, options),
+  confirmWorkspaceOverwrite: (filePath) => ipcRenderer.invoke('shell:confirmWorkspaceOverwrite', filePath),
   chooseProjectFile: (options) => ipcRenderer.invoke('shell:chooseProjectFile', options || {}),
   readTextFile: (filePath, options) => ipcRenderer.invoke('shell:readTextFile', filePath, options || {}),
   saveProjectFile: (payload) => ipcRenderer.invoke('shell:saveProjectFile', payload || {}),

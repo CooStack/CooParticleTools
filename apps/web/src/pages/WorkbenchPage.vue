@@ -11,7 +11,7 @@
         <div class="workbench-actions">
           <button class="primary-action" type="button" @click="showCreateDialog">新建项目</button>
           <button type="button" @click="openProject">打开文件</button>
-          <input ref="fileInputRef" type="file" accept="application/json,.json" hidden @change="openBrowserFile" />
+          <input ref="fileInputRef" type="file" accept="application/json,.json,.cp,.cpe,.cpc,.cpb" hidden @change="openBrowserFile" />
         </div>
       </header>
 
@@ -459,7 +459,7 @@ async function openBrowserFile(event) {
     const text = await file.text();
     const { type, payload } = parseProjectText(text, file.name);
     const definition = getProjectType(type);
-    const fallbackName = String(file.name || '').replace(/\.json$/i, '') || definition.defaultName;
+    const fallbackName = String(file.name || '').replace(/\.(?:json|cp|cpe|cpc|cpb)$/i, '') || definition.defaultName;
     const name = definition.nameOf(payload, fallbackName);
     const saved = await projectRepository.save({
       tool: type,

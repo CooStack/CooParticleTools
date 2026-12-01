@@ -221,6 +221,12 @@ export const PROJECT_DEFINITIONS = Object.freeze([
 
 export const PROJECT_TYPES = PROJECT_DEFINITIONS;
 
+export const PARTICLE_PROJECT_EXTENSIONS = Object.freeze({
+  generator: '.cpe',
+  composition: '.cpc',
+  pointsbuilder: '.cpb'
+});
+
 const PROJECT_DEFINITION_MAP = new Map(
   PROJECT_DEFINITIONS.map((definition) => [definition.type, definition])
 );
@@ -340,5 +346,11 @@ export function parseProjectText(text, fileName = '') {
   } catch {
     throw new Error('项目文件不是有效的 JSON。');
   }
-  return classifyProjectData(parsed, fileName);
+  const project = classifyProjectData(parsed, fileName);
+  const expectedType = Object.keys(PARTICLE_PROJECT_EXTENSIONS).find((type) =>
+    String(fileName).toLowerCase().endsWith(PARTICLE_PROJECT_EXTENSIONS[type]));
+  if (expectedType && expectedType !== project.type) {
+    throw new Error(`项目文件后缀与内容类型不匹配：需要 ${expectedType}。`);
+  }
+  return project;
 }

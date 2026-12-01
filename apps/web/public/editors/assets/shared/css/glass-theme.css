@@ -100,6 +100,12 @@
     initial-value: 0.62;
 }
 
+/* Shared interaction timing does not affect the docking geometry. */
+[data-theme^="glass-"] {
+    --liquid-ease: cubic-bezier(.2, .8, .2, 1);
+    --liquid-duration: 240ms;
+}
+
 /* ------------------------------------------------------------------ mode: dark */
 [data-theme^="glass-dark-"] {
     --glass-neutral: #8e9aa8;
@@ -1121,6 +1127,95 @@ body[data-theme^="glass-"],
     [data-theme^="glass-"] * {
         --cp-glass-mx: -9999px;
         --cp-glass-my: -9999px;
+    }
+}
+
+/* Split nodes only position panels. Painting them stacks alpha with split depth. */
+[data-theme^="glass-"] .coo-dock-theme .dv-split-view-container,
+[data-theme^="glass-"] .coo-dock-theme .dv-view-container,
+[data-theme^="glass-"] .coo-dock-theme .dv-view {
+    background: transparent;
+}
+[data-theme^="glass-"] .coo-docking-workspace.coo-dock-theme {
+    background: linear-gradient(155deg, var(--glass-sheen-2), transparent 45%), var(--glass-fill-2);
+}
+/* Dockview owns the material; moved editor roots must not paint a second shell. */
+[data-theme^="glass-"] .coo-dock-theme .dv-groupview {
+    border: 1px solid var(--glass-line2);
+    background: linear-gradient(155deg, var(--glass-sheen-2), transparent 45%), var(--glass-fill-2);
+    box-shadow: inset 0 1px 0 var(--glass-inner-hi), var(--glass-shadow-2);
+    backdrop-filter: none;
+}
+[data-theme^="glass-"] .coo-dock-theme .dv-groupview > .dv-tabs-and-actions-container {
+    background: linear-gradient(180deg, var(--glass-sheen-2), transparent), var(--glass-fill);
+    backdrop-filter: var(--glass-blur);
+}
+[data-theme^="glass-"] .coo-dock-theme .dv-groupview > .dv-content-container,
+[data-theme^="glass-"] .coo-dock-content,
+[data-theme^="glass-"] .coo-dock-content > .coo-docked-content {
+    background: transparent !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    backdrop-filter: none !important;
+}
+[data-theme^="glass-"] .coo-dock-theme .dv-tabs-container > .dv-tab {
+    background: linear-gradient(180deg, var(--glass-sheen-2), transparent), var(--glass-fill);
+    border-color: var(--glass-line2);
+    color: var(--glass-muted);
+    transition: background-color var(--liquid-duration) var(--liquid-ease), box-shadow var(--liquid-duration) var(--liquid-ease);
+}
+[data-theme^="glass-"] .coo-dock-theme .dv-groupview .dv-tabs-container > .dv-tab.dv-active-tab {
+    background: linear-gradient(180deg, var(--glass-sheen-1), transparent), var(--glass-fill-3);
+    color: var(--glass-text);
+    border-color: color-mix(in srgb, var(--accent) 60%, var(--glass-line2));
+    box-shadow: inset 0 1px 0 var(--glass-inner-hi), inset 0 -2px 0 var(--accent);
+}
+/* One control skin across Vue-scoped and document-based editors. */
+[data-theme^="glass-"] :is(button.btn, .icon-btn, .iconbtn, .right-tab, .cp-select-trigger) {
+    border-radius: var(--radius3) !important;
+    transition: scale var(--liquid-duration) var(--liquid-ease),
+        box-shadow var(--liquid-duration) var(--liquid-ease),
+        border-color var(--liquid-duration) var(--liquid-ease),
+        background-color var(--liquid-duration) var(--liquid-ease) !important;
+}
+[data-theme^="glass-"] :is(button.btn, .icon-btn, .iconbtn, .right-tab):not(.primary):not(.danger):not(.active) {
+    background: linear-gradient(160deg, var(--glass-sheen-2), transparent 60%), var(--glass-fill-2);
+    border-color: var(--glass-line2);
+    color: var(--glass-text);
+    box-shadow: inset 0 1px 0 var(--glass-inner-hi);
+}
+[data-theme^="glass-"] :is(button.btn.primary, .right-tab.active) {
+    background: linear-gradient(180deg, color-mix(in srgb, white 8%, var(--accent)), var(--accent));
+    color: var(--accent-ink);
+    border-color: color-mix(in srgb, white 24%, var(--accent));
+}
+[data-theme^="glass-"] button:not(:disabled):not(.dock-grip):not(.coo-dock-float):active {
+    scale: .97;
+}
+[data-theme^="glass-"] :is(button.btn, .cp-select-trigger):not(:disabled):hover {
+    box-shadow: inset 0 1px 0 var(--glass-inner-hi), 0 2px 8px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+[data-theme^="glass-"] :is(.modal, .generator-settings-modal, .dv-tabs-overflow-container) {
+    animation: liquid-open 240ms var(--liquid-ease);
+}
+[data-theme^="glass-"] .cp-select-panel {
+    transition-duration: var(--liquid-duration);
+    transition-timing-function: var(--liquid-ease);
+}
+[data-theme^="glass-"] .collapsible-card__body {
+    transition: height var(--liquid-duration) var(--liquid-ease), opacity var(--liquid-duration) var(--liquid-ease);
+}
+@keyframes liquid-open {
+    from { opacity: 0; translate: 0 5px; }
+    to { opacity: 1; translate: 0 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+    [data-theme^="glass-"] { --liquid-duration: 0ms; }
+    [data-theme^="glass-"] :is(button, .modal, .generator-settings-modal, .dv-tabs-overflow-container, .cp-select-panel, .collapsible-card__body) {
+        animation: none !important;
+        transition: none !important;
+        scale: none !important;
     }
 }
 

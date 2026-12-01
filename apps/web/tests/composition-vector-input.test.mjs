@@ -27,7 +27,8 @@ test('direction completion offers only RelativeLocation expressions and typed ve
 test('direction and axis editors use one expression input without preset/manual controls', () => {
   const source = readFileSync(new URL('../src/components/composition/project/CompositionProjectInspector.vue', import.meta.url), 'utf8');
   assert.match(source, /data-axis-field="axisExpr"/);
-  assert.match(source, /data-act="add-display-action"/);
+  assert.match(source, /<TickActionEditor title="显示行为"/);
+  assert.doesNotMatch(source, /data-act="add-display-action"/);
   assert.ok(!source.includes('<span>to 预设</span>'));
   assert.ok(!source.includes('<span>轴向预设</span>'));
   assert.ok(!source.includes('>套用手动输入</button>'));

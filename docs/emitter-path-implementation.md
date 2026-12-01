@@ -15,7 +15,18 @@ API 根目录：`D:/CodeSources/java/mods/CooParticlesAPI-MultiPlatform/common/s
 
 两种 Command 都接管**粒子位置**，不移动发射源；不是吸引力或速度跟踪。
 CPU 在预 Tick 请求路径，随后在运动与碰撞处理后应用位置约束并清零速度；同一粒子匹配多条路径时最后一条生效。
-生成器每个子发射器只声明一条路径，通过粒子归属或 GPU sign 限定作用范围。
+生成器每个子发射器声明一条路径，作用范围由 `path.selector` 显式控制：默认 `All`，
+或 `SignEquals` 通过 `signRef` 选择项目中已声明的 Sign；GPU 还支持 `CommandMask`，
+通过 `commandMaskRefs` 勾选已声明的类别（任意一位匹配即生效）。控件与处理力的 Selector 共用声明，
+不是独立输入整数。路径作用于当前父发射器内相同后端的粒子，
+不再用出生卡片身份或卡片的 GPU sign 隐式限定；多条匹配路径仍按顺序以最后一条为准。
+旧文档缺失 selector 时补为 All；旧数值 selector 优先迁移至同值声明，无同值声明时创建保值声明。
+声明改名、改值后引用 ID 不变；失效引用阻止预览推进和导出，不回退为所有粒子。
+
+死亡重生后的粒子使用实际 Sign / commandMask 匹配。比如父粒子使用 fire 标签，后继使用 smoke 标签，
+路径目标选择 smoke，则父粒子保持普通运动，后继进入路径；选择 fire 则后继脱离路径。
+CPU 导出在每 Tick 按 `data.sign` 判断，GPU 导出使用 `CParticleSelector.SignEquals`，
+选择所有粒子时使用无条件 CPU 路径和 `CParticleSelector.All`。
 
 控制点使用父发射器 / 粒子系统局部空间，手柄是相对锚点的偏移；严格路径不会重复加上子发射源的 `emitter.offset`。
 轨迹周期单位为 Tick，取粒子年龄而非项目 Tick；周期小于等于零沿用寿命。
@@ -50,14 +61,15 @@ Insert 在左侧锚点列表或右侧锚点属性区域获得焦点且不在文�
 
 ## 互斥规则
 
-- 启用前列出冲突并确认；`mutedCommandIds` 保存对子发射器的排除，不删除命令或参数。
-- CPU 使用出生数据的归属映射排除该发射器的粒子，不因共享 sign 禁用其他发射器。
-- GPU 使用独立 sign 分范围提交，保留非路径发射器的力。
+- `mutedCommandIds` 保存对路径目标粒子的命令排除，不删除命令或参数。切换作用范围后按新目标检查冲突。
+- CPU 使用相同 Sign 条件排除目标粒子，未匹配粒子继续执行原队列。
+- GPU 按可生成粒子的实际 Sign 分范围提交，包含未开启普通出生的死亡后继模板及后继覆盖值；同 Sign 只提交一次。
 - 全局启用不撤销已确认的范围排除；未确认的新冲突阻止预览推进与导出。
 - 退出路径后显式恢复原命令；退出本身不静默丢弃排除记录。
 - 导入、复制、撤销重做后的文档同样经过校验，不绕过 UI 限制。
-- CPU 动态 sign 保守覆盖该发射器可能进入的全部队列并告警。
-- GPU 动态 sign / commandMask、重复 sign、运行时 Source 选择器无法证明范围互斥时明确拒绝导出；Source ID 不是编辑器序号。
+- 指定 Sign 时处理力编辑区保持可用，不再因某条路径开启而锁住全部 CPU/GPU Command。
+- 预览的运行、暂停路径刷新、死亡后继与导出使用同一作用范围；改变 selector 会重新模拟，几何编辑仍可原地刷新。
+- 相同 Sign 可用于有意分组。GPU 动态 sign / commandMask、运行时 Source 选择器，以及范围拆分时同 Sign 对应不同 CommandMask 命中结果仍拒绝导出；Source ID 不是编辑器序号。
 
 ## 明确边界
 

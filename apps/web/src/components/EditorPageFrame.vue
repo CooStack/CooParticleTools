@@ -1,6 +1,7 @@
 <template>
-  <div class="editor-page-host" :class="hostClasses">
-    <iframe v-if="frameReady" ref="frameRef" :key="frameKey" class="editor-page-frame" :src="src" :title="title" @load="handleFrameLoad"></iframe>
+  <div class="editor-page-host" :class="hostClasses" :data-managed-workspace="managedWorkspace || undefined">
+    <iframe v-if="frameReady" ref="frameRef" :key="frameKey" class="editor-page-frame" :src="src" :title="title" allowfullscreen
+      :data-project-file-path="activeProjectPath || undefined" @load="handleFrameLoad"></iframe>
     <div v-else class="editor-page-loading" role="status">正在打开项目...</div>
   </div>
 </template>
@@ -25,9 +26,11 @@ import { restoreAppTheme } from '../modules/theme/app-theme.js';
 import {
   consumePendingProject,
   getElectronShell,
-  sanitizeFileBase
+  sanitizeFileBase,
+  workspaceProjectFromRoute
 } from '../services/shell/electron-shell.js';
 import { readAutoSaveIntervals, readCurrentBackupEnabled } from '../modules/preferences/auto-save.js';
+import { KOTLIN_END_KEY } from '../modules/pointsbuilder/editor/io.ts';
 
 const props = defineProps({
   page: {
@@ -58,6 +61,7 @@ const props = defineProps({
 
 const route = useRoute();
 const router = useRouter();
+const managedWorkspace = computed(() => Boolean(workspaceProjectFromRoute(route)));
 const projectRepository = getProjectRepository();
 const AUTO_SAVE_DELAY_MS = 350;
 const AUTO_SAVE_POLL_MS = 250;
@@ -70,10 +74,11 @@ const POINTS_BUILDER_SHARED_PAGES = new Set([
 const POINTS_BUILDER_PREFERENCES_ADAPTER = getProjectDefinition('pointsbuilder')?.legacy || null;
 const frameNonce = ref(0);
 const frameRef = ref(null);
+const runtimeReady = ref(false);
 const activeProjectId = ref('');
 const activeProjectName = ref('');
 const activeProjectPath = ref('');
-const projectReady = ref(!props.manageProject || !String(route.query.projectId || ''));
+const projectReady = ref(!props.manageProject || !(route.query.projectId || route.query.workspaceProject));
 const legacyPreferencesReady = ref(false);
 const frameReady = computed(() => projectReady.value && legacyPreferencesReady.value);
 let projectLoadToken = 0;
@@ -118,10 +123,13 @@ function getLegacyPreferenceAdapters() {
 function applyPendingProject() {
   const target = getLegacyProjectTarget();
   if (!target) return false;
-  const pending = consumePendingProject(target.type);
+  const pending = consumePendingProject(target.type, String(route.query.shellOpen || ''));
   if (!pending?.text) return false;
   try {
     const payload = JSON.parse(pending.text);
+    if (classifyProjectData(payload).type !== target.type) {
+      throw new Error('项目类型与当前编辑器不匹配。');
+    }
     writeLegacyProjectPayload(target, payload, pending.name || '');
     activeProjectId.value = String(pending.projectId || route.query.projectId || '');
     activeProjectName.value = String(pending.name || '');
@@ -130,8 +138,11 @@ function applyPendingProject() {
     projectReady.value = true;
     return true;
   } catch (error) {
+    projectReady.value = false;
+    runtimeReady.value = false;
     window.alert(error?.message || String(error));
-    return false;
+    void router.replace({ name: 'workbench' });
+    return true;
   }
 }
 
@@ -139,6 +150,10 @@ function writeLegacyProjectPayload(target, payload, name = '') {
   const adapter = target.legacy;
   preserveLegacyPreferences(adapter, payload);
   window.localStorage.setItem(adapter.storageKey, JSON.stringify(adapter.toDraft(payload)));
+  if (target.type === 'pointsbuilder' && (payload.kotlinEndMode || workspaceProjectFromRoute(route))) {
+    const endMode = ['builder', 'list', 'clone'].includes(payload.kotlinEndMode) ? payload.kotlinEndMode : 'builder';
+    window.localStorage.setItem(KOTLIN_END_KEY, endMode);
+  }
   if (adapter.nameStorageKey) {
     window.localStorage.setItem(
       adapter.nameStorageKey,
@@ -241,6 +256,31 @@ async function syncRouteProject() {
     frameNonce.value += 1;
     return;
   }
+  const managed = workspaceProjectFromRoute(route);
+  if (managed?.type === target.type && managed.filePath !== activeProjectPath.value) {
+    projectReady.value = false;
+    try {
+      if (!route.query.workspaceDraft) {
+        const result = await getElectronShell().readTextFile(managed.filePath, { addToRecent: false });
+        if (token !== projectLoadToken) return;
+        if (!result?.ok) throw new Error(result?.message || '无法打开工作区项目。');
+        const project = parseProjectText(result.text, managed.filePath);
+        if (project.type !== target.type) throw new Error('项目类型与当前编辑器不匹配。');
+        writeLegacyProjectPayload(target, project.payload);
+      }
+      activeProjectId.value = '';
+      activeProjectPath.value = managed.filePath;
+      activeProjectName.value = '';
+      markLegacyProjectSaved();
+      projectReady.value = true;
+      frameNonce.value += 1;
+    } catch (error) {
+      if (token !== projectLoadToken) return;
+      window.alert(error?.message || String(error));
+      await router.replace({ name: 'project-workspace' });
+    }
+    return;
+  }
   const projectId = String(route.query.projectId || '');
   if (!projectId) {
     activeProjectId.value = '';
@@ -253,7 +293,8 @@ async function syncRouteProject() {
     frameNonce.value += 1;
   } catch (error) {
     if (token !== projectLoadToken) return;
-    projectReady.value = true;
+    projectReady.value = false;
+    runtimeReady.value = false;
     window.alert(error?.message || String(error));
     await router.replace({
       name: 'workbench',
@@ -286,7 +327,11 @@ function readLegacyProjectName(target, payload) {
 
 function buildLegacyFilePayload(target, payload) {
   const projectName = readLegacyProjectName(target, payload);
-  return target.legacy.toFile(payload, projectName);
+  const document = target.legacy.toFile(payload, projectName);
+  if (target.type === 'pointsbuilder') {
+    document.kotlinEndMode = window.localStorage.getItem(KOTLIN_END_KEY) || 'builder';
+  }
+  return document;
 }
 
 function legacyFileSnapshot() {
@@ -316,6 +361,7 @@ function enqueueSave(operation) {
 }
 
 async function saveIndexedProject() {
+  if (!runtimeReady.value) return true;
   const target = getLegacyProjectTarget();
   const projectId = activeProjectId.value;
   const filePath = activeProjectPath.value;
@@ -387,7 +433,7 @@ function scheduleProjectAutoSave() {
 }
 
 function observeLegacyProjectChanges() {
-  if (!projectReady.value || !frameReady.value) return;
+  if (!projectReady.value || !frameReady.value || !runtimeReady.value) return;
   let snapshot = '';
   try {
     snapshot = legacyObservedSnapshot();
@@ -400,6 +446,7 @@ function observeLegacyProjectChanges() {
 }
 
 async function saveLegacyProjectFile(forceDialog = false) {
+  if (!runtimeReady.value) return { ok: false, message: '编辑器尚未成功加载，未写入项目文件。' };
   const target = getLegacyProjectTarget();
   const shell = getElectronShell();
   if (!target || !shell?.saveProjectFile) {
@@ -422,6 +469,7 @@ async function saveLegacyProjectFile(forceDialog = false) {
       text
   }));
   if (result?.ok) {
+    if (forceDialog && workspaceProjectFromRoute(route)) return result;
     activeProjectPath.value = String(result.filePath || activeProjectPath.value);
     activeProjectName.value = String(result.name || projectName);
     if (indexedProject) {
@@ -457,6 +505,7 @@ const src = computed(() => {
     ...(props.frameQuery || {})
   };
   Object.entries(frameQuery).forEach(([key, value]) => {
+    if (key === 'workspaceDraft' || key === 'managedWorkspace') return;
     if (Array.isArray(value)) {
       value.forEach((item) => params.append(key, String(item)));
       return;
@@ -464,6 +513,7 @@ const src = computed(() => {
     if (value == null) return;
     params.set(key, String(value));
   });
+  if (managedWorkspace.value) params.set('managedWorkspace', '1');
   params.set('spa_home', routeHref('workbench'));
   params.set('spa_workbench', routeHref('workbench'));
   params.set('spa_generator', routeHref('generator'));
@@ -478,6 +528,7 @@ const src = computed(() => {
 });
 
 const frameKey = computed(() => `${props.page}:${frameNonce.value}:${src.value}`);
+watch(frameKey, () => { runtimeReady.value = false; }, { flush: 'sync' });
 
 const messageRouteMap = Object.freeze({
   'cpb-builder-return': 'composition',
@@ -495,7 +546,7 @@ async function navigateFromLegacy(targetName) {
     return false;
   }
   activeProjectId.value = '';
-  await router.push({ name: resolvedName });
+  await router.push({ name: workspaceProjectFromRoute(route) ? 'project-workspace' : resolvedName });
   return true;
 }
 
@@ -515,6 +566,14 @@ function handleLegacyMessage(event) {
   if (type === 'coo-request-project-context') {
     if (event.source !== frameRef.value?.contentWindow) return;
     sendProjectContextToFrame(event.source, event?.data?.requestId);
+    return;
+  }
+  if (type === 'coo-workspace-open-builder') {
+    if (event.source !== frameRef.value?.contentWindow || !workspaceProjectFromRoute(route) || props.page !== 'composition_builder.html') return;
+    const { card, target, compositionRevision, t } = event.data.query || {};
+    void router.push({ name: 'composition-pointsbuilder', query: {
+      workspaceProject: route.query.workspaceProject, projectType: 'composition', card, target, compositionRevision, t
+    } });
     return;
   }
   if (type === 'coo-legacy-navigate') {
@@ -541,8 +600,10 @@ function handleLegacyMessage(event) {
       || key === 'projectType'
       || key === 'shellOpen'
       || key === 'shellNew'
+      || key === 'workspaceProject'
     ))
   );
+  if (returnQuery.workspaceProject) returnQuery.workspaceDraft = '1';
   router.push(props.returnRoute || { name: targetName, query: returnQuery });
 }
 
@@ -570,10 +631,21 @@ function applyHostTheme(theme) {
 
 function handleFrameLoad() {
   const frameDocument = frameRef.value?.contentDocument;
+  if (!frameDocument?.body?.dataset.editorDocument) return;
   if (frameDocument?.body?.dataset.editorDocument
     && frameDocument.documentElement.dataset.editorReady !== 'true') return;
+  runtimeReady.value = true;
   sendProjectContextToFrame();
   observedProjectSnapshot = legacyObservedSnapshot();
+  if (route.query.workspaceDraft && activeProjectPath.value && workspaceProjectFromRoute(route)?.type === 'composition') {
+    const originalRoute = route.fullPath;
+    void saveIndexedProject().then(() => {
+      if (route.fullPath !== originalRoute) return;
+      const { workspaceDraft, ...query } = route.query;
+      return router.replace({ name: route.name, query });
+    }).catch((error) => window.alert(error?.message || String(error)));
+    return;
+  }
   if (activeProjectId.value || savedFileSnapshot) return;
   flushLegacyProjectState();
   markLegacyProjectSaved();
@@ -581,6 +653,9 @@ function handleFrameLoad() {
 
 async function inspectProjectBeforeClose() {
   flushLegacyProjectState();
+  if (workspaceProjectFromRoute(route) && typeof props.beforeFrameLeave === 'function') {
+    await props.beforeFrameLeave();
+  }
   await saveDurableLegacyPreferences();
   if (activeProjectId.value || activeProjectPath.value) {
     try {
@@ -628,6 +703,12 @@ function handleProjectCloseRequest(event) {
   }
 }
 
+function returnFromNestedBuilder() {
+  if (!managedWorkspace.value || !runtimeReady.value) return;
+  const frameDocument = frameRef.value?.contentDocument;
+  frameDocument?.querySelector('#btnBackComposition, #btnPointsBuilderEmitterReturn')?.click();
+}
+
 async function handleShellCommand(event) {
   const command = event?.detail || {};
   if (command.type === 'save-project' || command.type === 'save-as-project') {
@@ -662,6 +743,7 @@ onMounted(() => {
   window.addEventListener('message', handleLegacyMessage);
   window.addEventListener('coo-shell-command', handleShellCommand);
   window.addEventListener('coo-project-close-request', handleProjectCloseRequest);
+  window.addEventListener('coo-return-from-nested-builder', returnFromNestedBuilder);
   const shell = window.cooParticlesShell;
   if (shell?.onLegacyReturn) {
     removeLegacyReturnListener = shell.onLegacyReturn((payload) => {
@@ -678,7 +760,7 @@ onMounted(() => {
   void restoreDurableLegacyPreferences().then(syncRouteProject);
 });
 
-watch(() => [route.query.shellOpen, route.query.shellNew, route.query.projectId], () => {
+watch(() => [route.query.shellOpen, route.query.shellNew, route.query.projectId, route.query.workspaceProject], () => {
   void syncRouteProject();
 });
 
@@ -694,6 +776,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('message', handleLegacyMessage);
   window.removeEventListener('coo-shell-command', handleShellCommand);
   window.removeEventListener('coo-project-close-request', handleProjectCloseRequest);
+  window.removeEventListener('coo-return-from-nested-builder', returnFromNestedBuilder);
   removeLegacyReturnListener?.();
   removeLegacyReturnListener = null;
 });
@@ -815,7 +898,7 @@ onBeforeRouteUpdate(async () => {
 }
 
 @media (max-width: 768px) {
-  .editor-page-host {
+  .editor-page-host:not([data-managed-workspace]) {
     padding: 8px;
   }
 

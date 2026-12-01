@@ -1,10 +1,10 @@
 <template>
   <div class="path-binding">
-    <select :id="instanceId" class="input" :aria-label="`${label}变量`" :value="bound" @change="$emit('bind', { path, name: $event.target.value })">
+    <CustomSelect :id="instanceId" class="input" :aria-label="`${label}变量`" :model-value="bound" @update:model-value="$emit('bind', { path, name: $event })">
       <option value="">固定值</option>
       <option v-for="item in variables" :key="item.id" :value="item.name">{{ item.name }}</option>
       <option v-if="bound && !variables.some(item => item.name === bound)" :value="bound">{{ bound }}</option>
-    </select>
+    </CustomSelect>
     <button class="btn small icon-tool" :aria-label="`声明${label}变量`" :title="`以当前默认值声明 ${type} 变量`"
       @click="$emit('bind', { path, declare: true, type, value })"><SharedIcon name="plus" /></button>
   </div>
@@ -12,6 +12,7 @@
 
 <script setup>
 import { computed, useId } from 'vue';
+import CustomSelect from './CustomSelect.vue';
 import SharedIcon from './SharedIcon.vue';
 const props = defineProps({ project: Object, card: Object, path: String, label: String, type: String, value: [Object, Number] });
 defineEmits(['bind']);

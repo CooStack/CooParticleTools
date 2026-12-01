@@ -9200,7 +9200,7 @@ function setColorLifecycleSection($card, enabled) {
         syncEmitterBuilderVarContextStorage();
         const returnedEmitterId = consumeEmitterBuilderReturnState();
 
-        setBasePath("../../../editors/assets/emitter_generator/js");
+        setBasePath(`${import.meta.env.BASE_URL}editors/`);
         loadAllParticleData().then(() => {
             renderEmitterList();
         });

@@ -1,15 +1,4 @@
-<template>
-  <EditorPageFrame
-    page="pointsbuilder.html"
-    title="发射器 PointsBuilder"
-    :frame-query="frameQuery"
-    :manage-project="false"
-    :return-route="backRoute"
-    :before-frame-leave="saveBackToGenerator"
-  />
-</template>
-
-<script setup>
+<script setup lang="ts">
 import { computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import EditorPageFrame from '../components/EditorPageFrame.vue';
@@ -27,7 +16,7 @@ import {
   shouldReuseGeneratorPointsBuilderDraft
 } from '../modules/generator/pointsbuilder-bridge.js';
 import { getProjectRepository } from '../services/repositories/project-repository.js';
-import { getElectronShell } from '../services/shell/electron-shell.js';
+import { getElectronShell, workspaceProjectFromRoute } from '../services/shell/electron-shell.js';
 
 const GENERATOR_STORAGE_KEY = 'vue_emitter_generator_state_v2';
 
@@ -36,11 +25,13 @@ const projectRepository = getProjectRepository();
 const frameQuery = Object.freeze({ pointsBuilderContext: 'generator' });
 const emitterId = computed(() => String(route.query.emitterId || ''));
 const projectId = computed(() => String(route.query.projectId || ''));
+const workspaceFilePath = computed(() => workspaceProjectFromRoute(route)?.filePath || '');
 const backRoute = computed(() => ({
   name: 'generator',
   query: {
     projectId: projectId.value,
-    projectType: String(route.query.projectType || 'generator')
+    projectType: String(route.query.projectType || 'generator'),
+    workspaceProject: route.query.workspaceProject
   }
 }));
 
@@ -85,7 +76,7 @@ function seedPointsBuilderFrame() {
     const storedState = storedRaw ? JSON.parse(storedRaw) : null;
     const storedContext = contextRaw ? JSON.parse(contextRaw) : null;
     const identity = {
-      projectId: projectId.value,
+      projectId: projectId.value || workspaceFilePath.value,
       emitterId: target.id
     };
     if (shouldReuseGeneratorPointsBuilderDraft(storedState, storedContext, identity)) {
@@ -144,18 +135,31 @@ function saveBuilderToEmitter() {
 
 async function saveBackToGenerator() {
   const project = saveBuilderToEmitter();
-  if (!project || !projectId.value) return;
+  if (!project || (!projectId.value && !workspaceFilePath.value)) return;
   await saveGeneratorPointsBuilderProject({
     projectRepository,
     shell: getElectronShell(),
     projectId: projectId.value,
+    workspaceFilePath: workspaceFilePath.value,
     project
   });
 }
 
 watch(
-  () => [emitterId.value, projectId.value],
+  () => [emitterId.value, projectId.value, workspaceFilePath.value],
   seedPointsBuilderFrame,
   { immediate: true }
 );
+
 </script>
+
+<template>
+  <EditorPageFrame
+    page="pointsbuilder.html"
+    title="发射器 PointsBuilder"
+    :frame-query="frameQuery"
+    :manage-project="false"
+    :return-route="backRoute"
+    :before-frame-leave="saveBackToGenerator"
+  />
+</template>

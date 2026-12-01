@@ -39,17 +39,19 @@ export function createPathViewport({ scene, camera, controls, canvas }, callback
   }
   const vector = (p) => new THREE.Vector3(p.x, p.y, p.z);
   const plain = (v) => ({ x: v.x, y: v.y, z: v.z });
+  const origin = () => drag ? drag.origin.clone() : state.origin ? vector(state.origin) : new THREE.Vector3();
+  const displayed = (path, point) => vector(transformPathPosition(path, point)).add(origin());
   const indices = () => state.selection?.indices || (state.selection ? [state.selection.index] : []);
   const locked = () => indices().some(index => (state.boundFields || []).some(key =>
     key === `${index}.${state.selection.part}` || key.startsWith(`${index}.${state.selection.part}.`)));
   const absolute = (path, selection) => {
     if (selection.part === 'position' && selection.indices?.length > 1) {
       const center = new THREE.Vector3();
-      for (const index of selection.indices) center.add(vector(transformPathPosition(path, path.points[index].position)));
+      for (const index of selection.indices) center.add(displayed(path, path.points[index].position));
       return center.divideScalar(selection.indices.length);
     }
     const p = path.points[selection.index];
-    return vector(transformPathPosition(path, selection.part === 'position' ? p.position : plain(vector(p.position).add(vector(p[selection.part])))));
+    return displayed(path, selection.part === 'position' ? p.position : plain(vector(p.position).add(vector(p[selection.part]))));
   };
   function clear() {
     group.traverse((object) => { object.geometry?.dispose(); object.material?.dispose(); });
@@ -90,28 +92,28 @@ export function createPathViewport({ scene, camera, controls, canvas }, callback
       transform.detach();
       return;
     }
-    const displayed = (p) => vector(transformPathPosition(path, p));
-    line(Array.from({ length: 161 }, (_, i) => displayed(pathPositionAt(path, i / 160))), 0x4dd5c2);
+    const at = (p) => displayed(path, p);
+    line(Array.from({ length: 161 }, (_, i) => at(pathPositionAt(path, i / 160))), 0x4dd5c2);
     const sampler = buildPathSampler(path);
-    const motion = (age) => evaluateParticlePath(path, age, state.lifetime || 40, sampler, state.birth);
+    const motion = (age) => vector(evaluateParticlePath(path, age, state.lifetime || 40, sampler, state.birth).position).add(origin());
     const cycle = path.playPeriodTicks > 0 ? path.playPeriodTicks : state.lifetime || 40;
     if (path.offsetRadius > 0 || path.offsetMode !== 'NONE') {
-      line(Array.from({ length: 201 }, (_, i) => vector(motion(i / 200 * cycle).position)), 0xffb565);
+      line(Array.from({ length: 201 }, (_, i) => motion(i / 200 * cycle)), 0xffb565);
     }
-    marker(vector(motion(state.referenceAge || 0).position), 0xffdf75, 0.07);
+    marker(motion(state.referenceAge || 0), 0xffdf75, 0.07);
     if (state.currentPosition && !draft) marker(vector(state.currentPosition), 0xff80b0, 0.085);
     for (const u of [0.2, 0.5, 0.8]) {
-      const p = displayed(pathPositionAt(path, u));
-      const direction = displayed(pathPositionAt(path, u + 0.005)).sub(p).normalize();
+      const p = at(pathPositionAt(path, u));
+      const direction = at(pathPositionAt(path, u + 0.005)).sub(p).normalize();
       if (direction.lengthSq()) group.add(new THREE.ArrowHelper(direction, p, 0.22, 0x4dd5c2, 0.09, 0.055));
     }
     if (!state.editing) { transform.detach(); return; }
     path.points.forEach((p, index) => {
-      const anchor = displayed(p.position);
+      const anchor = at(p.position);
       marker(anchor, indices().includes(index) ? 0xffdf75 : 0xffffff, 0.055, { index, part: 'position' });
       if (path.segmentType === 'BEZIER') {
         for (const part of ['inHandle', 'outHandle']) {
-          const handle = displayed(plain(vector(p.position).add(vector(p[part]))));
+          const handle = at(plain(vector(p.position).add(vector(p[part]))));
           line([anchor, handle], part === 'inHandle' ? 0xf08fba : 0x89b9ff);
           marker(handle, part === 'inHandle' ? 0xf08fba : 0x89b9ff, 0.04, { index, part });
         }
@@ -132,7 +134,7 @@ export function createPathViewport({ scene, camera, controls, canvas }, callback
   function begin(kind, event) {
     if (drag || !state.selection || !state.path) return;
     draft = JSON.parse(JSON.stringify(state.path));
-    drag = { kind, before: JSON.parse(JSON.stringify(state.path)), start: absolute(state.path, state.selection), pointerId: event?.pointerId ?? lastPointerId };
+    drag = { kind, before: JSON.parse(JSON.stringify(state.path)), start: absolute(state.path, state.selection), origin: origin(), pointerId: event?.pointerId ?? lastPointerId };
     controls.enabled = false;
     callbacks.begin?.();
   }
@@ -145,10 +147,10 @@ export function createPathViewport({ scene, camera, controls, canvas }, callback
       : event.ctrlKey ? Math.max(0.000001, Number(state.ctrlSnapStep) || 0.1)
         : state.snap ? Math.max(0.000001, Number(state.snapStep) || 0.25) : 0;
     if (snap) for (const key of ['x', 'y', 'z']) if (!axis || axis === key.toUpperCase()) value[key] = Math.round(value[key] / snap) * snap;
-    const local = vector(transformPathPosition(drag.before, plain(value), true));
+    const local = vector(transformPathPosition(drag.before, plain(value.sub(drag.origin)), true));
     if (state.selection.part === 'position' && indices().length > 1) {
-      const origin = vector(transformPathPosition(drag.before, plain(drag.start), true));
-      draft = movePathPoints(drag.before, indices(), plain(local.sub(origin)));
+      const start = vector(transformPathPosition(drag.before, plain(drag.start.clone().sub(drag.origin)), true));
+      draft = movePathPoints(drag.before, indices(), plain(local.sub(start)));
     } else {
       if (state.selection.part !== 'position') local.sub(vector(drag.before.points[state.selection.index].position));
       draft = movePathPoint(drag.before, state.selection.index, state.selection.part, plain(local));
@@ -290,7 +292,7 @@ export function createPathViewport({ scene, camera, controls, canvas }, callback
     const minX = Math.min(previous.x, previous.endX ?? previous.x), maxX = Math.max(previous.x, previous.endX ?? previous.x);
     const minY = Math.min(previous.y, previous.endY ?? previous.y), maxY = Math.max(previous.y, previous.endY ?? previous.y);
     const selected = state.path.points.flatMap((p, index) => {
-      const projected = vector(transformPathPosition(state.path, p.position)).project(camera);
+      const projected = displayed(state.path, p.position).project(camera);
       const x = rect.left + (projected.x + 1) * rect.width / 2, y = rect.top + (1 - projected.y) * rect.height / 2;
       return projected.z >= -1 && projected.z <= 1 && x >= minX && x <= maxX && y >= minY && y <= maxY ? [index] : [];
     });
@@ -325,15 +327,15 @@ export function createPathViewport({ scene, camera, controls, canvas }, callback
       if (!path || validateParticlePath(path).length) return;
       const bounds = new THREE.Box3();
       path.points.forEach((p) => {
-        bounds.expandByPoint(vector(transformPathPosition(path, p.position)));
+        bounds.expandByPoint(displayed(path, p.position));
         if (path.segmentType === 'BEZIER') {
-          bounds.expandByPoint(vector(transformPathPosition(path, plain(vector(p.position).add(vector(p.inHandle))))));
-          bounds.expandByPoint(vector(transformPathPosition(path, plain(vector(p.position).add(vector(p.outHandle))))));
+          bounds.expandByPoint(displayed(path, plain(vector(p.position).add(vector(p.inHandle)))));
+          bounds.expandByPoint(displayed(path, plain(vector(p.position).add(vector(p.outHandle)))));
         }
       });
       const sampler = buildPathSampler(path);
       for (let i = 0; i <= 100; i++) bounds.expandByPoint(vector(evaluateParticlePath(path,
-        i / 100 * (path.playPeriodTicks > 0 ? path.playPeriodTicks : state.lifetime || 40), state.lifetime || 40, sampler, state.birth).position));
+        i / 100 * (path.playPeriodTicks > 0 ? path.playPeriodTicks : state.lifetime || 40), state.lifetime || 40, sampler, state.birth).position).add(origin()));
       const center = bounds.getCenter(new THREE.Vector3());
       const radius = Math.max(0.5, bounds.getSize(new THREE.Vector3()).length() * 0.5);
       const fov = Math.min(THREE.MathUtils.degToRad(camera.fov), 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * camera.aspect));

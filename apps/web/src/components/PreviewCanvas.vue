@@ -29,6 +29,7 @@ const props = defineProps({
   eyebrow: { type: String, default: 'Preview' },
   hint: { type: String, default: '二维投影视图' },
   points: { type: [Array, Object], default: () => [] },
+  collisionBlocks: { type: Array, default: () => [] },
   line: { type: Array, default: () => [] },
   showGrid: { type: Boolean, default: true },
   showAxes: { type: Boolean, default: true },
@@ -120,6 +121,7 @@ async function ensureThreePreview() {
   threePreview.value.setAxesVisible(props.showAxes);
   threePreview.value.setPointSize(props.pointSize);
   threePreview.value.setInterpolationDuration(props.interpolationMs);
+  threePreview.value.setCollisionBlocks(props.collisionBlocks);
   lastShowGrid = props.showGrid;
   lastShowAxes = props.showAxes;
   lastPointSize = props.pointSize;
@@ -191,6 +193,7 @@ watch(isLineMode, async () => {
   syncPreview();
 });
 watch(() => [props.points, props.line, props.showGrid, props.showAxes, props.pointSize, props.interpolationMs], syncPreview);
+watch(() => props.collisionBlocks, blocks => threePreview.value?.setCollisionBlocks(blocks), { deep: true });
 
 onBeforeUnmount(() => {
   resizeObserver?.disconnect();

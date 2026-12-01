@@ -60,16 +60,17 @@ function closeOpen() {
  * dozens of selects, and the outside-click / Escape handling is identical for
  * all of them.
  */
-let globalsInstalled = false;
-let numericObserverInstalled = false;
-let selectObserverInstalled = false;
+const globalDocuments = new WeakSet<Document>();
+const numericDocuments = new WeakSet<Document>();
+const selectDocuments = new WeakSet<Document>();
 const liveNumericInstances = new Set<NumericInstance>();
 
-function installGlobals() {
-    if (globalsInstalled || typeof document === 'undefined') return;
-    globalsInstalled = true;
+function installGlobals(owner: Document = document) {
+    if (globalDocuments.has(owner) || !owner.defaultView) return;
+    globalDocuments.add(owner);
+    const view = owner.defaultView;
 
-    document.addEventListener('pointerdown', (event) => {
+    owner.addEventListener('pointerdown', (event) => {
         if (!openInstance) return;
         // The panel is portaled to <body> so transformed/ clipped modals cannot
         // change its fixed-position containing block. Treat both halves of the
@@ -79,7 +80,7 @@ function installGlobals() {
         closeOpen();
     }, true);
 
-    document.addEventListener('keydown', (event) => {
+    owner.addEventListener('keydown', (event) => {
         if (!openInstance) return;
         if (event.key === 'Escape') {
             event.preventDefault();
@@ -102,7 +103,7 @@ function installGlobals() {
      * Repositioning is also just better behaviour: scrolling a panel behind an
      * open dropdown keeps the dropdown attached to its control.
      */
-    window.addEventListener('scroll', (event) => {
+    view.addEventListener('scroll', (event) => {
         if (!openInstance) return;
         const target = event.target;
         // The panel scrolls its own rows; that does not move the anchor.
@@ -110,7 +111,7 @@ function installGlobals() {
         openInstance.place();
     }, true);
 
-    window.addEventListener('resize', closeOpen);
+    view.addEventListener('resize', closeOpen);
 }
 
 /*
@@ -194,6 +195,7 @@ function enhanceNumericInput(input: Element): NumericInstance | null {
     wrapper.appendChild(stepper);
 
     let scrubState: { startY: number; startValue: number; active: boolean } | null = null;
+    let scrubWindow: Window | null = null;
     let lastNumericValue = Number.isFinite(Number(input.value)) ? Number(input.value) : null;
     const sync = () => {
         const disabled = input.disabled || !hasPureNumericValue(input);
@@ -219,9 +221,10 @@ function enhanceNumericInput(input: Element): NumericInstance | null {
         if (!scrubState) return;
         const active = scrubState.active;
         scrubState = null;
-        window.removeEventListener('pointermove', move);
-        window.removeEventListener('pointerup', finish);
-        window.removeEventListener('pointercancel', finish);
+        scrubWindow?.removeEventListener('pointermove', move);
+        scrubWindow?.removeEventListener('pointerup', finish);
+        scrubWindow?.removeEventListener('pointercancel', finish);
+        scrubWindow = null;
         if (active) {
             event?.preventDefault?.();
             input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -236,9 +239,10 @@ function enhanceNumericInput(input: Element): NumericInstance | null {
         event.preventDefault();
         stepper.setPointerCapture?.(event.pointerId);
         scrubState = { startY: event.clientY, startValue, active: false };
-        window.addEventListener('pointermove', move);
-        window.addEventListener('pointerup', finish, { once: true });
-        window.addEventListener('pointercancel', finish, { once: true });
+        scrubWindow = input.ownerDocument.defaultView;
+        scrubWindow?.addEventListener('pointermove', move);
+        scrubWindow?.addEventListener('pointerup', finish, { once: true });
+        scrubWindow?.addEventListener('pointercancel', finish, { once: true });
     };
     stepper.addEventListener('pointerdown', start);
     stepper.addEventListener('pointerup', finish);
@@ -271,8 +275,9 @@ function installNumericInputs(root: ControlRoot = document) {
     for (const input of root.querySelectorAll('input.input[type="number"]:not([data-cp-number="on"]), input.input[data-pb-expression-input]:not([data-cp-number="on"])')) {
         enhanceNumericInput(input);
     }
-    if (numericObserverInstalled || typeof MutationObserver !== 'function') return;
-    numericObserverInstalled = true;
+    const owner = root.nodeType === 9 ? root as Document : root.ownerDocument;
+    if (!owner || numericDocuments.has(owner) || typeof MutationObserver !== 'function') return;
+    numericDocuments.add(owner);
     const observer = new MutationObserver((records) => {
         for (const record of records) {
             for (const node of record.addedNodes) {
@@ -282,7 +287,11 @@ function installNumericInputs(root: ControlRoot = document) {
             }
         }
     });
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(owner.body, { childList: true, subtree: true });
+    if (owner !== document) owner.defaultView?.addEventListener('pagehide', () => {
+        observer.disconnect();
+        numericDocuments.delete(owner);
+    }, { once: true });
 }
 
 /** Reads the <select>'s options and groups into a flat, renderable model. */
@@ -502,7 +511,7 @@ function enhance(select: HTMLSelectElement): SelectInstance | null {
         panel.style.top = '0px';
         panel.style.maxHeight = '';
         const height = panel.offsetHeight;
-        const below = window.innerHeight - anchor.bottom - 8;
+        const below = (trigger.ownerDocument.defaultView?.innerHeight || window.innerHeight) - anchor.bottom - 8;
         const above = anchor.top - 8;
         const flip = height > below && above > below;
 
@@ -516,6 +525,9 @@ function enhance(select: HTMLSelectElement): SelectInstance | null {
         if (select.disabled) return;
         if (openInstance === instance) return;
         closeOpen();
+        const owner = trigger.ownerDocument;
+        installGlobals(owner);
+        if (panel.ownerDocument !== owner) owner.body.appendChild(panel);
         if (closeTimer) window.clearTimeout(closeTimer);
         render();
         panel.hidden = false;
@@ -714,9 +726,9 @@ function isEnhanceableSelect(node: Node, selector: string): node is HTMLSelectEl
         && node.size <= 1;
 }
 
-function installSelectObserver(selector: string) {
-    if (selectObserverInstalled || typeof MutationObserver !== 'function' || !document.body) return;
-    selectObserverInstalled = true;
+function installSelectObserver(selector: string, owner: Document) {
+    if (selectDocuments.has(owner) || typeof MutationObserver !== 'function' || !owner.body) return;
+    selectDocuments.add(owner);
     const observer = new MutationObserver((records) => {
         let hasNewControls = false;
         for (const record of records) {
@@ -743,9 +755,13 @@ function installSelectObserver(selector: string) {
                 }
             }
         }
-        if (hasNewControls) refreshCustomSelects(document);
+        if (hasNewControls) refreshCustomSelects(owner);
     });
-    observer.observe(document.body, { childList: true, subtree: true });
+    observer.observe(owner.body, { childList: true, subtree: true });
+    if (owner !== document) owner.defaultView?.addEventListener('pagehide', () => {
+        observer.disconnect();
+        selectDocuments.delete(owner);
+    }, { once: true });
 }
 
 /**
@@ -756,8 +772,10 @@ function installSelectObserver(selector: string) {
  */
 export function installCustomSelects(root: ControlRoot = document, selector = 'select:not([multiple]):not([size])') {
     if (typeof document === 'undefined') return;
-    installGlobals();
-    installSelectObserver(selector);
+    const owner = root.nodeType === 9 ? root as Document : root.ownerDocument;
+    if (!owner) return;
+    installGlobals(owner);
+    installSelectObserver(selector, owner);
     installNumericInputs(root);
     if (isEnhanceableSelect(root, selector)) {
         const instance = enhance(root);

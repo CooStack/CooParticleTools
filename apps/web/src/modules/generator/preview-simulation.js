@@ -10,8 +10,16 @@ import {
 } from './expression-runtime.js';
 import { sampleBezierSegment, sampleLifecycleCurve } from './curves.js';
 import { getCParticleTexturePreview } from './cparticle-forces.js';
-import { buildPathSampler, evaluateParticlePath, collectPathErrors, pathWarnings } from './path.js';
+import { buildPathSampler, evaluateParticlePath, collectPathErrors, pathWarnings, matchingParticlePaths, pathMatchesParticle, validateParticlePath } from './path.js';
 import { previewRandom, withPreviewRandom } from '../preview/random-context.js';
+import { collectDeathRespawnErrors, createRespawnRequests, prepareGpuRespawns, activateRespawnRequest, DEATH_RESPAWN_NOTES } from './death-respawn.js';
+import { createPreviewCollisionScene } from './preview-collision.js';
+import { particleScalePivotOffset } from '../preview/particle-quad-transform.js';
+import { compileTickActions, runTickActions } from '../tick-actions.ts';
+import {
+  applySharedGpuAction, createSharedGpuPreviewSpace, effectiveGeneratorProject, sharedGpuSpaceErrors,
+  updateSharedGpuMatrix, updateSharedGpuParticle
+} from './shared-gpu-space.js';
 
 const MAX_SIM_PARTICLES = 65536;
 const MAX_PREWARM_VISUAL_SAMPLES = 16384;
@@ -405,10 +413,17 @@ function resolveParticlePath(card, resolver) {
 }
 
 export function createGeneratorPreviewRuntime({ seed = 173 } = {}) {
+  const motionSamplers = new WeakMap();
   const runtime = {
     tick: 0,
     particles: [],
     emitters: new Map(),
+    emitterPositions: new Map(),
+    emitterVelocities: new Map(),
+    flowPosition: vec(),
+    flowPositionActive: false,
+    flowDelay: null,
+    flowMaxTick: null,
     shapeCache: new Map(),
     snapshotPoints: [],
     renderBuffers: createRenderBuffers(256),
@@ -417,6 +432,9 @@ export function createGeneratorPreviewRuntime({ seed = 173 } = {}) {
     constants: {},
     parameterSignature: '',
     expressionError: '',
+    sharedGpu: null,
+    respawnError: '',
+    pendingRespawns: [],
     nextCParticleSlot: 0,
     freeCParticleSlots: []
   };
@@ -426,42 +444,107 @@ export function createGeneratorPreviewRuntime({ seed = 173 } = {}) {
     runtime.particles = [];
     runtime.snapshotPoints = [];
     runtime.emitters.clear();
+    runtime.emitterPositions.clear();
+    runtime.emitterVelocities.clear();
+    runtime.flowPosition = vec();
+    runtime.flowPositionActive = false;
+    runtime.flowDelay = null;
+    runtime.flowMaxTick = null;
     runtime.shapeCache.clear();
     runtime.renderPlan = null;
     runtime.variables = {};
     runtime.constants = {};
     runtime.parameterSignature = '';
     runtime.expressionError = '';
+    runtime.sharedGpu = null;
+    runtime.respawnError = '';
+    runtime.pendingRespawns = [];
     runtime.nextCParticleSlot = 0;
     runtime.freeCParticleSlots = [];
   }
 
   function clearParticles() {
     runtime.particles = [];
+    runtime.pendingRespawns = [];
+    runtime.respawnError = '';
     runtime.snapshotPoints = [];
     runtime.nextCParticleSlot = 0;
     runtime.freeCParticleSlots = [];
   }
 
   function step(project, tickCount = 1) {
-    if (collectPathErrors(project).length) return;
+    project = effectiveGeneratorProject(project);
+    if (collectPathErrors(project).length || collectDeathRespawnErrors(project).length || sharedGpuSpaceErrors(project).length) return;
+    const tickProgram = compileGeneratorTickActions(project);
     const steps = Math.max(1, Math.trunc(Number(tickCount) || 1));
-    for (let i = 0; i < steps; i += 1) withPreviewRandom(seed + Math.imul(runtime.tick, 2654435761), () => tickOnce(project || {}));
+    for (let i = 0; i < steps; i += 1) withPreviewRandom(seed + Math.imul(runtime.tick, 2654435761), () => tickOnce(project, tickProgram));
   }
 
-  function tickOnce(project) {
+  function seek(project, tick) {
+    if (!Number.isFinite(tick)) return;
+    const target = Math.max(0, Math.trunc(tick)) + 1;
+    if (target < runtime.tick) reset();
+    if (target > runtime.tick) step(project, target - runtime.tick);
+  }
+
+  function tickOnce(project, tickProgram) {
     syncParameterRuntime(runtime, project.parameters);
     const lifecycleProgress = getLifecycleProgress(project.rootLifecycle, runtime.tick);
     runtime.expressionError = '';
-    const scriptResult = executeGeneratorDoTick(
-      project.doTick?.source,
-      runtime.variables,
-      runtime.constants,
-      { tick: runtime.tick, progress: lifecycleProgress },
-      project.parameters
-    );
-    if (!scriptResult.ok) runtime.expressionError = scriptResult.message;
-    applyVariableAutomations(runtime, project.parameters, lifecycleProgress);
+    if (project.sharedGpuSpace?.enabled && !runtime.sharedGpu) runtime.sharedGpu = createSharedGpuPreviewSpace(project.sharedGpuSpace);
+    const group = runtime.sharedGpu;
+    const previousGroupPos = group?.position.clone();
+    const lifecycle = project.rootLifecycle;
+    const maxTick = lifecycle?.mode === 'once' ? 1 : runtime.flowMaxTick
+      ?? (lifecycle?.mode === 'interval_n_tick' ? lifecycle.maxTick : -1);
+    const activeTick = maxTick === -1 || runtime.tick < Math.max(1, maxTick);
+    let moved = false;
+    if (!group || activeTick) {
+      const scriptResult = executeGeneratorDoTick(
+        project.doTick?.source,
+        runtime.variables,
+        runtime.constants,
+        { tick: runtime.tick, progress: lifecycleProgress },
+        project.parameters
+      );
+      if (!scriptResult.ok) runtime.expressionError = scriptResult.message;
+      if (activeTick && !tickProgram.errors.length) {
+        runTickActions(tickProgram.actions, runtime.tick, runtime.variables, action => {
+          if (group) {
+            applySharedGpuAction(group, action);
+            moved = true;
+          }
+        }, runtime.constants, {
+          read(name) {
+            if (name === 'pos') return group?.position ?? runtime.flowPosition;
+            if (name === 'delay') return runtime.flowDelay ?? lifecycle?.intervalTick ?? 1;
+            return runtime.flowMaxTick ?? maxTick;
+          },
+          write(name, value) {
+            if (name === 'delay') runtime.flowDelay = value;
+            else if (name === 'maxTick') runtime.flowMaxTick = value;
+            else if (name === 'pos' && [value.x, value.y, value.z].every(Number.isFinite)) {
+              runtime.flowPositionActive = true;
+              if (group) {
+                group.position.set(value.x, value.y, value.z);
+                moved = true;
+              } else runtime.flowPosition = value;
+            }
+          }
+        });
+        if (moved) {
+          const delta = updateSharedGpuMatrix(group);
+          for (const particle of runtime.particles) {
+            const { x, y, z } = particle.pos;
+            updateSharedGpuParticle(particle, delta);
+            particle.prev.x = x;
+            particle.prev.y = y;
+            particle.prev.z = z;
+          }
+        }
+      }
+      applyVariableAutomations(runtime, project.parameters, lifecycleProgress);
+    }
     const resolver = createBindingResolver(project, {
       expressionScope: createGeneratorExpressionScope(project.parameters, runtime.variables, {
         tick: runtime.tick,
@@ -470,15 +553,63 @@ export function createGeneratorPreviewRuntime({ seed = 173 } = {}) {
     });
     const signValues = collectNamedIntValues(project.signs);
     const commandMaskValues = collectNamedIntValues(project.commandMasks);
+    const previousPositions = runtime.emitterPositions;
+    runtime.emitterPositions = new Map();
+    runtime.emitterVelocities.clear();
     const emitters = (Array.isArray(project.emitters) ? project.emitters : [])
-      .map((card, index) => ({
-        ...resolveEmitterCard(project, card, resolver, index),
-        cparticleEnabled: card?.useGPU === true,
-        cparticleSourceId: index,
-        cparticleSign: signValues.get(String(card?.gpu?.signRef || '')) || 0,
-        cparticleCommandMask: combineNamedIntRefs(card?.gpu?.commandMaskRefs, commandMaskValues)
-      }));
+      .map((card, index) => {
+        const resolved = resolveEmitterCard(project, card, resolver, index);
+        const base = add(resolved.emitter.offset, runtime.flowPosition);
+        const motion = card.previewMotion;
+        let position = base;
+        if (!runtime.flowPositionActive && motion?.enabled && motion.playPeriodTicks > 0) {
+          if (!motionSamplers.has(motion)) {
+            motionSamplers.set(motion, validateParticlePath(motion).length ? null : buildPathSampler(motion));
+          }
+          const sampler = motionSamplers.get(motion);
+          if (sampler) position = add(base, evaluateParticlePath(motion, runtime.tick, motion.playPeriodTicks, sampler).position);
+        }
+        runtime.emitterPositions.set(resolved.id, { base, position });
+        runtime.emitterVelocities.set(resolved.id, {
+          position, direction: resolved.particle.velocity, random: resolved.particle.velocityRandom
+        });
+        return {
+          ...resolved,
+          emitter: { ...resolved.emitter, offset: position },
+          cparticleEnabled: card?.useGPU === true,
+          cparticleSourceId: index,
+          cparticleSign: signValues.get(String(card?.gpu?.signRef || '')) || 0,
+          cparticleCommandMask: combineNamedIntRefs(card?.gpu?.commandMaskRefs, commandMaskValues)
+        };
+      });
     const emitterById = new Map(emitters.map((card) => [String(card.id || ''), card]));
+    const respawnVariables = createGeneratorExpressionScope(project.parameters, runtime.variables, { tick: runtime.tick, progress: lifecycleProgress });
+    const createRespawnChild = (template) => {
+      const resolved = resolveEmitterCard(project, template, resolver);
+      const card = { ...resolved, enabled: true, path: { ...resolved.path, enabled: false },
+        cparticleEnabled: template.useGPU, cparticleSign: signValues.get(template.gpu.signRef) || 0,
+        cparticleCommandMask: combineNamedIntRefs(template.gpu.commandMaskRefs, commandMaskValues) };
+      const child = createParticle(card, [], createEmitterSnapshotContext(card));
+      child.vel = { ...card.particle.velocity };
+      child.frozenRespawnTemplate = true;
+      return child;
+    };
+    const prepareBirth = (particle) => {
+      if (!particle.respawnConfig && project.deathRespawn?.enabled) {
+        particle.respawnConfig = JSON.parse(JSON.stringify(project.deathRespawn));
+      }
+      if (particle.respawnConfig && particle.cparticleEnabled) {
+        particle.card = JSON.parse(JSON.stringify(particle.card));
+        particle.frozenRespawnTemplate = true;
+        particle.previewSpawnRenderContext = createEmitterSnapshotContext(JSON.parse(JSON.stringify(particle.card)));
+        prepareGpuRespawns(project, particle, respawnVariables, createRespawnChild);
+      }
+    };
+    runtime.pendingRespawns = runtime.pendingRespawns.filter(({ particle, readyTick }) => {
+      if (readyTick > runtime.tick) return true;
+      if (runtime.particles.length < MAX_SIM_PARTICLES) runtime.particles.push(particle);
+      return false;
+    });
     const birthContextsByEmitter = new Map();
     const birthContextFor = (card) => {
       if (!hasBirthRenderContextBinding(card)) return null;
@@ -504,64 +635,123 @@ export function createGeneratorPreviewRuntime({ seed = 173 } = {}) {
     syncEmitterRuntime(runtime, emitters);
     const tick = runtime.tick;
 
-    if (shouldParentEmit(project.rootLifecycle, tick)) {
+    const emissionLifecycle = lifecycle?.mode === 'once' ? lifecycle
+      : { mode: 'interval', intervalTick: runtime.flowDelay ?? lifecycle?.intervalTick };
+    if (activeTick && shouldParentEmit(emissionLifecycle, tick)) {
+      const groupOffsets = [vec()];
+      if (group && project.interpolator?.enabled) {
+        const delta = sub(previousGroupPos, group.position);
+        const distance = vectorLength(delta);
+        if (distance > 256) groupOffsets[0] = delta;
+        else {
+          const segments = clamp(Math.round(distance * project.interpolator.refiner), 1, MAX_SIM_PARTICLES - 1);
+          for (let i = 1; i <= segments; i++) groupOffsets.push(multiply(delta, i / segments));
+        }
+      }
+      const particleBudget = { used: runtime.particles.reduce((sum, p) => sum + 1 + (p.reservedGpuCount || 0), 0) };
       emitters.forEach((card) => {
         if (!card?.enabled || !isEmitterActive(card, tick)) return;
         const state = runtime.emitters.get(String(card.id || ''));
         if (!state) return;
         const mode = card.emission?.mode || 'continuous';
-        if (mode === 'once') {
-          if (state.emittedOnce) return;
-          spawnFor(card, builderPointsFor(card), birthContextFor(card));
-          state.emittedOnce = true;
-          return;
-        }
+        if (mode === 'once' && state.emittedOnce) return;
         if (mode === 'burst') {
           const interval = Math.max(1, Math.trunc(Number(card.emission?.burstInterval || 1)));
-          if (state.burstTick % interval === 0) {
-            spawnFor(card, builderPointsFor(card), birthContextFor(card));
-          }
-          state.burstTick += 1;
-          return;
+          if (state.burstTick++ % interval !== 0) return;
         }
-        spawnFor(card, builderPointsFor(card), birthContextFor(card));
+        const builderPoints = builderPointsFor(card);
+        const birthContext = birthContextFor(card);
+        const position = card.emitter.offset;
+        const previous = previousPositions.get(card.id)?.position;
+        const refiner = Number(project.interpolator?.refiner ?? 1);
+        const delta = previous && sub(previous, position);
+        const distance = delta ? vectorLength(delta) : 0;
+        const spawn = (sample) => {
+          const emissionCard = sample === position ? card : { ...card, emitter: { ...card.emitter, offset: sample } };
+          for (const groupOffset of groupOffsets) {
+            if (!spawnFor(emissionCard, builderPoints, birthContext, prepareBirth, particleBudget, groupOffset)) return false;
+          }
+          return true;
+        };
+        if (project.interpolator?.enabled && Number.isFinite(refiner) && distance > EPSILON) {
+          if (distance > 256) spawn(previous);
+          else {
+            const segments = clamp(Math.round(distance * Math.max(0.001, refiner)), 1, MAX_SIM_PARTICLES - 1);
+            for (let i = 0; i <= segments && runtime.particles.length < MAX_SIM_PARTICLES; i += 1) {
+              if (!spawn(i === 0 ? position : add(position, multiply(delta, i / segments)))) break;
+            }
+          }
+        } else {
+          spawn(position);
+        }
+        if (mode === 'once') state.emittedOnce = true;
       });
     }
 
     const queues = collectCommandQueues(project.commandQueues);
     const forceCommands = collectCParticleForceCommands(project, signValues, commandMaskValues);
     const gravityBySign = collectEmitterGravityBySign(emitters.filter((card) => !card.cparticleEnabled));
+    const collisionScene = createPreviewCollisionScene(project.previewCollisionBlocks, emitters);
     const pathSamplers = new Map(emitters.filter((c) => c.path?.enabled).map((c) => [c.id, buildPathSampler(c.path)]));
+    const scopedCards = emitters.filter(card => card.enabled !== false && card.path?.mutedCommandIds?.length);
+    const activated = [];
     for (let index = runtime.particles.length - 1; index >= 0; index -= 1) {
       const particle = runtime.particles[index];
-      const currentCard = emitterById.get(particle.cardId) || particle.card;
+      const paths = matchingParticlePaths(project, emitters, particle);
+      particle.pathMutedIds = scopedCards.filter(card => Boolean(card.useGPU) === particle.cparticleEnabled
+        && pathMatchesParticle(project, card.path, particle)).flatMap(card => card.path.mutedCommandIds);
       particle.age += 1;
-      if (!currentCard.path?.enabled && particle.cparticleEnabled) {
-        particle.pathMutedIds = currentCard.path?.mutedCommandIds || [];
+      if (particle.cparticleEnabled) {
         if (forceCommands.length) applyCParticleForceCommands(forceCommands, particle, tick);
-      } else if (!currentCard.path?.enabled) {
-        particle.pathMutedIds = currentCard.path?.mutedCommandIds || [];
-        applyEmitterPhysics(particle, gravityBySign);
+      } else {
+        applyEmitterPhysics(particle, particle.frozenRespawnTemplate ? new Map([[particle.sign, particle.card.physics.gravity]]) : gravityBySign);
         if (queues.length) applyCommandQueues(queues, particle, tick);
       }
-      particle.prev.x = particle.pos.x;
-      particle.prev.y = particle.pos.y;
-      particle.prev.z = particle.pos.z;
-      particle.pos.x += particle.vel.x;
-      particle.pos.y += particle.vel.y;
-      particle.pos.z += particle.vel.z;
+      if (!moved || particle.age === 1) {
+        particle.prev.x = particle.pos.x;
+        particle.prev.y = particle.pos.y;
+        particle.prev.z = particle.pos.z;
+      }
+      if (paths.length || !collisionScene?.move(particle)) addInPlace(particle.pos, particle.vel);
       let pathDisappeared = false;
-      if (currentCard.path?.enabled) {
-        const result = evaluateParticlePath(currentCard.path, particle.age, particle.life, pathSamplers.get(currentCard.id), { position: particle.spawnPos, age: 0 });
+      const previousPathRotation = particle.pathRotation;
+      particle.pathRotation = null;
+      particle.prevPathRotation = null;
+      for (const pathCard of paths) {
+        const result = evaluateParticlePath(pathCard.path, particle.age, particle.life, pathSamplers.get(pathCard.id), { position: particle.spawnPos, age: 0 });
         Object.assign(particle.pos, result.position);
-        if (result.rotation) particle.pathRotation = result.rotation;
+        particle.pathRotation = result.rotation;
+        particle.prevPathRotation = result.wrapped ? result.rotation : previousPathRotation || result.rotation;
         particle.vel = vec();
         if (result.wrapped) Object.assign(particle.prev, result.position);
         pathDisappeared = result.disappear;
       }
+      if (paths.length || particle.lastPathRotation) {
+        const facingCard = paths.at(-1);
+        const facingId = facingCard?.path.faceMotion ? facingCard.id : null;
+        particle.lastPathRotation = particle.pathRotation
+          || (facingId && facingId === particle.pathFacingCardId ? particle.lastPathRotation : null);
+        particle.pathFacingCardId = facingId;
+      }
 
       if (particle.age >= particle.life || pathDisappeared) {
-        if (!particle.cparticleEnabled && project.deathBehavior?.enabled && project.deathBehavior?.mode === 'respawn') {
+        if (particle.respawnConfig?.enabled) {
+          try {
+            const requests = particle.cparticleEnabled ? particle.preparedRespawns || []
+              : createRespawnRequests(project, particle, respawnVariables, createRespawnChild);
+            for (const request of requests) {
+              const child = activateRespawnRequest(request, particle);
+              child.previewSourceId = particle.previewSourceId ?? particle.cardId;
+              if (child.cparticleEnabled) {
+                if (!particle.cparticleEnabled) prepareBirth(child);
+                child.cparticleSlot = takeCParticlePreviewSlot(runtime);
+              }
+              if (particle.cparticleEnabled && !child.cparticleEnabled) runtime.pendingRespawns.push({ particle: child, readyTick: runtime.tick + 2 });
+              else activated.push(child);
+            }
+          } catch (error) { runtime.respawnError = String(error.message || error); }
+          removeParticleAt(runtime, index);
+        } else if (!particle.cparticleEnabled && project.deathBehavior?.enabled && project.deathBehavior?.mode === 'respawn') {
           const currentCard = emitterById.get(particle.cardId) || particle.card || {};
           respawnParticle(
             particle,
@@ -574,17 +764,35 @@ export function createGeneratorPreviewRuntime({ seed = 173 } = {}) {
         }
       }
     }
+    runtime.particles.push(...activated.slice(0, Math.max(0, MAX_SIM_PARTICLES - runtime.particles.length)));
     runtime.tick += 1;
   }
 
-  function spawnFor(card, builderPoints, birthRenderContext) {
+  function spawnFor(card, builderPoints, birthRenderContext, prepareBirth, budget, groupOffset) {
     const countMin = Math.max(0, Math.trunc(Number(card.particle?.countMin || 0)));
     const countMax = Math.max(countMin, Math.trunc(Number(card.particle?.countMax || countMin)));
     const count = randomInt(countMin, countMax);
+    if (!countMax) return false;
     for (let i = 0; i < count && runtime.particles.length < MAX_SIM_PARTICLES; i += 1) {
       const slot = card.cparticleEnabled ? takeCParticlePreviewSlot(runtime) : -1;
-      runtime.particles.push(createParticle(card, builderPoints, birthRenderContext, slot));
+      const particle = createParticle(card, builderPoints, birthRenderContext, slot);
+      if (runtime.sharedGpu) {
+        updateSharedGpuParticle(particle, runtime.sharedGpu.matrix);
+        for (const point of [particle.pos, particle.prev, particle.spawnPos]) addInPlace(point, groupOffset);
+      }
+      try {
+        prepareBirth(particle);
+        const cost = 1 + (particle.reservedGpuCount || 0);
+        if (budget.used + cost > MAX_SIM_PARTICLES) throw new Error('预览容量不足，整条 GPU 出生链已拒绝（含预留后继）。');
+        runtime.particles.push(particle);
+        budget.used += cost;
+      }
+      catch (error) {
+        if (slot >= 0) runtime.freeCParticleSlots.push(slot);
+        runtime.respawnError = String(error.message || error);
+      }
     }
+    return budget.used < MAX_SIM_PARTICLES;
   }
 
   function snapshot(project, options = {}) {
@@ -594,9 +802,10 @@ export function createGeneratorPreviewRuntime({ seed = 173 } = {}) {
     const particles = runtime.particles;
     for (let index = 0; index < particles.length; index += 1) {
       const particle = particles[index];
+      if (options.emitterId && (particle.previewSourceId ?? particle.cardId) !== options.emitterId) continue;
       const context = resolveParticleRenderContext(particle, plan);
       if (!context?.enabled || context.textureSheet === 'NO_RENDER') continue;
-      points.push(particleToPreviewPoint(particle, context));
+      points.push(particleToPreviewPoint(particle, context, runtime.sharedGpu?.scale));
     }
     const result = options.copy === false ? points : points.slice();
     Object.defineProperty(result, 'effectSignature', {
@@ -609,10 +818,10 @@ export function createGeneratorPreviewRuntime({ seed = 173 } = {}) {
     return result;
   }
 
-  function snapshotRenderData(project) {
+  function snapshotRenderData(project, options = {}) {
     const plan = withPreviewRandom(seed ^ runtime.tick ^ 0x51a3, () => getRenderPlan(project));
     if (!plan.effectSignature || plan.effectSignature.includes('|') || !plan.canUseBillboardBuffers) {
-      return snapshot(project);
+      return snapshot(project, options);
     }
 
     ensureRenderBuffers(runtime, runtime.particles.length);
@@ -621,9 +830,10 @@ export function createGeneratorPreviewRuntime({ seed = 173 } = {}) {
     let count = 0;
     for (let index = 0; index < particles.length; index += 1) {
       const particle = particles[index];
+      if (options.emitterId && (particle.previewSourceId ?? particle.cardId) !== options.emitterId) continue;
       const context = resolveParticleRenderContext(particle, plan);
       if (!context?.enabled || context.textureSheet === 'NO_RENDER') continue;
-      writeParticlePreviewData(particle, context, buffers, count);
+      writeParticlePreviewData(particle, context, buffers, count, runtime.sharedGpu?.scale);
       count += 1;
     }
     return {
@@ -641,6 +851,7 @@ export function createGeneratorPreviewRuntime({ seed = 173 } = {}) {
       scaleXs: buffers.scaleXs,
       scaleYs: buffers.scaleYs,
       rolls: buffers.rolls,
+      scalePivots: buffers.scalePivots,
       lifeProgresses: buffers.lifeProgresses,
       errors: plan.errors,
       warnings: plan.warnings
@@ -648,7 +859,8 @@ export function createGeneratorPreviewRuntime({ seed = 173 } = {}) {
   }
 
   function getRenderPlan(project) {
-    const signature = makeRenderPlanSignature(project, runtime.variables, runtime.tick);
+    project = effectiveGeneratorProject(project);
+    const signature = `${makeRenderPlanSignature(project, runtime.variables, runtime.tick)}:${runtime.respawnError}`;
     if (runtime.renderPlan?.signature === signature) return runtime.renderPlan;
     const resolver = createBindingResolver(project, {
       collectErrors: true,
@@ -669,9 +881,13 @@ export function createGeneratorPreviewRuntime({ seed = 173 } = {}) {
       contexts,
       effectSignature: resolveEffectSignature(contexts),
       textureSheet: resolveTextureSheet(contexts),
-      canUseBillboardBuffers: canUseBillboardBuffers(contexts),
-      errors: [...resolverErrors, ...collectPathErrors(project).map((message) => ({ message }))],
-      warnings: [...collectCParticlePreviewForceWarnings(project), ...pathWarnings(project).map((message) => ({ message }))]
+      canUseBillboardBuffers: !project.deathRespawn?.enabled && canUseBillboardBuffers(contexts)
+        && !emitters.some(card => card.enabled && card.path?.enabled && card.path.faceMotion),
+      errors: [...resolverErrors, ...collectPathErrors(project).map((message) => ({ message })),
+        ...[...sharedGpuSpaceErrors(project), ...compileGeneratorTickActions(project).errors].map(message => ({ message })),
+        ...collectDeathRespawnErrors(project).map(message => ({ message })), ...(runtime.respawnError ? [{ message: runtime.respawnError }] : [])],
+      warnings: [...collectCParticlePreviewForceWarnings(project), ...pathWarnings(project).map((message) => ({ message })),
+        ...(project.deathRespawn?.enabled ? DEATH_RESPAWN_NOTES.slice(4).map(message => ({ message })) : [])]
     };
     return runtime.renderPlan;
   }
@@ -693,15 +909,22 @@ export function createGeneratorPreviewRuntime({ seed = 173 } = {}) {
           tick: runtime.tick, progress: getLifecycleProgress(project.rootLifecycle, runtime.tick)
         })
       });
-      const cards = new Map((project.emitters || []).map((c) => [c.id, { ...c, path: resolveParticlePath(c, resolver) }]));
+      const cards = (project.emitters || []).map(c => ({ ...c, path: resolveParticlePath(c, resolver) }));
       const samplers = new Map();
       for (const particle of runtime.particles) {
-        const card = cards.get(particle.cardId);
-        if (!card?.path?.enabled) continue;
+        const card = matchingParticlePaths(project, cards, particle).at(-1);
+        particle.pathRotation = null;
+        particle.prevPathRotation = null;
+        particle.lastPathRotation = null;
+        particle.pathFacingCardId = null;
+        if (!card) continue;
         if (!samplers.has(card.id)) samplers.set(card.id, buildPathSampler(card.path));
         const result = evaluateParticlePath(card.path, particle.age, particle.life, samplers.get(card.id), { position: particle.spawnPos, age: 0 });
         Object.assign(particle.pos, result.position);
-        if (result.rotation) particle.pathRotation = result.rotation;
+        if (result.rotation) {
+          particle.pathRotation = particle.prevPathRotation = particle.lastPathRotation = result.rotation;
+          particle.pathFacingCardId = card.id;
+        }
         Object.assign(particle.prev, result.position);
         particle.vel = vec();
       }
@@ -709,16 +932,28 @@ export function createGeneratorPreviewRuntime({ seed = 173 } = {}) {
     reset,
     clearParticles,
     step,
+    seek,
+    getPreviewTick: () => Math.max(0, runtime.tick - 1),
     snapshot,
     snapshotRenderData,
     getTick: () => runtime.tick,
+    getEmitterPosition: (cardId) => runtime.emitterPositions.get(cardId),
+    getEmitterVelocity: (cardId) => runtime.emitterVelocities.get(cardId),
     getPathMarker: (cardId) => {
       const particle = runtime.particles.find((p) => p.cardId === cardId);
       return particle ? { position: { ...particle.pos }, age: particle.age } : null;
     },
     getParticleCount: () => runtime.particles.length,
+    getParticleStates: () => runtime.particles.map(p => ({ cardId: p.cardId, position: { ...p.pos }, velocity: { ...p.vel }, age: p.age, life: p.life, respawnCount: p.respawnCount, useGPU: p.cparticleEnabled, sign: p.sign })),
     getVariables: () => ({ ...runtime.variables })
   };
+}
+
+function compileGeneratorTickActions(project) {
+  const { variables = [], constants = [] } = project.parameters || {};
+  return compileTickActions(project.doTick?.actions,
+    [...variables, ...constants.map(item => ({ ...item, mutable: false }))],
+    project.sharedGpuSpace?.enabled, false, { emitter: true });
 }
 
 function syncParameterRuntime(runtime, parameters = {}) {
@@ -807,7 +1042,7 @@ function syncEmitterRuntime(runtime, emitters) {
     }
   });
   if (removedEmitter) {
-    runtime.particles = runtime.particles.filter((particle) => activeIds.has(particle.cardId));
+    runtime.particles = runtime.particles.filter((particle) => particle.respawnConfig || activeIds.has(particle.cardId));
   }
 }
 
@@ -835,6 +1070,14 @@ function isEmitterActive(card, tick) {
   const start = Math.max(0, Math.trunc(Number(card.emission?.startTick || 0)));
   const end = Math.trunc(Number(card.emission?.endTick ?? -1));
   return tick >= start && (end < 0 || tick <= end);
+}
+
+export function firstPreviewEmissionTick(card, lifecycle = {}) {
+  if (!card?.enabled) return null;
+  const start = Math.max(0, Math.trunc(Number(card.emission?.startTick) || 0));
+  const interval = Math.max(1, Math.trunc(Number(lifecycle.intervalTick) || 1));
+  const tick = Math.ceil(start / interval) * interval;
+  return shouldParentEmit(lifecycle, tick) && isEmitterActive(card, tick) ? tick : null;
 }
 
 function createParticle(card, builderPoints, birthRenderContext = null, cparticleSlot = -1) {
@@ -879,6 +1122,9 @@ function respawnParticle(particle, card, builderPoints, birthRenderContext = nul
   particle.pos = next.pos;
   particle.spawnPos = next.spawnPos;
   particle.pathRotation = null;
+  particle.prevPathRotation = null;
+  particle.lastPathRotation = null;
+  particle.pathFacingCardId = null;
   particle.prev = { ...next.pos };
   particle.vel = next.vel;
   particle.age = 0;
@@ -1665,8 +1911,10 @@ function createEmitterSnapshotContext(card) {
     enabled: card?.enabled !== false,
     effectClass: render.effectClass,
     textureSheet: render.textureSheet,
-    billboardMode: card.path?.enabled && card.path.faceMotion ? 'none' : render.billboardMode,
-    pathFaceMotion: card.path?.enabled && card.path.faceMotion,
+    billboardMode: render.billboardMode,
+    scalePivot: render.scalePivot || 'CENTER',
+    scalePivotOffset: particleScalePivotOffset(render.scalePivot),
+    followMotion: render.followMotion === true,
     axis: render.axis || { x: 0, y: 1, z: 0 },
     roll: Number(render.roll || 0),
     yaw: Number(render.yaw || 0),
@@ -1729,6 +1977,7 @@ function makeRenderPlanSignature(project, variables = {}, tick = 0) {
     runtimeVariables: variables,
     runtimeTick: dynamicContext ? tick : 0,
     emitters: Array.isArray(project?.emitters) ? project.emitters : [],
+    deathRespawn: project.deathRespawn,
     forceCommands: Array.isArray(project?.forceCommands) ? project.forceCommands : [],
     forceResources: (Array.isArray(project?.forceResources) ? project.forceResources : []).map((resource) => ({
       id: resource.id,
@@ -1791,6 +2040,7 @@ function createRenderBuffers(capacity) {
     scaleXs: new Float32Array(capacity),
     scaleYs: new Float32Array(capacity),
     rolls: new Float32Array(capacity),
+    scalePivots: new Int8Array(capacity * 2),
     lifeProgresses: new Float32Array(capacity)
   };
 }
@@ -1802,10 +2052,10 @@ function ensureRenderBuffers(runtime, count) {
   runtime.renderBuffers = createRenderBuffers(capacity);
 }
 
-function writeParticlePreviewData(particle, context, buffers, index) {
+function writeParticlePreviewData(particle, context, buffers, index, groupScale = 1) {
   const visual = getParticleVisualSample(particle, context);
-  const sx = particle.baseSize * visual.sizeScaleX;
-  const sy = particle.baseSize * visual.sizeScaleY;
+  const sx = particle.baseSize * visual.sizeScaleX * groupScale;
+  const sy = particle.baseSize * visual.sizeScaleY * groupScale;
   const offset = index * 3;
   buffers.positions[offset] = particle.pos.x;
   buffers.positions[offset + 1] = particle.pos.y;
@@ -1819,14 +2069,16 @@ function writeParticlePreviewData(particle, context, buffers, index) {
   buffers.scaleXs[index] = Math.max(0.001, sx * 1.6);
   buffers.scaleYs[index] = Math.max(0.001, sy * 1.6);
   buffers.rolls[index] = visual.roll;
+  buffers.scalePivots[index * 2] = context.scalePivotOffset[0];
+  buffers.scalePivots[index * 2 + 1] = context.scalePivotOffset[1];
   buffers.lifeProgresses[index] = visual.lifeProgress;
 }
 
-function particleToPreviewPoint(particle, context) {
+function particleToPreviewPoint(particle, context, groupScale = 1) {
   const point = particle.previewPoint || (particle.previewPoint = {});
   const visual = getParticleVisualSample(particle, context);
-  const sx = particle.baseSize * visual.sizeScaleX;
-  const sy = particle.baseSize * visual.sizeScaleY;
+  const sx = particle.baseSize * visual.sizeScaleX * groupScale;
+  const sy = particle.baseSize * visual.sizeScaleY * groupScale;
   point.r = visual.r;
   point.g = visual.g;
   point.b = visual.b;
@@ -1841,6 +2093,8 @@ function particleToPreviewPoint(particle, context) {
   point.effectClass = context.effectClass;
   point.textureSheet = context.textureSheet;
   point.billboardMode = context.billboardMode;
+  point.scalePivot = context.scalePivot;
+  point.followMotion = context.followMotion;
   point.axis = context.axis;
   const relativeRotation = context.relativeRotation
     ? resolveRelativeParticleRotation(particle.spawnPos)
@@ -1848,7 +2102,12 @@ function particleToPreviewPoint(particle, context) {
   point.roll = visual.roll + (relativeRotation?.roll || 0);
   point.yaw = visual.yaw;
   point.pitch = visual.pitch + (relativeRotation?.pitch || 0);
-  if (context.pathFaceMotion && particle.pathRotation) Object.assign(point, particle.pathRotation);
+  point.pathRotation = particle.pathRotation;
+  point.prevPathRotation = particle.prevPathRotation;
+  if (particle.lastPathRotation) {
+    point.billboardMode = 'none';
+    Object.assign(point, particle.lastPathRotation);
+  }
   point.scaleX = sx;
   point.scaleY = sy;
   point.size = Math.max(0.01, sx, sy);

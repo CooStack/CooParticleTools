@@ -22,11 +22,6 @@ installStoragePrefixPatch({
   sharedKeys: POINTS_BUILDER_SHARED_STORAGE_KEYS,
 });
 
-const homeButton = document.getElementById("btnPointsBuilderHome");
-const backButton = document.getElementById("btnPointsBuilderEmitterReturn");
-if (homeButton) homeButton.style.display = "none";
-if (backButton) backButton.style.display = "";
-
 initStandaloneOrEmbeddedReturn({
   backButtonId: "btnPointsBuilderEmitterReturn",
   messageType: "egpb-builder-return",

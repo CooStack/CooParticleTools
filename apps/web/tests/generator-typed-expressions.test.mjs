@@ -299,6 +299,32 @@ test('preview and Kotlin generation share vector expression semantics', () => {
   assert.doesNotMatch(kotlin, /velocityJitter/);
 });
 
+test('position and velocity accept each other’s vector type without changing coordinates', () => {
+  const project = createGeneratorProject();
+  project.parameters.variables = [{ name: 'direction', type: 'RelativeLocation', value: 'RelativeLocation(0, 1, 0)' }];
+  project.parameters.constants = [{ name: 'offset', type: 'Vec3', value: 'Vec3(2, 0, 3)' }];
+  const card = project.emitters[0];
+  card.emitter.type = 'point';
+  card.particle.speedMin = card.particle.speedMax = 1;
+  card.particle.velocityRandom = { x: 0, y: 0, z: 0 };
+  card.bindings['particle.velocity'] = 'direction';
+  card.bindings['emitter.offset'] = 'offset';
+  const runtime = createGeneratorPreviewRuntime();
+  runtime.step(project, 1);
+  const preview = runtime.snapshotRenderData(project);
+  assert.deepEqual(preview.errors, []);
+  assert.deepEqual(Array.from(preview.positions.slice(0, 3)), [2, 1, 3]);
+  const kotlin = generateEmitterKotlin(project);
+  assert.match(kotlin, /velocity = direction\.toVector\(\)/);
+  assert.match(kotlin, /offset\.asRelative\(\)/);
+  assert.match(kotlin, /import cn\.coostack\.cooparticlesapi\.extend\.(?:asRelative|\*)/);
+
+  const compound = analyzeGeneratorExpression('vec + vec', typedValues, { expectedType: 'RelativeLocation' });
+  assert.equal(compound.kotlin, '(vec + vec).asRelative()');
+  assert.deepEqual(compound.value, { __generatorVectorType: 'RelativeLocation', x: 8, y: 10, z: 12 });
+  assert.equal(analyzeGeneratorExpression('color', typedValues, { expectedType: 'Vec3' }).valid, false);
+});
+
 test('bound random velocity keeps per-axis jitter generation', () => {
   const project = createGeneratorProject();
   const card = project.emitters[0];
@@ -629,8 +655,8 @@ test('expression inputs expose vector snippets and inline validation UI', async 
   assert.match(source, /vectorNumericOperand\s*\?\s*numericTypes/);
   assert.match(source, /typed\.fallbackSafe !== true/);
   assert.match(source, /\.generator-page :deep\(\.bindable-field > span\)/);
-  assert.match(source, /\.generator-right :deep\(\.bindable-field > span\)/);
-  assert.match(source, /h\(Teleport, \{ to: 'body' \}/);
+  assert.match(source, /\.emitter-inspector-stack :deep\(:is\(\.field, \.mini-field\):has\(> span:first-child\) > span:first-child\)/);
+  assert.match(source, /h\(Teleport, \{ to: inputRef\.value\?\.ownerDocument\.body \|\| document\.body \}/);
   assert.match(source, /role: 'combobox'/);
   assert.match(source, /role: 'listbox'/);
   assert.match(source, /role: 'option'/);

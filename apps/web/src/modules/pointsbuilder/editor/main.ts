@@ -6,6 +6,7 @@ import { initHotkeysSystem } from "./hotkeys.ts";
 import { createKindDefs } from "./kinds.ts";
 import { ALL_THEMES, APP_THEME_KEY, normalizeTheme, watchAppTheme } from "../../theme/editor/app-theme.ts";
 import { createBuilderTools } from "./builder.ts";
+import { evaluateExpressionWithMap, isIdentifier, isNumericLiteral, makeVectorProxy, stripNumericSuffix, transpileKotlinThisQualifierToJs } from "./numeric-expressions.ts";
 import { sampleAdaptiveBezierNodes } from "./bezier-sampling.ts";
 import { initLayoutSystem } from "./layout.ts";
 import { createNodeHelpers } from "./nodes.ts";
@@ -393,6 +394,7 @@ function initPointsBuilderMain() {
         }, true);
 
         document.addEventListener("dragstart", (ev) => {
+            if (ev.target?.closest?.('.coo-docking-workspace .dv-tab, .coo-docking-workspace .dv-tabs-and-actions-container')) return;
             if (ev.target && ev.target.closest && ev.target.closest(".preset-item, .preset-group-head")) return;
             if (isInternalDragHandleTarget(ev.target)) return;
             if (isDragCopyAllowedTarget(ev.target)) return;
@@ -1531,22 +1533,6 @@ function initPointsBuilderMain() {
     const CONTEXT_NUMERIC_TYPES = new Set(["Int", "Long", "Float", "Double"]);
     const CONTEXT_VECTOR_TYPES = new Set(["Vec3", "RelativeLocation", "Vector3f"]);
 
-    function transpileKotlinThisQualifierToJs(raw) {
-        return String(raw || "").replace(/this@[A-Za-z_][A-Za-z0-9_]*\./g, "");
-    }
-
-    function stripNumericSuffix(raw) {
-        return transpileKotlinThisQualifierToJs(String(raw || "")).replace(/(\d+(?:\.\d+)?(?:[eE][+\-]?\d+)?)[fFdDlL]\b/g, "$1");
-    }
-
-    function isNumericLiteral(raw) {
-        return /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][+\-]?\d+)?$/.test(String(raw || "").trim());
-    }
-
-    function isIdentifier(raw) {
-        return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(String(raw || "").trim());
-    }
-
     function normalizeContextIdentifier(raw) {
         const text = stripNumericSuffix(String(raw || "").trim());
         return isIdentifier(text) ? text : "";
@@ -1652,35 +1638,6 @@ function initPointsBuilderMain() {
             && Number.isFinite(Number(value.x))
             && Number.isFinite(Number(value.y))
             && Number.isFinite(Number(value.z));
-    }
-
-    function makeVectorProxy(vec, typeName = "") {
-        const x = Number.isFinite(Number(vec?.x)) ? Number(vec.x) : 0;
-        const y = Number.isFinite(Number(vec?.y)) ? Number(vec.y) : 0;
-        const z = Number.isFinite(Number(vec?.z)) ? Number(vec.z) : 0;
-        const out = { x, y, z };
-        if (String(typeName || "").trim() === "Vec3") {
-            out.asRelative = () => ({ x, y, z });
-        }
-        return Object.freeze(out);
-    }
-
-    function evaluateExpressionWithMap(rawExpr, vars = {}) {
-        const expr = stripNumericSuffix(String(rawExpr || "").trim());
-        if (!expr) return 0;
-        if (isNumericLiteral(expr)) {
-            const n = Number(expr);
-            return Number.isFinite(n) ? n : 0;
-        }
-        const keys = Object.keys(vars || {}).filter((k) => k !== "PI" && isIdentifier(k));
-        const values = keys.map((k) => vars[k]);
-        try {
-            const fn = new Function(...keys, "PI", "Math", `return (${expr});`);
-            const out = fn(...values, Math.PI, Math);
-            return Number.isFinite(Number(out)) ? Number(out) : 0;
-        } catch {
-            return 0;
-        }
     }
 
     function parseContextVectorValue(rawExpr, vars, resolveVectorByName, stack = new Set()) {
@@ -20451,6 +20408,7 @@ function collectSyntheticVecTargetsForNode(node) {
     initTopbarAndBoot({
         btnExportKotlin,
         btnExportKotlin2,
+        btnDownloadKotlin,
         btnToggleKotlin,
         btnCopyKotlin,
         btnCopyKotlin2,

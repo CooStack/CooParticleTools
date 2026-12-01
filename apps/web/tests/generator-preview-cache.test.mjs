@@ -975,12 +975,12 @@ test('generator preview resolves exact vector bindings and preserves fallback er
   assert.deepEqual(Array.from(preview.positions.slice(0, 3)), [0, 0.6000000238418579, 0.800000011920929]);
   assert.deepEqual(preview.errors, []);
 
-  project.parameters.variables[0].type = 'RelativeLocation';
+  project.parameters.variables[0].type = 'Vector3f';
   runtime.reset();
   runtime.step(project, 1);
   preview = runtime.snapshotRenderData(project);
   assert.deepEqual(Array.from(preview.positions.slice(0, 3)), [1, 0, 0]);
-  assert.match(preview.errors[0]?.message || '', /velocityValue 类型是 RelativeLocation，不适用于这里，已使用默认值/);
+  assert.match(preview.errors[0]?.message || '', /velocityValue 类型是 Vector3f，不适用于这里，已使用默认值/);
 
   card.bindings['particle.velocity'] = 'missingVelocity';
   runtime.reset();

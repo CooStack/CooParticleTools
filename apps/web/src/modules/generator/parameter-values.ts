@@ -40,6 +40,13 @@ export function generatorBindingType(valueType = 'number'): string {
   return BINDING_TYPES.get(String(valueType || 'number')) || '';
 }
 
+export function generatorVectorConversionTarget(actual: string, expected: string[]): string {
+  if (expected.includes(actual)) return '';
+  if (actual === 'RelativeLocation' && expected.includes('Vec3')) return 'Vec3';
+  if (actual === 'Vec3' && expected.includes('RelativeLocation')) return 'RelativeLocation';
+  return '';
+}
+
 export function filterGeneratorBindingsByType<T extends { type?: unknown }>(
   items: Iterable<T> | ArrayLike<T> = [], valueType = 'number'
 ): T[] {
@@ -47,7 +54,7 @@ export function filterGeneratorBindingsByType<T extends { type?: unknown }>(
   if (!expected) return [];
   return Array.from(items || []).filter(item => {
     const type = String(item?.type || '');
-    return type === expected || type === 'Int' && expected === 'Double';
+    return type === expected || type === 'Int' && expected === 'Double' || !!generatorVectorConversionTarget(type, [expected]);
   });
 }
 

@@ -26,6 +26,12 @@
   "build": {
     "appId": "cn.coostack.coo-particles-api-tools",
     "productName": "CooParticlesAPI Tools",
+    "fileAssociations": [
+      { "ext": "cp", "name": "CooParticles Project" },
+      { "ext": "cpe", "name": "CooParticles Emitter Project" },
+      { "ext": "cpc", "name": "CooParticles Composition Project" },
+      { "ext": "cpb", "name": "CooParticles PointsBuilder Project" }
+    ],
     "asar": true,
     "directories": {
       "output": "../../dist/windows"

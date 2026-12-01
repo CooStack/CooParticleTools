@@ -1,8 +1,9 @@
 <template>
   <aside class="workspace-nav surface">
-    <RouterLink class="workspace-brand" :to="{ name: 'workbench' }">CooParticles <span>Tools</span></RouterLink>
+    <RouterLink class="workspace-brand" :to="{ name: workspaceAvailable ? 'project-workspace' : 'workbench' }">CooParticles <span>Tools</span></RouterLink>
     <nav aria-label="工作区导航">
-      <RouterLink :to="{ name: 'workbench' }">项目</RouterLink>
+      <RouterLink v-if="workspaceAvailable" :to="{ name: 'project-workspace' }">项目工作区</RouterLink>
+      <RouterLink :to="{ name: 'workbench' }">{{ workspaceAvailable ? '独立项目' : '项目' }}</RouterLink>
       <RouterLink :to="{ name: 'plugins' }">插件</RouterLink>
     </nav>
     <button class="workspace-preferences" type="button" @click="openAppPreferences">首选项</button>
@@ -10,6 +11,10 @@
 </template>
 
 <script setup>
+import { getElectronShell } from '../services/shell/electron-shell.js';
+
+const workspaceAvailable = Boolean(getElectronShell()?.listParticleWorkspace);
+
 function openAppPreferences() {
   window.dispatchEvent(new CustomEvent('coo-shell-command', {
     detail: { type: 'open-preferences' }

@@ -67,6 +67,7 @@ const draftValue = ref(String(props.modelValue ?? ''));
 const editing = ref(false);
 const lastCommitted = ref(String(props.modelValue ?? ''));
 let scrubState: ScrubState | null = null;
+let scrubWindow: Window | null = null;
 
 const inputType = computed(() => props.long ? 'text' : 'number');
 const canStep = computed(() => props.scrub && !props.disabled && isNumericDraft(draftValue.value));
@@ -142,9 +143,10 @@ function startStepperScrub(event: PointerEvent): void {
     startValue: Number(draftValue.value),
     active: false
   };
-  window.addEventListener('pointermove', moveScrub);
-  window.addEventListener('pointerup', finishScrub, { once: true });
-  window.addEventListener('pointercancel', finishScrub, { once: true });
+  scrubWindow = inputRef.value?.ownerDocument.defaultView || window;
+  scrubWindow.addEventListener('pointermove', moveScrub);
+  scrubWindow.addEventListener('pointerup', finishScrub, { once: true });
+  scrubWindow.addEventListener('pointercancel', finishScrub, { once: true });
 }
 
 function moveScrub(event: PointerEvent): void {
@@ -170,9 +172,10 @@ function finishScrub(event?: PointerEvent): void {
   if (!scrubState) return;
   const active = scrubState.active;
   scrubState = null;
-  window.removeEventListener('pointermove', moveScrub);
-  window.removeEventListener('pointerup', finishScrub);
-  window.removeEventListener('pointercancel', finishScrub);
+  scrubWindow?.removeEventListener('pointermove', moveScrub);
+  scrubWindow?.removeEventListener('pointerup', finishScrub);
+  scrubWindow?.removeEventListener('pointercancel', finishScrub);
+  scrubWindow = null;
   if (active) {
     event?.preventDefault?.();
     commit();
@@ -182,9 +185,10 @@ function finishScrub(event?: PointerEvent): void {
 function cancelScrub(): void {
   if (!scrubState) return;
   scrubState = null;
-  window.removeEventListener('pointermove', moveScrub);
-  window.removeEventListener('pointerup', finishScrub);
-  window.removeEventListener('pointercancel', finishScrub);
+  scrubWindow?.removeEventListener('pointermove', moveScrub);
+  scrubWindow?.removeEventListener('pointerup', finishScrub);
+  scrubWindow?.removeEventListener('pointercancel', finishScrub);
+  scrubWindow = null;
 }
 
 function handleKeydown(event: KeyboardEvent): void {

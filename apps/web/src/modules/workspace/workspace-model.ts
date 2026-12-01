@@ -33,7 +33,9 @@ export function validateLayouts(layouts) {
         || item.bounds.width <= 0 || item.bounds.height <= 0 || !Number.isInteger(item.order) || item.order < 0 || item.order > 100) {
         throw new Error('工作区窗口尺寸或层级无效。');
       }
-      return new WorkspaceWindow(item.id, item.bounds, item.order).toJSON();
+      const window = new WorkspaceWindow(item.id, item.bounds, item.order).toJSON();
+      if (item.docked === true) window.docked = true;
+      return window;
     });
     result[editor] = { mode: 'canvas', windows };
   }

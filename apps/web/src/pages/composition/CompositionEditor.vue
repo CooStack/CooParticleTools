@@ -1,19 +1,62 @@
 <script setup lang="ts">
+import { shallowRef } from 'vue';
 import CompositionTree from '../../components/composition/CompositionTree.vue';
 import CompositionProjectInspector from '../../components/composition/project/CompositionProjectInspector.vue';
+import ParticlePreviewDialog from '../../components/ParticlePreviewDialog.vue';
+import '../../assets/styles/managed-workspace-editor.css';
+
+const managedWorkspace = new URLSearchParams(window.location.search).get('managedWorkspace') === '1';
+const particlePreview = shallowRef<{
+    kind: 'effect' | 'render';
+    selected: string;
+    options: { value: string; label: string }[];
+    field: HTMLSelectElement;
+} | null>(null);
+
+function openParticlePreview(event: MouseEvent) {
+    const button = (event.target as Element | null)?.closest<HTMLButtonElement>('[data-particle-preview]');
+    const kind = button?.dataset.particlePreview;
+    if (kind !== 'effect' && kind !== 'render') return;
+    const field = button?.closest('.particle-preview-control')?.querySelector('select');
+    if (!field || field.disabled) return;
+    particlePreview.value = {
+        kind,
+        selected: field.value,
+        options: Array.from(field.options, option => ({ value: option.value, label: option.text })),
+        field
+    };
+}
+
+function chooseParticlePreview(value: string) {
+    const original = particlePreview.value?.field;
+    if (!original) return;
+    // Loading the catalog can redraw the inspector while the dialog is open.
+    const selector = ['data-card-id', 'data-tree-path', 'data-card-field', 'data-tree-node-field']
+        .map(name => {
+            const key = original.getAttribute(name);
+            return key === null ? `:not([${name}])` : `[${name}="${CSS.escape(key)}"]`;
+        }).join('');
+    const field = original.isConnected ? original : document.querySelector<HTMLSelectElement>(`#cardsRoot select${selector}`);
+    if (!field || field.value === value) return;
+    if (!Array.from(field.options).some(option => option.value === value)) field.add(new Option(value, value));
+    field.value = value;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+}
 </script>
 
 <template>
-<div id="app">
-    <header class="topbar">
-        <div class="topbar-left">
-            <a class="btn" href="./index.html" data-spa-route="workbench">项目</a>
+<div id="app" :data-managed-workspace="managedWorkspace || undefined" @click="openParticlePreview">
+    <ParticlePreviewDialog v-if="particlePreview" :kind="particlePreview.kind" :selected="particlePreview.selected" :options="particlePreview.options" @select="chooseParticlePreview" @close="particlePreview = null" />
+    <header class="topbar workspace-editor-toolbar">
+        <div class="topbar-left workspace-editor-identity">
+            <a v-if="!managedWorkspace" class="btn" href="./index.html" data-spa-route="workbench">项目</a>
             <div class="brand">
-                <div class="brand-title">Composition 构建器</div>
+                <div class="brand-title workspace-editor-title">Composition 构建器</div>
                 <div class="brand-sub">卡片编辑 / Three.js 预览 / Kotlin 代码生成</div>
             </div>
         </div>
-        <div class="topbar-right">
+        <div class="topbar-right workspace-editor-actions">
             <div class="page-switch">
                 <button id="btnPageEditor" class="btn small primary">编辑</button>
                 <button id="btnPageCode" class="btn small">代码</button>

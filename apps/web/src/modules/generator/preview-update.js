@@ -4,9 +4,21 @@ export function canRefreshPathPreview(before, after) {
   const strip = (text) => {
     const document = JSON.parse(text);
     document.emitters = document.emitters.map(({ path, ...card }) => ({
-      ...card, pathState: { enabled: path?.enabled, mutedCommandIds: path?.mutedCommandIds || [] }
+      ...card, pathState: { enabled: path?.enabled, selector: path?.selector || { type: 'All', signRef: '', commandMaskRefs: [] }, mutedCommandIds: path?.mutedCommandIds || [] }
     }));
     return JSON.stringify(document);
   };
   return strip(before) === strip(after);
+}
+
+export function isPreviewScaleEdit(before, after) {
+  const strip = (text) => {
+    const document = JSON.parse(text);
+    for (const card of document.emitters) {
+      const { scalePivot, baseScale, scaleMode, ...render } = card.render;
+      card.render = render;
+    }
+    return JSON.stringify(document);
+  };
+  return before !== after && strip(before) === strip(after);
 }

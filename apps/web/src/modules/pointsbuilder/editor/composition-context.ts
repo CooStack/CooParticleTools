@@ -28,6 +28,7 @@ try {
 try {
   const shell = globalThis.cooParticlesShell || globalThis.parent?.cooParticlesShell;
   window.__PB_ELECTRON_CHILD_WINDOW = shell?.isElectron === true
+    && window.parent === window
     && String(window.top?.location?.pathname || "").endsWith("/composition-pointsbuilder");
 } catch {
   window.__PB_ELECTRON_CHILD_WINDOW = false;

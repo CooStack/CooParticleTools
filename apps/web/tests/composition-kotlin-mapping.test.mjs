@@ -80,6 +80,37 @@ CompositionCodegenFixture.prototype.buildParticlesMethod = () => [
   '    }'
 ].join('\n');
 
+test('Composition visual actions run in ordered pre-tick code and target the exported class', () => {
+  const app = new CompositionCodegenFixture('mojmap');
+  app.state.globalVars = [{ name: 'phase', type: 'Double', value: '1.0', codec: true, mutable: true }];
+  app.state.tickActions = [
+    { kind: 'add', target: 'phase', amount: 1.5, from: 2, until: 4 },
+    { kind: 'multiply', target: 'phase', amount: 2 }
+  ];
+  const kotlin = app.generateKotlin({ name: 'ExportedName', packageName: 'cn.example' });
+  assert.match(kotlin, /var visualTickIndex = 0[\s\S]*addPreTickAction \{/);
+  assert.match(kotlin, /if \(visualTickIndex >= 2 && visualTickIndex <= 4\) \{ this@ExportedName\.phase \+= 1\.5 \}[\s\S]*this@ExportedName\.phase \*= 2\.0[\s\S]*markDirty\(\)/);
+  app.state.globalVars[0].mutable = false;
+  assert.throws(() => app.generateKotlin(), /变量不可写或类型不支持/);
+});
+
+test('Composition emits facing, spin and sequential reveal from the same tick flow', () => {
+  const app = new CompositionCodegenFixture('yarn');
+  app.state.compositionType = 'sequenced';
+  app.state.globalConsts = [
+    { name: 'spinDegrees', type: 'Double', value: '45.0' },
+    { name: 'batch', type: 'Int', value: '2' }
+  ];
+  app.state.tickActions = [
+    { kind: 'composeFaceSpin', operand: 'direction', angleOperand: 'spinDegrees' },
+    { kind: 'composeReveal', operand: 'batch', from: 2, until: 5 }
+  ];
+  const body = app.buildOnDisplayMethod('ExportedName', 'Vec3d');
+  assert.match(body, /val direction = RelativeLocation\(this@ExportedName\.direction\.x\.toDouble\(\),/);
+  assert.match(body, /rotateToWithAngle\(direction, this@ExportedName\.spinDegrees\.toDouble\(\) \* 0\.017453292519943295\)/);
+  assert.match(body, /if \(visualTickIndex >= 2 && visualTickIndex <= 5\) \{ if \(!client\) this@ExportedName\.addMultiple\(this@ExportedName\.batch\) \}/);
+});
+
 test('Sequenced Composition emits cards directly in visible card order', () => {
   const app = new CompositionCodegenFixture('mojmap');
   const cards = [{ name: '上层卡片' }, { name: '下层卡片' }];
@@ -427,7 +458,8 @@ test('Composition runtime modules use bundled Vec3d-aware TypeScript sources', a
   // query-string versions. Document head and entry wiring are checked separately.
   assert.equal(documentDefinition('composition_builder.html').entry, 'composition/editor/composition.entry');
   assert.match(documentShell('composition_builder.html'), /composition_builder\/css\/style\.css"/);
-  assert.match(pageSource, /import\s*(?:\(\s*)?["']\.\/main\.ts["']/);
+  assert.match(pageSource, /import\s+\{\s*initCompositionEditor\s*}\s+from\s*["']\.\/main\.ts["']/);
+  assert.match(pageSource, /\binitCompositionEditor\(\)/);
   for (const dependency of [
     'model', 'kotlin_codegen_mixin', 'code_output_mixin', 'preferences',
     'alpha_helper_utils', 'composition_preset_mixin', 'expression_runtime',

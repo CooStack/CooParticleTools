@@ -6,6 +6,7 @@ import logging
 import os
 import shutil
 import subprocess
+import tempfile
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -33,7 +34,7 @@ class FrontendManager:
         self.runtime_dir.mkdir(parents=True, exist_ok=True)
         signature = self._source_signature()
 
-        if not rebuild and self._target_index().exists() and self._cache_matches(signature):
+        if not rebuild and self._target_index().exists() and self._editor_entries_ready() and self._cache_matches(signature, allow_prebuilt=skip_build):
             self._sync_public_assets()
             return FrontendResult(self.target_dist, built=False, source="cache")
 
@@ -44,19 +45,24 @@ class FrontendManager:
                 self._write_cache(signature, source="vite")
                 return FrontendResult(self.target_dist, built=True, source="vite")
             except Exception as exc:
-                LOGGER.warning("Frontend build failed: %s", exc)
+                raise RuntimeError(
+                    "Frontend build failed; the desktop client will not load an older build. "
+                    "Fix the build error above and launch again. "
+                    "Use --skip-build only to explicitly open a prebuilt frontend."
+                ) from exc
 
         if self.web_root:
             source_dist = self.web_root / "dist"
             if (source_dist / "index.html").exists():
                 self._copy_dist(source_dist, self.target_dist)
                 self._sync_public_assets()
-                self._write_cache(signature, source="source-dist")
+                if skip_build:
+                    self._write_cache(signature, source="source-dist")
                 return FrontendResult(
                     self.target_dist,
                     built=False,
                     source="source-dist",
-                    message="Copied existing apps/web/dist. For best API routing, run again with --rebuild.",
+                    message="Using prebuilt apps/web/dist (--skip-build); source changes are not included.",
                 )
 
         if self._target_index().exists():
@@ -78,20 +84,36 @@ class FrontendManager:
         source = self.web_root / "public"
         if not source.exists():
             return
+        protected = self._generated_editor_entries()
         for entry in source.iterdir():
-            self._sync_public_entry(entry, self.target_dist / entry.name, prune=True)
+            self._sync_public_entry(entry, self.target_dist / entry.name, prune=True, protected=protected)
+
+    def _generated_editor_entries(self) -> set[Path]:
+        if not self.web_root:
+            return set()
+        return {
+            self.target_dist / path.relative_to(self.web_root)
+            for path in (self.web_root / "editors").rglob("*.html")
+        }
+
+    def _editor_entries_ready(self) -> bool:
+        return all(path.is_file() for path in self._generated_editor_entries())
 
     @staticmethod
-    def _sync_public_entry(source: Path, target: Path, *, prune: bool) -> None:
+    def _sync_public_entry(source: Path, target: Path, *, prune: bool, protected: set[Path] | None = None) -> None:
+        protected = protected or set()
         if source.is_dir():
             if target.exists() and not target.is_dir():
                 target.unlink()
             target.mkdir(parents=True, exist_ok=True)
             for entry in source.iterdir():
-                FrontendManager._sync_public_entry(entry, target / entry.name, prune=prune)
+                FrontendManager._sync_public_entry(entry, target / entry.name, prune=prune, protected=protected)
             if prune:
                 for entry in target.iterdir():
                     if not (source / entry.name).exists():
+                        # Vue document entries are Vite output, not public assets.
+                        if any(path == entry or entry in path.parents for path in protected):
+                            continue
                         if entry.is_dir():
                             shutil.rmtree(entry)
                         else:
@@ -121,7 +143,6 @@ class FrontendManager:
         if not vite_bin:
             raise FileNotFoundError("vite/bin/vite.js was not found. Run npm install in apps/web.")
 
-        self.target_dist.mkdir(parents=True, exist_ok=True)
         env = os.environ.copy()
         env.update(
             {
@@ -133,17 +154,22 @@ class FrontendManager:
             }
         )
 
-        command = [
-            node,
-            str(vite_bin),
-            "build",
-            "--outDir",
-            str(self.target_dist),
-            "--emptyOutDir",
-            "true",
-        ]
-        LOGGER.info("Building frontend with Vite into %s", self.target_dist)
-        subprocess.run(command, cwd=self.web_root, env=env, check=True)
+        # A failed compile must leave the last complete frontend intact.
+        with tempfile.TemporaryDirectory(prefix="frontend-build-", dir=self.runtime_dir) as staging:
+            command = [
+                node,
+                str(vite_bin),
+                "build",
+                "--outDir",
+                staging,
+                "--emptyOutDir",
+                "true",
+            ]
+            LOGGER.info("Building frontend with Vite into %s", staging)
+            subprocess.run(command, cwd=self.web_root, env=env, check=True)
+            if not (Path(staging) / "index.html").is_file():
+                raise FileNotFoundError("Frontend build did not produce index.html.")
+            self._copy_dist(Path(staging), self.target_dist)
 
     def _resolve_node(self) -> str | None:
         if self.node_binary:
@@ -172,6 +198,8 @@ class FrontendManager:
             self.web_root / "index.html",
             self.web_root / "package.json",
             self.web_root / "vite.config.js",
+            self.web_root / "vite.config.ts",
+            self.web_root / "scripts",
             self.web_root / "src",
             self.web_root / "public",
             self.web_root / "package-lock.json",
@@ -212,12 +240,12 @@ class FrontendManager:
             },
         }
 
-    def _cache_matches(self, signature: dict) -> bool:
+    def _cache_matches(self, signature: dict, *, allow_prebuilt: bool = False) -> bool:
         try:
             data = json.loads(self.cache_file.read_text(encoding="utf-8"))
         except Exception:
             return False
-        return data.get("signature") == signature
+        return data.get("signature") == signature and (allow_prebuilt or data.get("source") == "vite")
 
     def _write_cache(self, signature: dict, *, source: str) -> None:
         payload = {

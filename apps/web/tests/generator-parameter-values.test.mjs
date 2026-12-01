@@ -802,8 +802,8 @@ test('generator binding suggestions allow Int values in Double targets', () => {
   ];
   assert.deepEqual(filterGeneratorBindingsByType(values, 'int').map((item) => item.name), ['i']);
   assert.deepEqual(filterGeneratorBindingsByType(values, 'number').map((item) => item.name), ['i', 'd']);
-  assert.deepEqual(filterGeneratorBindingsByType(values, 'vec3').map((item) => item.name), ['v']);
-  assert.deepEqual(filterGeneratorBindingsByType(values, 'relative').map((item) => item.name), ['r']);
+  assert.deepEqual(filterGeneratorBindingsByType(values, 'vec3').map((item) => item.name), ['v', 'r']);
+  assert.deepEqual(filterGeneratorBindingsByType(values, 'relative').map((item) => item.name), ['v', 'r']);
   assert.deepEqual(filterGeneratorBindingsByType(values, 'color').map((item) => item.name), ['c']);
   assert.deepEqual(filterGeneratorBindingsByType(values, 'float').map((item) => item.name), []);
 });
@@ -1085,7 +1085,7 @@ test('generator uses SimpleRandomParticleData color interpolation helpers', () =
   assert.doesNotMatch(source, /外放 SimpleRandomParticleData/);
   assert.doesNotMatch(source, /外放 ControlableParticleData/);
   assert.match(source, /duplicate-sign-badge/);
-  assert.match(source, /!card\.useGPU && duplicateEmitterSignCount\(card\)/);
-  assert.match(source, /v-if="!selectedEmitter\.useGPU" class="field-pack sign-field-wrap"/);
+  assert.match(source, /!usesGpu\(card\) && duplicateEmitterSignCount\(card\)/);
+  assert.match(source, /v-if="!usesGpu\(selectedEmitter\)" class="field-pack sign-field-wrap"/);
   assert.match(source, /与 \{\{ duplicateEmitterSignCount\(selectedEmitter\) \}\} 个启用发射器 sign 重复/);
 });

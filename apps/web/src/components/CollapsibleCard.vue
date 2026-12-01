@@ -4,7 +4,7 @@
       <button
         class="collapsible-card__toggle"
         type="button"
-        :aria-expanded="String(isOpen)"
+        :aria-expanded="isOpen"
         :aria-controls="bodyId"
         @click="toggle"
       >

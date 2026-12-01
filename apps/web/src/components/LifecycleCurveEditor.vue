@@ -1,5 +1,7 @@
 <template>
-  <div class="curve-editor" :class="{ expanded, disabled: !curveActive, colorized: hasColorGradient }" :style="expandedStyle" @dblclick.self="toggleExpanded">
+  <div ref="hostRef" class="curve-editor-host" :style="expanded ? { height: `${collapsedHeight}px` } : null">
+  <Teleport :to="overlayTarget" :disabled="!expanded">
+  <div v-bind="$attrs" class="curve-editor" :class="{ expanded, disabled: !curveActive, colorized: hasColorGradient }" :style="expandedStyle" @dblclick.self="toggleExpanded">
     <div class="curve-head">
       <div class="curve-drag-handle" @pointerdown="startWindowDrag">
         <div class="curve-title">{{ title }}</div>
@@ -7,10 +9,10 @@
       </div>
       <div class="curve-actions" @dblclick.stop>
         <label v-if="toggleable" class="curve-enable"><input v-model="curve.enabled" type="checkbox" />开启</label>
-        <select v-model="curve.mode" class="curve-select" :disabled="!curveActive">
+        <CustomSelect v-model="curve.mode" class="curve-select" :disabled="!curveActive" aria-label="曲线模式">
           <option value="linear">线性</option>
           <option value="bezier">贝塞尔</option>
-        </select>
+        </CustomSelect>
         <button class="curve-btn" type="button" :disabled="!curveActive || !canAddFrame" @click="addFrameAt(50)">+</button>
         <button class="curve-btn" type="button" :disabled="!curveActive || !canDeleteSelected" @click="deleteSelected">-</button>
         <button class="curve-btn" type="button" :title="expanded ? '收起' : '展开'" :aria-label="expanded ? '收起' : '展开'" @click="toggleExpanded"><SharedIcon name="maximize" /></button>
@@ -79,6 +81,7 @@
               :cy="segment.y2"
               r="5"
               @pointerdown.stop="startHandleDrag(segment.prevId, 'out', $event)"
+              @dblclick.stop
             />
             <circle
               class="curve-handle"
@@ -86,6 +89,7 @@
               :cy="segment.y4"
               r="5"
               @pointerdown.stop="startHandleDrag(segment.nextId, 'in', $event)"
+              @dblclick.stop
             />
           </template>
         </g>
@@ -101,6 +105,7 @@
             @pointerdown.stop="startPointDrag(point.id, $event)"
             @mousedown.stop="startPointMouseDrag(point.id, $event)"
             @click.stop="selectedId = point.id"
+            @dblclick.stop
           />
         </g>
       </svg>
@@ -126,11 +131,14 @@
       </div>
     </div>
   </div>
+  </Teleport>
+  </div>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import NumericInput from './NumericInput.vue';
+import CustomSelect from './CustomSelect.vue';
 import SharedIcon from './SharedIcon.vue';
 import {
   clampNumber,
@@ -140,6 +148,7 @@ import {
   getSortedKeyframes
 } from '../modules/generator/curves.js';
 
+defineOptions({ inheritAttrs: false });
 const props = defineProps({
   title: { type: String, default: '曲线' },
   curve: { type: Object, required: true },
@@ -153,6 +162,10 @@ const props = defineProps({
 });
 
 const svgRef = ref(null);
+const hostRef = ref(null);
+const collapsedHeight = ref(0);
+let hostObserver;
+const overlayTarget = shallowRef('body');
 const selectedId = ref('');
 const dragging = ref(null);
 const dragCurve = ref(null);
@@ -275,6 +288,8 @@ watch(() => props.curve.id, () => {
 });
 
 function toggleExpanded() {
+  stopWindowDrag();
+  if (!expanded.value) collapsedHeight.value = hostRef.value?.getBoundingClientRect().height || 0;
   expanded.value = !expanded.value;
   if (!expanded.value) windowOffset.value = { x: 0, y: 0 };
 }
@@ -683,6 +698,13 @@ function formatValue(value) {
 }
 
 onMounted(() => {
+  // 保留编辑器主题，但避开停靠面板的容器查询、裁剪和玻璃层叠上下文。
+  overlayTarget.value = svgRef.value?.closest('.generator-page') || document.body;
+  // 占位保留滚动位置；原面板隐藏时关闭浮层，避免它残留在代码页上。
+  hostObserver = new ResizeObserver(() => {
+    if (expanded.value && !hostRef.value?.getClientRects().length) toggleExpanded();
+  });
+  hostObserver.observe(hostRef.value);
   window.addEventListener('keydown', handleCanvasModifierChange, true);
   window.addEventListener('keyup', handleCanvasModifierChange, true);
   window.addEventListener('blur', clearCanvasPointerMode);
@@ -691,6 +713,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  hostObserver?.disconnect();
   cancelPointDrag();
   stopWindowDrag();
   window.removeEventListener('keydown', handleCanvasModifierChange, true);
@@ -702,6 +725,7 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.curve-editor-host { width: 100%; min-width: 0; }
 .curve-editor {
   /*
    * Derived from the theme tokens rather than pinned to the old sky-blue/amber
@@ -747,9 +771,11 @@ onBeforeUnmount(() => {
   max-height: calc(100vh - 32px);
   z-index: 80;
   background: var(--bg-panel-strong);
+  backdrop-filter: var(--glass-blur, none);
+  -webkit-backdrop-filter: var(--glass-blur, none);
   box-shadow: 0 32px 120px rgba(0, 0, 0, 0.56);
   padding: 18px;
-  grid-template-rows: auto minmax(280px, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) minmax(0, auto);
   overflow-y: auto;
   resize: vertical;
 }
@@ -769,8 +795,8 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 .curve-drag-handle { flex: 1 0 100%; min-width: 0; }
-.curve-actions { display: grid; width: 100%; grid-template-columns: auto minmax(80px, 1fr) 30px 30px 30px; gap: 4px; min-width: 0; }
-.curve-actions :deep(.cp-select) { min-width: 0; width: 100%; }
+.curve-actions { display: flex; width: 100%; gap: 4px; min-width: 0; }
+.curve-actions :deep(.cp-select) { flex: 1 1 80px; min-width: 0; width: 100%; }
 .curve-title { overflow-wrap: break-word; }
 
 .curve-enable {
@@ -863,11 +889,11 @@ onBeforeUnmount(() => {
   background: transparent !important;
   box-shadow: none !important;
   color: inherit;
-  padding: 2px 5px !important;
+  padding: 0 !important;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
-.curve-range-input :deep(.numeric-input__field) { height: 26px; min-height: 26px; padding: 2px 26px 2px 5px; font-size: 11px; }
+.curve-range-input :deep(.numeric-input__field) { height: 26px !important; min-height: 26px !important; padding: 2px 26px 2px 5px !important; font-size: 11px; }
 
 .curve-range-input::-webkit-inner-spin-button,
 .curve-range-input::-webkit-outer-spin-button {
@@ -890,7 +916,7 @@ onBeforeUnmount(() => {
 }
 
 .expanded .curve-stage {
-  min-height: 280px;
+  min-height: 0;
 }
 
 .curve-svg {
@@ -902,7 +928,7 @@ onBeforeUnmount(() => {
 
 .expanded .curve-svg {
   height: 100%;
-  min-height: 280px;
+  min-height: 0;
 }
 
 .curve-grid line {

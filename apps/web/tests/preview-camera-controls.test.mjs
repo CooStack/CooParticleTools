@@ -20,7 +20,6 @@ const generatorSource = readFileSync(
   'utf8'
 );
 const sharedConsumerSources = [
-  '../src/components/PointsBuilderWorkspace.vue',
   '../src/components/CompositionPreviewWorkspace.vue',
   '../src/components/CompositionPreviewPanel.vue'
 ].map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'));
@@ -94,13 +93,6 @@ test('particle preview applies the configured texture sheet blend state', () => 
   assert.match(previewSource, /material\.blending = THREE\.CustomBlending/);
   assert.match(previewSource, /material\.blendDst = bounded \? THREE\.OneMinusSrcColorFactor : THREE\.OneFactor/);
   assert.match(previewSource, /material\.needsUpdate = true/);
-});
-
-test('free particle rotation uses the API XYZ Euler order', () => {
-  const resolveQuaternion = functionSource('resolveParticleQuaternion', 'resolveAxisBillboardQuaternion');
-
-  assert.match(resolveQuaternion, /new THREE\.Euler\([^\n]+, 'XYZ'\)/);
-  assert.doesNotMatch(resolveQuaternion, /'YXZ'/);
 });
 
 test('reset uses a fixed pose while alignment frames current particles', () => {

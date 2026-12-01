@@ -6,6 +6,7 @@
  */
 
 import { previewRandom } from '../preview/random-context.js';
+import { generatorVectorConversionTarget } from './parameter-values.ts';
 
 export const GENERATOR_EXPRESSION_TYPES = Object.freeze({
   Unknown: 'Unknown',
@@ -127,6 +128,7 @@ export function isGeneratorExpressionAssignable(actualType, expectedTypes) {
   const actual = normalizeGeneratorExpressionType(actualType);
   const expected = normalizeExpectedTypes(expectedTypes);
   if (!expected.length || actual === TYPES.Unknown) return false;
+  if (generatorVectorConversionTarget(actual, expected)) return true;
   return expected.some((target) => {
     if (actual === target) return true;
     // The editor only exposes the one implicit widening required by emitter
@@ -134,6 +136,12 @@ export function isGeneratorExpressionAssignable(actualType, expectedTypes) {
     if (target === TYPES.Double && actual === TYPES.Int) return true;
     return false;
   });
+}
+
+export function parseGeneratorExpression(source, tokenLimit = Infinity) {
+  const parser = new ExpressionParser(source);
+  if (parser.tokens.length > tokenLimit) throw new ExpressionParseError('表达式包含太多语法项');
+  return parser.parse();
 }
 
 export function analyzeGeneratorExpression(raw, symbols = {}, options = {}) {
@@ -151,7 +159,7 @@ export function analyzeGeneratorExpression(raw, symbols = {}, options = {}) {
 
   let ast;
   try {
-    ast = new ExpressionParser(source).parse();
+    ast = parseGeneratorExpression(source);
   } catch (error) {
     return invalidExpression(error?.message || '语法错误');
   }
@@ -173,7 +181,9 @@ export function analyzeGeneratorExpression(raw, symbols = {}, options = {}) {
     };
   }
 
-  const kotlin = emitKotlinExpression(ast);
+  const conversion = generatorVectorConversionTarget(checked.type, expected);
+  const emitted = emitKotlinExpression(ast);
+  const kotlin = conversion ? vectorKotlinOperand(checked.type, emitted, conversion) : emitted;
   let value;
   try {
     value = evaluateExpressionNode(ast, createRuntimeScope(symbolTable, options.scope || {}), symbolTable);
@@ -194,10 +204,10 @@ export function analyzeGeneratorExpression(raw, symbols = {}, options = {}) {
   }
   return {
     valid: true,
-    type: checked.type,
+    type: conversion || checked.type,
     kotlin,
     ast,
-    value,
+    value: conversion ? normalizeRuntimeValue(conversion, value) : value,
     message: '',
     symbols: symbolTable
   };
@@ -1306,8 +1316,8 @@ function emitKotlinBinary(node) {
   const rightType = node.right.type;
   if (isGeneratorExpressionVectorType(node.type)) {
     if (['+', '-'].includes(node.op)) {
-      const l = vectorKotlinOperand(node.left, left, node.type);
-      const r = vectorKotlinOperand(node.right, right, node.type);
+      const l = vectorKotlinOperand(leftType, left, node.type);
+      const r = vectorKotlinOperand(rightType, right, node.type);
       return `${l} ${node.op} ${r}`;
     }
     if (node.op === '*') {
@@ -1328,12 +1338,15 @@ function emitKotlinBinary(node) {
   return `${left} ${node.op} ${right}`;
 }
 
-function vectorKotlinOperand(node, expression, targetType) {
-  if (node.type === targetType) return expression;
-  if (targetType === TYPES.Vec3 && node.type === TYPES.RelativeLocation) {
+export function vectorKotlinOperand(type, expression, targetType) {
+  if (type === targetType) return expression;
+  if (targetType === TYPES.RelativeLocation && type === TYPES.Vec3) {
+    return `${isSimpleKotlinReference(expression) ? expression : `(${expression})`}.asRelative()`;
+  }
+  if (targetType === TYPES.Vec3 && type === TYPES.RelativeLocation) {
     return `${isSimpleKotlinReference(expression) ? expression : `(${expression})`}.toVector()`;
   }
-  if (targetType === TYPES.Vector3f && node.type === TYPES.RelativeLocation) {
+  if (targetType === TYPES.Vector3f && type === TYPES.RelativeLocation) {
     return `${isSimpleKotlinReference(expression) ? expression : `(${expression})`}.toVector3f()`;
   }
   return expression;

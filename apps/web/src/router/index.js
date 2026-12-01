@@ -1,5 +1,6 @@
 import { createRouter, createWebHashHistory, createWebHistory } from 'vue-router';
 import { deploymentProfile } from '../config/deployment.js';
+import { getElectronShell } from '../services/shell/electron-shell.js';
 import WorkbenchPage from '../pages/WorkbenchPage.vue';
 import CompositionPointsBuilderPage from '../pages/CompositionPointsBuilderPage.vue';
 import ShaderBuilderPage from '../pages/ShaderBuilderPage.vue';
@@ -11,6 +12,11 @@ import { EDITOR_PAGE_LOADERS } from './page-loaders.js';
 const routes = [
   { path: '/', redirect: '/workbench' },
   { path: '/workbench', name: 'workbench', component: WorkbenchPage, meta: { title: 'CooParticlesAPI Tools', fullBleed: true } },
+  {
+    path: '/project-workspace', name: 'project-workspace', component: { render: () => null },
+    beforeEnter: () => getElectronShell()?.listParticleWorkspace ? true : { name: 'workbench' },
+    meta: { title: '项目工作区', fullBleed: true }
+  },
   { path: '/home', redirect: '/workbench' },
   { path: '/pointsbuilder', name: 'pointsbuilder', component: EDITOR_PAGE_LOADERS.pointsbuilder, meta: { title: 'Points Builder', fullBleed: true } },
   { path: '/composition', name: 'composition', component: EDITOR_PAGE_LOADERS.composition, meta: { title: 'Composition Builder', fullBleed: true } },

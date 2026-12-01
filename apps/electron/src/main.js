@@ -13,6 +13,8 @@ const { getProjectRecoveryPath, writeProjectAutoSave } = require('./project-auto
 const { writeTextFileAtomic } = require('./atomic-text-file');
 const { mapLegacyUrlToAppUrl } = require('./legacy-navigation');
 const { resolveBackendLaunch } = require('./backend-launch');
+const { isWorkspacePopoutUrl, workspacePopoutOptions, restoreWorkspacePopoutBounds } = require('./workspace-popout');
+const particleWorkspace = require('./particle-workspace');
 const {
   buildMenuModel,
   isRecentProjectId,
@@ -22,13 +24,16 @@ const {
 const repoRoot = path.resolve(__dirname, '..', '..', '..');
 const appName = 'CooParticlesAPI Tools';
 const maxRecentProjects = 12;
+const startupProjectPath = particleWorkspace.associatedProjectPath(process.argv);
+const associatedProjects = startupProjectPath ? [startupProjectPath] : [];
 const hasSingleInstanceLock = app.requestSingleInstanceLock({
-  reloadFromSource: true,
+  projectFilePath: startupProjectPath,
+  reloadFromSource: !app.isPackaged && !startupProjectPath,
   rebuild: isTruthy(process.env.COO_PARTICLES_REBUILD),
 });
 
 const projectFilters = [
-  { name: 'CooParticles 项目 JSON', extensions: ['json'] },
+  { name: 'CooParticles 项目', extensions: ['json', 'cp', 'cpe', 'cpc', 'cpb'] },
   { name: '所有文件', extensions: ['*'] },
 ];
 
@@ -52,6 +57,22 @@ const projectPresetFileStore = createProjectPresetFileStore({
 const preferencesStore = createPreferencesStore({
   filePath: () => userDataFile('preferences.json'),
 });
+const workspacePreference = 'activeParticleWorkspace';
+let workspaceMutation = Promise.resolve();
+
+function mutateWorkspace(task) {
+  const next = workspaceMutation.then(task);
+  workspaceMutation = next.catch(() => {});
+  return next;
+}
+
+function queueAssociatedProject(filePath) {
+  if (!filePath) return;
+  associatedProjects.push(filePath);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('shell:associatedProjects');
+  }
+}
 
 function isTruthy(value) {
   return ['1', 'true', 'yes', 'on'].includes(String(value || '').trim().toLowerCase());
@@ -147,8 +168,14 @@ async function startBackend() {
     stdio: ['ignore', 'pipe', 'pipe'],
   });
 
-  backendProcess.stdout.on('data', (chunk) => appendBackendOutput(chunk.toString()));
-  backendProcess.stderr.on('data', (chunk) => appendBackendOutput(chunk.toString()));
+  backendProcess.stdout.on('data', (chunk) => {
+    appendBackendOutput(chunk.toString());
+    process.stdout.write(chunk);
+  });
+  backendProcess.stderr.on('data', (chunk) => {
+    appendBackendOutput(chunk.toString());
+    process.stderr.write(chunk);
+  });
   backendProcess.once('exit', (code, signal) => {
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('shell:backend-exit', { code, signal });
@@ -288,8 +315,7 @@ function getSenderWindow(event) {
   return BrowserWindow.fromWebContents(event.sender) || mainWindow;
 }
 
-function sendShellCommand(command) {
-  const target = BrowserWindow.getFocusedWindow() || mainWindow;
+function sendShellCommand(command, target = BrowserWindow.getFocusedWindow() || mainWindow) {
   if (!target || target.isDestroyed()) {
     return;
   }
@@ -411,16 +437,7 @@ async function openProjectFile(event, options = {}) {
   if (result.canceled || !result.filePaths.length) {
     return { ok: false, canceled: true };
   }
-  const filePath = result.filePaths[0];
-  const text = await fsp.readFile(filePath, 'utf8');
-  rememberRecentProject(filePath);
-  return {
-    ok: true,
-    filePath,
-    writableFilePath: getProjectRecoveryPath(filePath),
-    name: path.basename(filePath),
-    text,
-  };
+  return readTextFile(result.filePaths[0]);
 }
 
 async function readTextFile(rawPath, options = {}) {
@@ -429,8 +446,10 @@ async function readTextFile(rawPath, options = {}) {
     return { ok: false, message: '未提供文件路径。' };
   }
   const text = await fsp.readFile(filePath, 'utf8');
+  const managedProject = await particleWorkspace.locateWorkspaceProject(filePath);
   if (options.addToRecent !== false) {
     rememberRecentProject(filePath);
+    if (managedProject) await preferencesStore.write(workspacePreference, managedProject.workspace.root);
   }
   return {
     ok: true,
@@ -438,6 +457,7 @@ async function readTextFile(rawPath, options = {}) {
     writableFilePath: getProjectRecoveryPath(filePath),
     name: path.basename(filePath),
     text,
+    workspaceRoot: managedProject?.workspace.root || '',
   };
 }
 
@@ -623,8 +643,14 @@ function runMenuCommand(rawId) {
     case 'open-preferences':
       sendShellCommand({ type: id });
       return { ok: true };
+    case 'open-particle-workspace':
+      sendShellCommand({ type: id }, mainWindow);
+      return { ok: true };
     case 'goto-workbench':
-      sendShellCommand({ type: 'navigate', routeName: 'workbench' });
+      sendShellCommand({ type: 'navigate', routeName: 'project-workspace' });
+      return { ok: true };
+    case 'goto-independent-projects':
+      sendShellCommand({ type: 'navigate', routeName: 'workbench' }, mainWindow);
       return { ok: true };
     case 'goto-plugins':
       sendShellCommand({ type: 'navigate', routeName: 'plugins' });
@@ -705,12 +731,7 @@ function installMenu() {
 }
 
 function launchUrl(baseUrl) {
-  const startPath = '/workbench';
-  try {
-    return new URL(startPath, baseUrl).toString();
-  } catch {
-    return new URL('/workbench', baseUrl).toString();
-  }
+  return new URL('/project-workspace', baseUrl).toString();
 }
 
 const TITLE_BAR_HEIGHT = 34;
@@ -786,7 +807,10 @@ async function createWindow() {
     mainWindow = null;
   });
 
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+  mainWindow.webContents.setWindowOpenHandler(({ url, features }) => {
+    if (isWorkspacePopoutUrl(url, backendInfo?.url)) {
+      return workspacePopoutOptions(mainWindow, titleBarTheme.color, features);
+    }
     if (!isSafeExternalUrl(url)) {
       return { action: 'deny' };
     }
@@ -802,6 +826,16 @@ async function createWindow() {
       void mainWindow.loadURL(mapLegacyUrlToAppUrl(url, backendInfo?.url));
     }
     return { action: 'deny' };
+  });
+
+  mainWindow.webContents.on('did-create-window', (child, { url, options }) => {
+    if (!isWorkspacePopoutUrl(url, backendInfo?.url)) return;
+    restoreWorkspacePopoutBounds(child, options);
+    child.setMenu(null);
+    child.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    child.webContents.on('will-navigate', (event, target) => {
+      if (!isWorkspacePopoutUrl(target, backendInfo?.url)) event.preventDefault();
+    });
   });
 
   mainWindow.webContents.on('will-navigate', (event, url) => {
@@ -886,6 +920,86 @@ ipcMain.handle('shell:deleteProjectPreset', (_event, payload) => withIpcErrors((
 ipcMain.handle('shell:readPreferences', (_event, key) => withIpcErrors(() => readPreferences(key)));
 ipcMain.handle('shell:writePreferences', (_event, key, value) => withIpcErrors(() => writePreferences(key, value)));
 ipcMain.handle('shell:getRecentProjects', () => ({ ok: true, items: readRecentProjects() }));
+ipcMain.handle('shell:takeAssociatedProjects', (event) =>
+  event.sender === mainWindow?.webContents ? associatedProjects.splice(0) : []);
+ipcMain.handle('shell:listParticleWorkspace', () => withIpcErrors(async () => ({
+  ok: true,
+  ...await particleWorkspace.listWorkspace(await preferencesStore.read(workspacePreference)),
+})));
+ipcMain.handle('shell:chooseParticleWorkspace', (event) => withIpcErrors(async () => {
+  const selection = await dialog.showOpenDialog(getSenderWindow(event), {
+    title: '选择 Java / Kotlin 工作区',
+    properties: ['openDirectory'],
+  });
+  if (selection.canceled || !selection.filePaths.length) return { ok: false, canceled: true };
+  return mutateWorkspace(async () => {
+    const { root } = await particleWorkspace.openWorkspace(selection.filePaths[0], { create: true });
+    const workspace = await particleWorkspace.listWorkspace(root);
+    await preferencesStore.write(workspacePreference, root);
+    return { ok: true, ...workspace };
+  });
+}));
+ipcMain.handle('shell:chooseParticleModule', (event) => withIpcErrors(async () => {
+  const root = await preferencesStore.read(workspacePreference);
+  if (!root) throw new Error('请先绑定工作区。');
+  const selection = await dialog.showOpenDialog(getSenderWindow(event), {
+    title: '选择模块文件夹',
+    defaultPath: root,
+    properties: ['openDirectory'],
+  });
+  if (selection.canceled || !selection.filePaths.length) return { ok: false, canceled: true };
+  return { ok: true, folder: selection.filePaths[0] };
+}));
+ipcMain.handle('shell:bindParticleModule', (_event, payload) => withIpcErrors(() => mutateWorkspace(async () => {
+  const root = await preferencesStore.read(workspacePreference);
+  if (payload.root !== root) throw new Error('工作区已切换，请重新选择模块。');
+  await particleWorkspace.bindModule(root, payload.folder, payload.packageName);
+  return { ok: true, ...await particleWorkspace.listWorkspace(root) };
+})));
+ipcMain.handle('shell:createParticleWorkspacePackage', (_event, payload) => withIpcErrors(() => mutateWorkspace(async () => {
+  const root = await preferencesStore.read(workspacePreference);
+  if (payload.root !== root) throw new Error('工作区已切换，请重新选择目标包。');
+  const packageName = await particleWorkspace.createWorkspacePackage(root, payload);
+  return { ok: true, ...await particleWorkspace.listWorkspace(root), packageName };
+})));
+ipcMain.handle('shell:createParticleWorkspaceProject', (_event, payload) => withIpcErrors(() => mutateWorkspace(async () => {
+  const root = await preferencesStore.read(workspacePreference);
+  if (payload.root !== root) throw new Error('工作区已切换，请重新选择目标包。');
+  const filePath = await particleWorkspace.createWorkspaceProject(root, payload);
+  return readTextFile(filePath);
+})));
+ipcMain.handle('shell:getWorkspaceExportTarget', (_event, filePath) => withIpcErrors(async () => {
+  const target = await particleWorkspace.workspaceExportTarget(filePath);
+  return {
+    ok: true,
+    target: target ? { name: target.name, packageName: target.packageName, filePath: target.target } : null,
+  };
+}));
+ipcMain.handle('shell:exportWorkspaceKotlin', (_event, filePath, text, options) => withIpcErrors(async () => {
+  try {
+    return { ok: true, filePath: await particleWorkspace.exportWorkspaceKotlin(filePath, text, {
+      overwrite: options?.overwrite !== false
+    }) };
+  } catch (error) {
+    if (error.code === 'EEXIST' && options?.overwrite === false) return { ok: false, conflict: true };
+    throw error;
+  }
+}));
+ipcMain.handle('shell:confirmWorkspaceOverwrite', (event, filePath) => withIpcErrors(async () => {
+  const target = await particleWorkspace.workspaceExportTarget(filePath);
+  if (!target) throw new Error('该项目不属于绑定的工作区。');
+  const { response } = await dialog.showMessageBox(getSenderWindow(event), {
+    type: 'warning',
+    title: '导出 Kotlin',
+    message: `覆盖 ${path.basename(target.target)}？`,
+    detail: target.target,
+    buttons: ['覆盖当前文件', '覆盖全部冲突', '跳过', '停止导出'],
+    defaultId: 2,
+    cancelId: 3,
+    noLink: true,
+  });
+  return { ok: true, choice: ['once', 'all', 'skip', 'stop'][response] || 'stop' };
+}));
 ipcMain.handle('shell:revealInFolder', (_event, rawPath) => {
   const filePath = normalizeFilePath(rawPath);
   if (!filePath) {
@@ -896,14 +1010,26 @@ ipcMain.handle('shell:revealInFolder', (_event, rawPath) => {
 });
 
 if (!hasSingleInstanceLock) {
+  if (!startupProjectPath && !app.isPackaged) {
+    console.log('[electron-shell] Another instance is running; forwarding the frontend reload request. Fully close the existing desktop window to also reload Electron shell changes.');
+  }
   app.quit();
 } else {
-  app.on('second-instance', (_event, _commandLine, _workingDirectory, additionalData) => {
+  app.on('open-file', (event, filePath) => {
+    event.preventDefault();
+    queueAssociatedProject(particleWorkspace.associatedProjectPath(['', filePath]));
+  });
+  app.on('second-instance', (_event, commandLine, workingDirectory, additionalData) => {
+    const filePath = particleWorkspace.associatedProjectPath(
+      additionalData?.projectFilePath ? ['', additionalData.projectFilePath] : commandLine,
+      workingDirectory
+    );
+    if (filePath) queueAssociatedProject(filePath);
     if (!mainWindow) return;
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.show();
     mainWindow.focus();
-    if (additionalData?.reloadFromSource) {
+    if (!filePath && additionalData?.reloadFromSource) {
       void reloadApplicationFromSource({ rebuild: additionalData.rebuild === true });
     }
   });
@@ -922,6 +1048,12 @@ if (!hasSingleInstanceLock) {
   });
 
   app.on('will-quit', killBackend);
+  app.on('before-quit', (event) => {
+    if (process.platform !== 'win32' || !mainWindow || mainWindow.isDestroyed()) return;
+    // Close the owner first so its guard and renderer snapshot run before children dock back.
+    event.preventDefault();
+    mainWindow.close();
+  });
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') {
       app.quit();

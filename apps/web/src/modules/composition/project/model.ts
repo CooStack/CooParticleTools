@@ -1,4 +1,5 @@
 import { shallowRef } from 'vue';
+import type { TickAction } from '../../tick-actions.ts';
 
 export type ProjectValue = string | number | boolean;
 export type GlobalType = 'Int' | 'Long' | 'Float' | 'Double' | 'Boolean' | 'String' | 'Vec3' | 'RelativeLocation' | 'Vector3f';
@@ -38,7 +39,7 @@ export interface ProjectModel {
   compositionAxisManualY: number; compositionAxisManualZ: number;
   projectScale: ScaleState; projectAlpha: AlphaState;
   globalVars: GlobalValue[]; globalConsts: GlobalValue[]; compositionAnimates: AnimateValue[];
-  displayActions: DisplayAction[]; mappingVec3Type: string;
+  displayActions: DisplayAction[]; mappingVec3Type: string; tickActions: TickAction[];
 }
 
 export interface ProjectHost {
@@ -52,6 +53,8 @@ export interface ProjectHost {
   updateGlobalColor(index: number, value: string): void;
   updateAnimate(index: number, field: 'count' | 'condition', value: string | number): void;
   updateDisplay(index: number, field: string, value: ProjectValue): void;
+  updateTickActions(actions: TickAction[]): void;
+  migrateDisplayActions(actions: TickAction[]): void;
   addProjectItem(kind: 'var' | 'const' | 'animate' | 'display'): void;
   removeProjectItem(kind: 'var' | 'const' | 'animate' | 'display', index: number): void;
   applyProjectAxisManual(): void;

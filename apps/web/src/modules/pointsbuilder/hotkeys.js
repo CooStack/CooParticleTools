@@ -1,4 +1,4 @@
-import { HOTKEYS_STORAGE_KEY } from './io.js';
+const HOTKEYS_STORAGE_KEY = 'pb_hotkeys_v2';
 
 export const DEFAULT_HOTKEYS = {
   version: 1,

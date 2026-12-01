@@ -1,6 +1,8 @@
 <template>
   <AppShell>
-    <RouterView />
+    <ParticleWorkspace v-if="workspaceMode" ref="particleWorkspace" :opened-workspace="openedWorkspace"
+      :opening-workspace="openingWorkspace" @open-workspace="openWorkspace"><RouterView /></ParticleWorkspace>
+    <RouterView v-else />
     <AppPreferencesModal
       :open="preferencesOpen"
       :current-backup-enabled="currentBackupEnabled"
@@ -16,10 +18,12 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue';
-import { RouterView } from 'vue-router';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { RouterView, useRoute, useRouter } from 'vue-router';
 import AppShell from './components/AppShell.vue';
 import AppPreferencesModal from './components/AppPreferencesModal.vue';
+import ParticleWorkspace from './components/ParticleWorkspace.vue';
+import { dispatchProjectCloseRequest, getElectronShell, workspaceProjectFromRoute } from './services/shell/electron-shell.js';
 import {
   hydrateCurrentBackupEnabled,
   hydrateAutoSaveIntervals,
@@ -33,6 +37,14 @@ import {
 } from './modules/preferences/auto-save.js';
 
 const preferencesOpen = ref(false);
+const route = useRoute();
+const router = useRouter();
+const shell = getElectronShell();
+const particleWorkspace = ref(null);
+const openedWorkspace = ref(null);
+const openingWorkspace = ref(false);
+const workspaceMode = computed(() => Boolean(shell?.listParticleWorkspace)
+  && (route.name === 'project-workspace' || Boolean(workspaceProjectFromRoute(route))));
 const currentBackupEnabled = ref(readCurrentBackupEnabled());
 const autoSaveIntervals = ref(readAutoSaveIntervals());
 let disposeBackupPreferenceWatch = () => {};
@@ -69,9 +81,36 @@ function removeAutoSaveInterval(index) {
 }
 
 function handleShellCommand(event) {
-  if (event?.detail?.type !== 'open-preferences') return;
-  event.preventDefault();
-  preferencesOpen.value = true;
+  if (event?.detail?.type === 'open-preferences') {
+    event.preventDefault();
+    preferencesOpen.value = true;
+  } else if (event?.detail?.type === 'open-particle-workspace') {
+    event.preventDefault();
+    void openWorkspace();
+  }
+}
+
+async function openWorkspace() {
+  if (!shell?.chooseParticleWorkspace || openingWorkspace.value || particleWorkspace.value?.busy) return;
+  openingWorkspace.value = true;
+  try {
+    if (workspaceProjectFromRoute(route)) {
+      const state = await dispatchProjectCloseRequest({ action: 'inspect' });
+      if (state?.ok === false || (state?.handled && state.dirty && !state.autoSaved)) {
+        throw new Error(state.message || '当前项目尚未保存。');
+      }
+    }
+    const result = await shell.chooseParticleWorkspace();
+    if (result?.canceled) return;
+    if (!result?.ok) throw new Error(result?.message || '无法打开工作区。');
+    const failure = await router.push({ name: 'project-workspace' });
+    if (failure && route.name !== 'project-workspace') return;
+    openedWorkspace.value = result;
+  } catch (error) {
+    window.alert(error?.message || String(error));
+  } finally {
+    openingWorkspace.value = false;
+  }
 }
 
 onMounted(async () => {

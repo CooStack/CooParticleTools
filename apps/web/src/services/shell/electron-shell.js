@@ -1,10 +1,13 @@
-import { getProjectRoute, normalizeProjectType, parseProjectText } from '../../modules/projects/project-types.js';
+import {
+  getProjectDefinition, getProjectRoute, normalizeProjectType, parseProjectText, PARTICLE_PROJECT_EXTENSIONS
+} from '../../modules/projects/project-types.js';
 
 export const PENDING_PROJECT_KEY = 'coo-particles-shell:pending-project';
 export const PENDING_GENERATOR_PROJECT_KEY = PENDING_PROJECT_KEY;
 
 const routeCommandMap = Object.freeze({
   workbench: 'workbench',
+  'project-workspace': 'project-workspace',
   composition: 'composition',
   generator: 'generator',
   plugins: 'plugins',
@@ -40,7 +43,7 @@ export function stashPendingProject(project = {}) {
   return true;
 }
 
-export function consumePendingProject(expectedType = '') {
+export function consumePendingProject(expectedType = '', openId = '') {
   if (typeof window === 'undefined') {
     return null;
   }
@@ -50,6 +53,7 @@ export function consumePendingProject(expectedType = '') {
   }
   try {
     const pending = JSON.parse(raw);
+    if (pending?.openId && pending.openId !== openId) return null;
     const projectType = normalizeProjectType(pending?.projectType || pending?.tool);
     const expected = normalizeProjectType(expectedType);
     if (expected && projectType !== expected) {
@@ -69,8 +73,8 @@ export function sanitizeFileBase(raw, fallback = 'project') {
   return safe || fallback;
 }
 
-export function consumePendingGeneratorProject() {
-  return consumePendingProject('generator');
+export function consumePendingGeneratorProject(openId) {
+  return consumePendingProject('generator', openId);
 }
 
 function dispatchShellCommand(command) {
@@ -93,24 +97,47 @@ function routeNameFromCommand(command) {
   return routeCommandMap[routeName] || '';
 }
 
-export async function openProjectResult(router, result) {
-  if (!result?.ok || !result.text) {
+let projectOpenSequence = 0;
+
+export function workspaceProjectFromRoute(route) {
+  const id = String(route.query.workspaceProject || '');
+  if (!id || typeof window === 'undefined') return null;
+  try {
+    return JSON.parse(window.sessionStorage.getItem(`coo-particles-shell:workspace-project:${id}`));
+  } catch {
     return null;
   }
+}
+
+export async function openProjectResult(router, result) {
+  if (result?.canceled || !result) return null;
+  if (!result.ok) throw new Error(result.message || '无法打开项目文件。');
   const { type, payload } = parseProjectText(result.text, result.filePath || result.name || '');
+  const filePath = result.writableFilePath || result.filePath || '';
+  const openId = `${Date.now()}-${++projectOpenSequence}`;
   const routeName = getProjectRoute(type);
+  const query = { shellOpen: openId, projectType: type };
+  const managed = result.workspaceRoot && filePath && Object.hasOwn(PARTICLE_PROJECT_EXTENSIONS, type);
+  if (managed) {
+    query.workspaceProject = openId;
+    window.sessionStorage.setItem(`coo-particles-shell:workspace-project:${openId}`, JSON.stringify({
+      root: result.workspaceRoot, filePath, type
+    }));
+  }
   stashPendingProject({
     action: 'open',
+    openId,
     projectType: type,
-    filePath: result.writableFilePath || result.filePath || '',
-    name: result.name || '',
+    filePath,
+    name: managed ? getProjectDefinition(type).nameOf(payload) : result.name || '',
     text: JSON.stringify(payload)
   });
-  await router.push({
-    name: routeName,
-    query: { shellOpen: String(Date.now()), projectType: type }
-  });
-  return { type, payload };
+  const failure = await router.push({ name: routeName, query });
+  if (failure) {
+    consumePendingProject(type, openId);
+    window.sessionStorage.removeItem(`coo-particles-shell:workspace-project:${openId}`);
+  }
+  return failure ? null : { type, payload };
 }
 
 async function fallbackOpenProject(router, command) {
@@ -192,8 +219,24 @@ export function installElectronShellBridge(router) {
   const removeProjectCloseListener = shell.onProjectCloseRequest
     ? shell.onProjectCloseRequest((payload) => dispatchProjectCloseRequest(payload))
     : () => {};
+  let associatedQueue = Promise.resolve();
+  const drainAssociatedProjects = () => {
+    associatedQueue = associatedQueue.then(async () => {
+      await router.isReady();
+      for (const filePath of await shell.takeAssociatedProjects()) {
+        try {
+          await fallbackOpenProject(router, { type: 'open-recent-project', filePath });
+        } catch (error) {
+          window.alert(error?.message || String(error));
+        }
+      }
+    }).catch((error) => console.error('Unable to open associated project:', error));
+  };
+  const removeAssociatedListener = shell.onAssociatedProjects?.(drainAssociatedProjects);
+  if (shell.takeAssociatedProjects) drainAssociatedProjects();
   return () => {
     removeCommandListener();
     removeProjectCloseListener();
+    removeAssociatedListener?.();
   };
 }

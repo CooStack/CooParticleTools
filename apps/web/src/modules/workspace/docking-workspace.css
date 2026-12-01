@@ -1,0 +1,170 @@
+.coo-dock-source { display: none !important; }
+.coo-docking-workspace {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  margin: 12px;
+  overflow: hidden;
+  background: transparent;
+  border-radius: var(--radius);
+  isolation: isolate;
+}
+.coo-docking-workspace[hidden] { display: none; }
+.coo-dock-content { width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; }
+.coo-dock-content > .emitter-dock-tab { overflow: auto; padding: 12px; box-sizing: border-box; }
+.coo-dock-content { container-type: inline-size; }
+.generator-page.coo-dock-enabled .coo-docking-workspace .coo-dock-content { position: relative; min-height: 0; height: 100%; max-height: none; padding: 0; overflow: hidden; scrollbar-gutter: auto; box-sizing: border-box; }
+.generator-page .coo-dock-content .emitter-dock-tab .editor-section { border: 0; background: transparent; padding: 0; border-radius: 0; gap: 8px; }
+.generator-page .coo-dock-content .emitter-dock-tab .field > span,
+.generator-page .coo-dock-content .emitter-dock-tab .bindable-field > span,
+.generator-page .coo-dock-content .emitter-dock-tab .mini-field > span { min-height: 0; }
+.generator-page .coo-dock-content > .emitter-dock-tab { display: flex; flex-direction: column; gap: 12px; }
+.generator-page .coo-dock-content > .emitter-dock-tab > * { flex-shrink: 0; min-width: 0; }
+.generator-page .coo-dock-content.generator-preview .dock-grip { display: none; }
+.generator-page .coo-dock-content.generator-preview .dock-toolbar { max-width: calc(100% - 16px); }
+.generator-page .coo-dock-content.generator-preview .preview-chips { min-width: 0; flex-wrap: wrap; justify-content: flex-start; }
+.generator-page .coo-dock-content.generator-preview .preview-title { min-width: 0; max-width: 100%; }
+.coo-dock-content .composition-editor-grid:has(> .effect-stack-panel[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.coo-dock-content .composition-editor-grid:has(> .effect-stack-panel[hidden]) > .layer-settings-panel { grid-column: 1 / -1; }
+.coo-dock-content > .coo-docked-content { width: 100% !important; height: 100% !important; max-width: none !important; min-width: 0 !important; margin: 0 !important; flex: 1 !important; }
+.coo-dock-theme {
+  --dv-overlay-z-index: 10000;
+  --dv-tabs-overflow-dropdown-background-color: var(--panel);
+  --dv-tabs-overflow-dropdown-color: var(--text);
+  --dv-background-color: var(--bg);
+  --dv-group-view-background-color: var(--panel);
+  --dv-tabs-and-actions-container-background-color: var(--panel);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--hover-veil);
+  --dv-activegroup-visiblepanel-tab-color: var(--text);
+  --dv-activegroup-hiddenpanel-tab-color: var(--muted);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--text);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--muted);
+  --dv-separator-border: transparent;
+  --dv-active-sash-color: var(--accent);
+  --dv-drag-over-background-color: color-mix(in srgb, var(--accent) 10%, transparent);
+  --dv-drag-over-border: 2px solid var(--accent);
+  --dv-tabs-and-actions-container-height: 42px;
+  color: var(--text);
+}
+.coo-docking-workspace.coo-dock-theme {
+  background: var(--panel);
+}
+.coo-dock-theme .dv-split-view-container,
+.coo-dock-theme .dv-view-container,
+.coo-dock-theme .dv-view {
+  background: transparent;
+}
+.coo-dock-theme .dv-split-view-container.dv-separator-border
+  > .dv-view-container > .dv-view:not(:first-child)::before {
+  background: transparent;
+}
+.coo-dock-theme .dv-default-tab .dv-default-tab-action { display: none; }
+.coo-dock-theme .dv-groupview > .dv-tabs-and-actions-container {
+  padding: 4px 6px;
+  box-sizing: border-box;
+  gap: 4px;
+  border-bottom: 1px solid var(--line);
+}
+.coo-dock-theme .dv-tabs-container > .dv-tab {
+  height: 32px;
+  margin-right: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius3, 8px);
+  box-sizing: border-box;
+  background: var(--panel2);
+  color: var(--muted);
+}
+.coo-dock-theme .dv-groupview .dv-tabs-container > .dv-tab.dv-active-tab {
+  background: var(--hover-veil);
+  color: var(--text);
+  border-color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.coo-dock-theme .dv-tabs-container > .dv-tab:hover {
+  background: var(--hover-veil);
+  color: var(--text);
+}
+.coo-dock-theme .dv-default-tab { padding-inline: 9px; }
+.coo-dock-theme .dv-right-actions-container { align-items: center; }
+.coo-dock-actions { display: flex; align-items: center; gap: 2px; }
+.coo-dock-action { position: relative; width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: var(--radius3); background: transparent; color: var(--muted); cursor: pointer; }
+.coo-dock-action::before { content: ''; position: absolute; inset: 5px; background: currentColor; mask: var(--dock-icon) center / 16px no-repeat; }
+.coo-dock-action:hover { background: var(--hover-veil); color: var(--text); border-color: var(--line); }
+.coo-dock-action:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.coo-dock-action[hidden] { display: none; }
+.coo-dock-drag-preview { position: fixed; top: -1000px; left: 0; display: flex; align-items: center; height: 36px; max-width: 260px; padding: 0 14px; box-sizing: border-box; border: 1px solid var(--accent); border-radius: var(--radius3); background: var(--panel); color: var(--text); box-shadow: var(--shadow); font: 500 13px/1.2 system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.coo-dock-drag-source > .dv-content-container { opacity: .55; }
+.coo-docked-content.coo-dock-drag-source { opacity: .55; }
+.coo-dock-theme .dv-drop-target-anchor,
+.coo-dock-theme .dv-drop-target-selection { box-sizing: border-box; border-radius: var(--radius3); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent); }
+.coo-dock-theme .dv-drop-target-container { --dv-transition-duration: 100ms; }
+.coo-dock-theme :is(.dv-drop-target-anchor, .dv-drop-target-selection)[data-dock-kind="tab"] { border: 0; border-radius: 0; background: transparent; box-shadow: none; }
+.coo-dock-theme :is(.dv-drop-target-anchor, .dv-drop-target-selection)[data-dock-kind="tab"]::after { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--accent); }
+.coo-dock-theme :is(.dv-drop-target-anchor, .dv-drop-target-selection)[data-dock-kind="tab"][data-dock-position="right"]::after { left: auto; right: 0; }
+.coo-dock-theme :is(.dv-drop-target-anchor, .dv-drop-target-selection):is([data-dock-kind="content"], [data-dock-kind="edge"])::after { content: attr(data-dock-label); position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 7px 12px; border: 1px solid var(--accent); border-radius: var(--radius3); background: var(--panel); color: var(--text); font: 500 13px/1.3 system-ui, sans-serif; white-space: nowrap; }
+.coo-dock-popout-root,
+.coo-dock-popout-root.generator-page { position: fixed !important; inset: 0; width: 100% !important; height: 100% !important; min-height: 0 !important; padding: 0 !important; margin: 0 !important; display: block !important; overflow: hidden; background: var(--bg); color: var(--text); }
+.coo-dock-popout-root > .coo-docking-workspace { width: 100%; height: 100% !important; margin: 0; border-radius: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .coo-dock-theme .dv-drop-target-container,
+  .coo-dock-theme .dv-drop-target { --dv-transition-duration: 0ms; }
+}
+.coo-dock-enabled #cardsRoot.coo-docked-content,
+.coo-dock-enabled #projectSection.coo-docked-content { display: block !important; overflow: auto; padding: 12px; box-sizing: border-box; }
+.coo-dock-theme .dv-groupview {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: transparent;
+  overflow: hidden;
+  box-sizing: border-box;
+  isolation: isolate;
+}
+.coo-dock-theme .dv-groupview > .dv-tabs-and-actions-container {
+  border-radius: 0;
+  background: var(--panel);
+}
+.coo-dock-theme .dv-groupview > .dv-content-container {
+  overflow: hidden;
+  border-radius: 0;
+  background: var(--panel);
+}
+.coo-dock-theme .coo-dock-content > .dock-window.coo-docked-content {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.generator-page .coo-dock-content > .dock-window.coo-docked-content::before,
+.generator-page .coo-dock-content > .dock-window.coo-docked-content::after {
+  display: none;
+}
+.coo-dock-theme .dock-window.coo-docked-content > .dock-toolbar,
+.coo-dock-theme .dock-window.coo-docked-content > .dock-content {
+  border-radius: 0;
+}
+/* Overflow menus live in the sibling popover anchor, outside this rounded shell. */
+.coo-dock-theme .dv-tabs-and-actions-container { position: relative; z-index: 20; overflow: hidden !important; }
+.coo-dock-theme .dv-popover-anchor { z-index: 10000; pointer-events: none; }
+.coo-dock-theme .dv-popover-anchor > * { pointer-events: auto; }
+.generator-page > .coo-docking-workspace { height: calc(100vh - var(--app-chrome-h, 0px) - 100px); }
+.generator-page .coo-dock-content.generator-preview > .coo-docked-content > .dock-toolbar > .dock-header { display: none; }
+.generator-page .coo-dock-content.generator-preview > .coo-docked-content > .dock-toolbar { top: 8px; min-height: 0; }
+.coo-dock-theme .dv-tabs-overflow-container { background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: var(--shadow); }
+.path-commands-disabled { opacity: .45; filter: grayscale(1); }
+.path-command-panel-disabled {
+  opacity: .48;
+  filter: grayscale(.85);
+  position: relative;
+}
+.path-command-panel-disabled::after {
+  content: '当前发射器启用路径，此处 Command 不生效';
+  display: block;
+  margin-top: 8px;
+  padding: 7px 9px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line));
+  border-radius: var(--radius2);
+  color: var(--muted);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  font-size: 12px;
+  line-height: 1.35;
+}

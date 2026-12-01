@@ -553,13 +553,12 @@ export function createPointsBuilderNode(kind = "add_point", init = {}, options =
         params,
         children: Array.isArray(source.children) ? source.children : [],
         terms: Array.isArray(source.terms) ? source.terms : [],
-        ...source,
-        params
+        ...source
     };
     node.id = String(node.id || generatedId);
     node.kind = String(node.kind || kind || "add_point");
     node.folded = !!node.folded;
-    node.params = node.params && typeof node.params === "object" && !Array.isArray(node.params) ? node.params : params;
+    node.params = params;
     node.children = Array.isArray(node.children) ? node.children : [];
     node.terms = Array.isArray(node.terms) ? node.terms : [];
     return node;

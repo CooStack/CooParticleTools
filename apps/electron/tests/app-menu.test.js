@@ -22,6 +22,17 @@ test('menu model keeps the original three top-level menus', () => {
   assert.deepEqual(model.map((menu) => menu.id), ['file', 'extensions', 'view']);
 });
 
+test('workspace opening and independent projects are separate File menu actions', () => {
+  const fileMenu = buildMenuModel().find((menu) => menu.id === 'file');
+  assert.equal(fileMenu.items.find((item) => item.id === 'open-particle-workspace')?.label, '打开工作区…');
+  assert.equal(fileMenu.items.find((item) => item.id === 'goto-independent-projects')?.label, '独立项目');
+  assert.match(mainSource, /case 'open-particle-workspace':\s*sendShellCommand\(\{ type: id \}, mainWindow\)/);
+  assert.match(mainSource, /case 'goto-independent-projects':\s*sendShellCommand\(\{ type: 'navigate', routeName: 'workbench' \}, mainWindow\)/);
+  for (const source of [preloadSource, mainSource]) {
+    assert.ok(source.includes("'shell:createParticleWorkspacePackage'"));
+  }
+});
+
 test('recent projects become their own submenu entries', () => {
   const model = buildMenuModel({
     recentProjects: [
@@ -94,7 +105,7 @@ test('the window is frameless with custom controls and a hidden native menu bar'
 });
 
 test('a second Electron launch refreshes the running single instance from current sources', () => {
-  assert.match(mainSource, /requestSingleInstanceLock\(\{[\s\S]*reloadFromSource: true/);
+  assert.match(mainSource, /requestSingleInstanceLock\(\{[\s\S]*reloadFromSource: !app\.isPackaged && !startupProjectPath/);
   assert.match(mainSource, /async function reloadApplicationFromSource/);
   assert.match(mainSource, /webContents\.session\.clearCache\(\)/);
   assert.match(mainSource, /additionalData\?\.reloadFromSource/);

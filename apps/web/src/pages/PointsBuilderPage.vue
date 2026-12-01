@@ -1,7 +1,7 @@
-<template>
-  <EditorPageFrame page="pointsbuilder.html" title="粒子样式生成器" />
-</template>
-
-<script setup>
+<script setup lang="ts">
 import EditorPageFrame from '../components/EditorPageFrame.vue';
 </script>
+
+<template>
+  <EditorPageFrame page="pointsbuilder.html" title="PointsBuilder" />
+</template>

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { collisionBlockQuaternion } from '../generator/preview-collision.js';
 import { ADAPTIVE_GRID_BASE_STEP, resolveAdaptiveGridLod } from './adaptive-grid.js';
+import { createParticleQuadTransform, particleScalePivotOffset, particleRadians } from './particle-quad-transform.js';
 import {
   getMergedParticleAtlas,
   loadAllParticleTextures,
@@ -17,6 +19,7 @@ attribute vec3 prevPosition;
 attribute vec3 pointColor;
 attribute float pointAlpha;
 attribute vec2 pointScale;
+attribute vec2 pointPivot;
 attribute float pointFrame;
 attribute float pointRoll;
 uniform float uViewportHeight;
@@ -35,6 +38,9 @@ void main() {
   vPointScale = pointScale;
   vec3 renderPosition = mix(prevPosition, position, clamp(uLerpAlpha, 0.0, 1.0));
   vec4 mvPosition = modelViewMatrix * vec4(renderPosition, 1.0);
+  vec2 centerOffset = -0.5 * pointPivot * pointScale;
+  float c = cos(pointRoll), s = sin(pointRoll);
+  mvPosition.xy += mat2(c, s, -s, c) * centerOffset;
   float depth = max(0.001, -mvPosition.z);
   float spriteExtent = length(pointScale);
   gl_PointSize = clamp(spriteExtent * projectionMatrix[1][1] * uViewportHeight * 0.5 / depth, 1.0, 512.0);
@@ -276,11 +282,6 @@ function writePointColor(target, offset, point) {
   target[offset + 2] = parsed.b;
 }
 
-function degToRad(value) {
-  const numeric = Number(value);
-  return (Number.isFinite(numeric) ? numeric : 0) * Math.PI / 180;
-}
-
 function lerpNumber(start, end, alpha) {
   return start + (end - start) * alpha;
 }
@@ -353,12 +354,6 @@ function createTextureUniforms() {
   };
 }
 
-function normalizeAxis(raw, target) {
-  target.set(Number(raw?.x || 0), Number(raw?.y || 1), Number(raw?.z || 0));
-  if (target.lengthSq() < 1e-8) target.set(0, 1, 0);
-  return target.normalize();
-}
-
 function captureBackground(host) {
   const style = getComputedStyle(host);
   host.dataset.previewBgImage = style.backgroundImage || '';
@@ -428,6 +423,15 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
 
   const group = new THREE.Group();
   scene.add(group);
+  const collisionBlocks = new THREE.Group();
+  collisionBlocks.name = 'preview-collision-blocks';
+  scene.add(collisionBlocks);
+  let blockGeometry;
+  let blockEdges;
+  let blockMaterial;
+  let blockEdgeMaterial;
+  let selectedBlockEdgeMaterial;
+  let selectedBlockIds = new Set();
 
   const ambient = new THREE.AmbientLight(0xffffff, 0.85);
   const directional = new THREE.DirectionalLight(0xffffff, 0.9);
@@ -469,15 +473,10 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
   themeObserver?.observe(themeHost, { attributes: true, attributeFilter: ['data-theme'] });
 
   const matrix = new THREE.Matrix4();
-  const basis = new THREE.Matrix4();
   const position = new THREE.Vector3();
   const scale = new THREE.Vector3();
   const quaternion = new THREE.Quaternion();
-  const rollQuaternion = new THREE.Quaternion();
-  const xAxis = new THREE.Vector3();
-  const yAxis = new THREE.Vector3();
-  const zAxis = new THREE.Vector3();
-  const zRollAxis = new THREE.Vector3(0, 0, 1);
+  const quadTransform = createParticleQuadTransform();
 
   let billboardPoints = null;
   let billboardMaterial = null;
@@ -663,6 +662,7 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     const colors = billboardPoints.geometry.getAttribute('pointColor');
     const alphas = billboardPoints.geometry.getAttribute('pointAlpha');
     const scales = billboardPoints.geometry.getAttribute('pointScale');
+    const pivots = billboardPoints.geometry.getAttribute('pointPivot');
     const frames = billboardPoints.geometry.getAttribute('pointFrame');
     const rolls = billboardPoints.geometry.getAttribute('pointRoll');
     const positionArray = positions.array;
@@ -684,8 +684,9 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
       writePointColor(colorArray, offset, point);
       alphaArray[index] = clamp01(point?.alpha, 1);
       writePointWorldScale(scaleArray, index * 2, point, currentPointSize);
+      pivots.setXY(index, ...particleScalePivotOffset(point?.scalePivot));
       frameArray[index] = resolveParticleFrameIndex(point, textureConfig);
-      rollArray[index] = degToRad(point?.roll);
+      rollArray[index] = particleRadians(point?.roll);
     });
     billboardPoints.geometry.setDrawRange(0, count);
     positions.needsUpdate = true;
@@ -693,6 +694,7 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     colors.needsUpdate = true;
     alphas.needsUpdate = true;
     scales.needsUpdate = true;
+    pivots.needsUpdate = true;
     frames.needsUpdate = true;
     rolls.needsUpdate = true;
   }
@@ -704,6 +706,7 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     const colors = billboardPoints.geometry.getAttribute('pointColor');
     const alphas = billboardPoints.geometry.getAttribute('pointAlpha');
     const scales = billboardPoints.geometry.getAttribute('pointScale');
+    const pivots = billboardPoints.geometry.getAttribute('pointPivot');
     const frames = billboardPoints.geometry.getAttribute('pointFrame');
     const rolls = billboardPoints.geometry.getAttribute('pointRoll');
     positions.array.set(data.positions.subarray(0, count * 3));
@@ -718,6 +721,8 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
       const fallback = Number(data.sizes?.[index] || currentPointSize);
       scales.setXY(index, Number(data.scaleXs?.[index] || fallback), Number(data.scaleYs?.[index] || fallback));
     }
+    if (data.scalePivots) pivots.array.set(data.scalePivots.subarray(0, count * 2));
+    else pivots.array.fill(0, 0, count * 2);
     rolls.array.set(data.rolls.subarray(0, count));
     fillBufferFrames(frames.array, data, count);
     billboardPoints.geometry.setDrawRange(0, count);
@@ -726,6 +731,7 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     colors.needsUpdate = true;
     alphas.needsUpdate = true;
     scales.needsUpdate = true;
+    pivots.needsUpdate = true;
     frames.needsUpdate = true;
     rolls.needsUpdate = true;
   }
@@ -740,6 +746,7 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     const colors = new THREE.BufferAttribute(new Float32Array(billboardCapacity * 3), 3);
     const alphas = new THREE.BufferAttribute(new Float32Array(billboardCapacity), 1);
     const scales = new THREE.BufferAttribute(new Float32Array(billboardCapacity * 2), 2);
+    const pivots = new THREE.BufferAttribute(new Int8Array(billboardCapacity * 2), 2);
     const frames = new THREE.BufferAttribute(new Float32Array(billboardCapacity), 1);
     const rolls = new THREE.BufferAttribute(new Float32Array(billboardCapacity), 1);
     positions.setUsage(THREE.DynamicDrawUsage);
@@ -747,6 +754,7 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     colors.setUsage(THREE.DynamicDrawUsage);
     alphas.setUsage(THREE.DynamicDrawUsage);
     scales.setUsage(THREE.DynamicDrawUsage);
+    pivots.setUsage(THREE.DynamicDrawUsage);
     frames.setUsage(THREE.DynamicDrawUsage);
     rolls.setUsage(THREE.DynamicDrawUsage);
     geometry.setAttribute('position', positions);
@@ -754,6 +762,7 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     geometry.setAttribute('pointColor', colors);
     geometry.setAttribute('pointAlpha', alphas);
     geometry.setAttribute('pointScale', scales);
+    geometry.setAttribute('pointPivot', pivots);
     geometry.setAttribute('pointFrame', frames);
     geometry.setAttribute('pointRoll', rolls);
     geometry.setDrawRange(0, count);
@@ -803,6 +812,7 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     applyTextureSheet(material, textureSheet);
     applyViewportUniforms(material);
     orientedMesh = new THREE.InstancedMesh(geometry, material, orientedCapacity);
+    orientedMesh.frustumCulled = false;
     orientedMesh.count = count;
     orientedMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     group.add(orientedMesh);
@@ -829,7 +839,8 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
         lerpNumber(prevZ, z, interpolationAlpha)
       );
       scale.copy(resolvePointScale(point, currentPointSize));
-      resolveParticleQuaternion(point, quaternion);
+      quadTransform.orientation(quaternion, point, position, camera.position, camera.quaternion, interpolationAlpha);
+      quadTransform.center(position, scale, quaternion, point.scalePivot);
       matrix.compose(position, quaternion, scale);
       orientedMesh.setMatrixAt(index, matrix);
       if (updateColors) {
@@ -988,38 +999,6 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     return names ? Array.from(names).sort().join('|') : first;
   }
 
-  function resolveParticleQuaternion(point, target) {
-    const mode = point?.billboardMode || 'face_camera';
-    if (mode === 'none') {
-      target.setFromEuler(new THREE.Euler(degToRad(point?.pitch), degToRad(point?.yaw), degToRad(point?.roll), 'XYZ'));
-      return target;
-    }
-    if (mode === 'axis_billboard') {
-      return resolveAxisBillboardQuaternion(point, target);
-    }
-    target.copy(camera.quaternion);
-    rollQuaternion.setFromAxisAngle(zRollAxis, degToRad(point?.roll));
-    target.multiply(rollQuaternion);
-    return target;
-  }
-
-  function resolveAxisBillboardQuaternion(point, target) {
-    normalizeAxis(point?.axis, yAxis);
-    zAxis.copy(camera.position).sub(position);
-    zAxis.addScaledVector(yAxis, -zAxis.dot(yAxis));
-    if (zAxis.lengthSq() < 1e-8) zAxis.set(0, 0, 1);
-    zAxis.normalize();
-    xAxis.copy(yAxis).cross(zAxis);
-    if (xAxis.lengthSq() < 1e-8) xAxis.set(1, 0, 0);
-    xAxis.normalize();
-    yAxis.copy(zAxis).cross(xAxis).normalize();
-    basis.makeBasis(xAxis, yAxis, zAxis);
-    target.setFromRotationMatrix(basis);
-    rollQuaternion.setFromAxisAngle(zRollAxis, degToRad(point?.roll));
-    target.multiply(rollQuaternion);
-    return target;
-  }
-
   function resetCamera() {
     camera.position.set(2.4, 1.8, 2.4);
     controls.target.set(0, 0, 0);
@@ -1136,6 +1115,35 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     axes.visible = Boolean(value);
   }
 
+  function setCollisionBlocks(blocks) {
+    collisionBlocks.clear();
+    if (!blocks.length) return;
+    blockGeometry ||= new THREE.BoxGeometry();
+    blockEdges ||= new THREE.EdgesGeometry(blockGeometry);
+    blockMaterial ||= new THREE.MeshBasicMaterial({ color: 0xeaa95b, transparent: true, opacity: 0.18, depthWrite: false });
+    blockEdgeMaterial ||= new THREE.LineBasicMaterial({ color: 0xeaa95b });
+    selectedBlockEdgeMaterial ||= new THREE.LineBasicMaterial({ color: 0x5eead4, depthTest: false });
+    for (const { id, center, size, rotation } of blocks) {
+      const block = new THREE.Mesh(blockGeometry, blockMaterial);
+      block.userData.collisionBlockId = id;
+      const outline = new THREE.LineSegments(blockEdges, selectedBlockIds.has(id) ? selectedBlockEdgeMaterial : blockEdgeMaterial);
+      outline.renderOrder = 3;
+      block.add(outline);
+      block.position.set(center.x, center.y, center.z);
+      block.scale.set(size.x, size.y, size.z);
+      collisionBlockQuaternion(rotation, block.quaternion);
+      collisionBlocks.add(block);
+    }
+  }
+
+  function selectCollisionBlocks(ids) {
+    selectedBlockIds = new Set(ids);
+    for (const block of collisionBlocks.children) {
+      block.children[0].material = selectedBlockIds.has(block.userData.collisionBlockId)
+        ? selectedBlockEdgeMaterial : blockEdgeMaterial;
+    }
+  }
+
   function setPointSize(value) {
     currentPointSize = Math.max(0.01, Number(value) || 0.07);
     updateBillboardSizes();
@@ -1158,6 +1166,11 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     clearPoints();
     grid.geometry.dispose();
     grid.material.dispose();
+    blockGeometry?.dispose();
+    blockEdges?.dispose();
+    blockMaterial?.dispose();
+    blockEdgeMaterial?.dispose();
+    selectedBlockEdgeMaterial?.dispose();
     controls.dispose();
     renderer.dispose();
   }
@@ -1173,9 +1186,10 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     toggleFullscreen,
     setGridVisible,
     setAxesVisible,
+    setCollisionBlocks,
     setPointSize,
     setInterpolationDuration,
-    getInteractionContext: () => ({ scene, camera, controls, canvas: renderer.domElement }),
+    getInteractionContext: () => ({ scene, camera, controls, canvas: renderer.domElement, collisionBlocks, selectCollisionBlocks }),
     dispose
   };
 }

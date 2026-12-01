@@ -1,4 +1,5 @@
 import { normalizePointsBuilderState } from "../../pointsbuilder/editor/model.ts";
+import { normalizeTickActions } from "../../tick-actions.ts";
 import {
     normalizeAlphaHelperConfig,
     normalizeCParticleAlphaConfig
@@ -766,6 +767,7 @@ export function createCompositionProject(init = {}, options = {}) {
         globalConsts: [],
         compositionAnimates: [],
         displayActions: [],
+        tickActions: [],
         cards: [createCompositionCard(0, options)],
         settings: {
             theme: "dark-1",
@@ -813,6 +815,7 @@ export function normalizeCompositionProject(raw, options = {}) {
     project.globalConsts = Array.isArray(project.globalConsts) ? project.globalConsts : [];
     project.compositionAnimates = Array.isArray(project.compositionAnimates) ? project.compositionAnimates : [];
     project.displayActions = Array.isArray(project.displayActions) ? project.displayActions : [];
+    project.tickActions = normalizeTickActions(project.tickActions);
     project.cards = Array.isArray(project.cards) ? project.cards : [];
     project.projectName = String(project.projectName || "NewComposition");
     project.packageName = normalizeCompositionPackageName(project.packageName);

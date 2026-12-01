@@ -192,7 +192,7 @@ function read(relativePath) {
   return readFileSync(new URL(relativePath, import.meta.url), 'utf8');
 }
 
-test('generator PointsBuilder route reuses the standard PointsBuilder page', () => {
+test('generator PointsBuilder route reuses the Vue PointsBuilder editor', () => {
   const pageSource = read('../src/pages/GeneratorPointsBuilderPage.vue');
   const pointsBuilderHtml = read('../src/pages/pointsbuilder/PointsBuilderEditor.vue');
   const pointsBuilderEntry = read('../src/modules/pointsbuilder/editor/pointsbuilder.entry.ts');
@@ -200,7 +200,10 @@ test('generator PointsBuilder route reuses the standard PointsBuilder page', () 
 
   assert.match(pageSource, /page="pointsbuilder\.html"/);
   assert.match(pageSource, /:manage-project="false"/);
-  assert.doesNotMatch(pageSource, /PointsBuilderWorkspace/);
+  assert.match(pageSource, /pointsBuilderContext: 'generator'/);
+  assert.match(pageSource, /:before-frame-leave="saveBackToGenerator"/);
+  assert.match(pageSource, /:return-route="backRoute"/);
+  assert.doesNotMatch(pageSource, /DirectEditorHost|PointsBuilderWorkspace/);
   assert.match(pointsBuilderHtml, /id="btnPointsBuilderHome"/);
   assert.match(pointsBuilderHtml, /id="btnPointsBuilderEmitterReturn"/);
   assert.match(pointsBuilderEntry, /pointsBuilderContext/);
@@ -365,6 +368,23 @@ test('generator PointsBuilder return keeps browser-only projects independent fro
 
   assert.equal(saved.length, 1);
   assert.equal(saved[0].filePath, '');
+});
+
+test('generator PointsBuilder return autosaves the workspace document without an index or Kotlin export', async () => {
+  const calls = [];
+  const filePath = 'D:/example/particle-tools/common/cn/coostack/Demo.cpe';
+  const shell = {
+    async autoSaveProjectFile(input) {
+      calls.push(['backup', input]);
+      return { ok: true };
+    },
+    async saveProjectFile(input) {
+      calls.push(['save', input]);
+      return { ok: true };
+    }
+  };
+  await saveGeneratorPointsBuilderProject({ shell, workspaceFilePath: filePath, project: createGeneratorProject() });
+  assert.deepEqual(calls.map(([operation, input]) => [operation, input.filePath]), [['backup', filePath], ['save', filePath]]);
 });
 
 test('generator PointsBuilder return does not update the repository after a disk save failure', async () => {

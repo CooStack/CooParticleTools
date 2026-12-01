@@ -98,16 +98,17 @@ export async function saveGeneratorPointsBuilderProject({
   projectRepository,
   shell,
   projectId,
+  workspaceFilePath = '',
   project
 } = {}) {
   const id = String(projectId || '');
-  if (!id || !projectRepository?.save) return false;
+  if (!workspaceFilePath && (!id || !projectRepository?.save)) return false;
 
   const snapshot = JSON.parse(JSON.stringify(project || {}));
-  const existing = typeof projectRepository.get === 'function'
+  const existing = id && typeof projectRepository?.get === 'function'
     ? await projectRepository.get('generator', id)
     : null;
-  const filePath = String(existing?.filePath || '');
+  const filePath = String(workspaceFilePath || existing?.filePath || '');
   if (filePath) {
     if (!shell?.saveProjectFile) {
       throw new Error('当前环境无法自动保存这个 Generator 项目文件。');
@@ -135,7 +136,7 @@ export async function saveGeneratorPointsBuilderProject({
     }
   }
 
-  await projectRepository.save({
+  if (id && projectRepository?.save) await projectRepository.save({
     id,
     tool: 'generator',
     name: snapshot.name || snapshot.kotlin?.className || 'EmitterGenerator',

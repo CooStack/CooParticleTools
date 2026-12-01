@@ -1,6 +1,7 @@
 import { add, sub, mul, len, dot, cross, normalize, cubicBezierPoint, splitCubicAtHalf } from '../pointsbuilder/geometry.js';
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import { createGeneratorBindingResolver } from './bindings.js';
+import { respawnTemplate } from './death-respawn.js';
 
 const copy = (value) => JSON.parse(JSON.stringify(value));
 const zero = () => ({ x: 0, y: 0, z: 0 });
@@ -11,6 +12,7 @@ const point = (x, y, z, incoming = zero(), outgoing = zero()) => ({
 export function createParticlePath() {
   return {
     enabled: false, segmentType: 'LINEAR', closed: false,
+    selector: { type: 'All', signRef: '', commandMaskRefs: [] },
     playMode: 'ONCE', progressMode: 'ARC_LENGTH', endMode: 'HOLD', playPeriodTicks: 40,
     offsetRadius: 0, phaseRadians: 0, angularVelocityRadiansPerTick: 0,
     offsetMode: 'NONE', faceMotion: false, forwardAxis: 'MODEL_POSITIVE_X',
@@ -26,6 +28,7 @@ export function normalizeParticlePath(raw) {
   return {
     ...defaults, ...copy(raw),
     enabled: raw.enabled === true,
+    selector: { ...defaults.selector, ...(raw.selector || {}) },
     points: Array.isArray(raw.points) ? raw.points.map((p) => ({
       ...p, inHandle: p.inHandle || zero(), outHandle: p.outHandle || zero(),
       handleMode: ['free', 'aligned', 'mirrored'].includes(p.handleMode) ? p.handleMode : 'free'
@@ -68,14 +71,15 @@ export function remapPathPointBindings(bindings, oldIndices) {
   }));
 }
 
-export function syncPathFacing(card) {
-  if (card.path?.enabled && card.path.faceMotion && card.render) {
-    card.render.billboardMode = 'none';
-  }
-}
-
 export function validateParticlePath(path) {
   const errors = [];
+  if (path?.selector && !['All', 'SignEquals', 'CommandMask'].includes(path.selector.type)) {
+    errors.push('路径作用范围必须为所有粒子、指定 Sign 或 commandMask');
+  }
+  if (path?.selector?.type === 'SignEquals' && !path.selector.signRef && Object.hasOwn(path.selector, 'sign') && (!Number.isInteger(path.selector.sign)
+    || path.selector.sign < -2147483648 || path.selector.sign > 2147483647)) {
+    errors.push('路径 Sign 必须为 32 位整数');
+  }
   // 编辑器限制低于网络上限，保证默认采样表能装入 API 的 8192-float 槽位。
   if (!Array.isArray(path?.points) || path.points.length < 2 || path.points.length > 16) {
     return ['路径需要 2–16 个锚点'];
@@ -127,7 +131,7 @@ export function linearizeParticlePath(path) {
 }
 
 export function pathBackendErrors(path, useGPU) {
-  if (!useGPU) return [];
+  if (!useGPU) return path.selector?.type === 'CommandMask' ? ['commandMask 路径仅支持 GPU 粒子'] : [];
   const errors = [];
   if (path.faceMotion && path.forwardAxis === 'CUSTOM') errors.push('GPU 朝向跟随仅支持六个坐标轴；自定义前向轴仅支持传统 CPU 粒子');
   return errors;
@@ -304,6 +308,53 @@ export function gpuSign(project, card) {
   return Number(project.signs?.find((s) => s.id === card.gpu?.signRef)?.value || 0);
 }
 
+export function pathSignValue(project, path) {
+  const selector = path?.selector || {};
+  if (selector.signRef) return project.signs?.find(item => item.id === selector.signRef)?.value;
+  return selector.sign;
+}
+
+export function pathCommandMask(project, refs = []) {
+  return (Array.isArray(refs) ? refs : []).reduce((mask, id) => mask | Number(project.commandMasks?.find(item => item.id === id)?.value || 0), 0);
+}
+
+export function validatePathSelector(project, path) {
+  const selector = path?.selector;
+  if (selector?.type === 'SignEquals') {
+    const value = pathSignValue(project, path);
+    if (!Number.isInteger(value) || value < -2147483648 || value > 2147483647) return ['路径需要选择有效的 Sign 逻辑标签'];
+  }
+  if (selector?.type === 'CommandMask') {
+    if (!Array.isArray(selector.commandMaskRefs) || !selector.commandMaskRefs.length) return ['路径需要选择至少一个 commandMask 类别'];
+    if (selector.commandMaskRefs.some(id => !project.commandMasks?.some(mask => mask.id === id))) return ['路径引用的 commandMask 类别已失效'];
+  }
+  return [];
+}
+
+export function pathMatchesParticle(project, path, particle) {
+  const selector = path?.selector;
+  if (!selector || selector.type === 'All') return true;
+  if (selector.type === 'SignEquals') {
+    const sign = pathSignValue(project, path);
+    return Number.isInteger(sign) && particle.sign === sign;
+  }
+  if (selector.type === 'CommandMask') return (particle.commandMask & pathCommandMask(project, selector.commandMaskRefs)) !== 0;
+  return false;
+}
+
+export function matchingParticlePaths(project, cards, particle) {
+  return cards.filter(card => card.enabled !== false && card.path?.enabled
+    && Boolean(card.useGPU) === Boolean(particle.cparticleEnabled) && pathMatchesParticle(project, card.path, particle));
+}
+
+// 后继模板也属于运行时粒子集合，不能只枚举开启出生的卡片。
+export function gpuParticleTemplates(project) {
+  const children = project.deathRespawn?.enabled
+    ? (project.deathRespawn.stages || []).flatMap(stage => (stage.successors || [])
+      .map(successor => respawnTemplate(project, successor)).filter(Boolean)) : [];
+  return [...(project.emitters || []).filter(card => card.enabled !== false), ...children].filter(card => card.useGPU);
+}
+
 export function forceMatchesEmitter(project, command, card) {
   const s = command.selector || {};
   const sign = gpuSign(project, card);
@@ -319,14 +370,31 @@ export function forceMatchesEmitter(project, command, card) {
 
 export function pathConflicts(project, card) {
   if (card.useGPU) return (project.forceCommands || [])
-    .filter((c) => c.enabled !== false && forceMatchesEmitter(project, c, card))
+    .filter((c) => c.enabled !== false && (!card.path?.selector || card.path.selector.type === 'All'
+      || card.path.selector.type === 'CommandMask'
+      || gpuForceMayMatchSign(project, c, pathSignValue(project, card.path))))
     .map((c) => ({ id: c.id, label: c.label || c.name || c.force?.type || c.id }));
-  const dynamic = Object.keys(card.bindings || {}).some((key) => key === 'render.sign');
   return (project.commandQueues || []).flatMap((q) => (
-    dynamic || !q.signs?.length || q.signs.includes(Number(card.render?.sign))
+    !q.signs?.length || !card.path?.selector || card.path.selector.type === 'All' || q.signs.includes(pathSignValue(project, card.path))
       ? (q.commands || []).filter((c) => c.enabled !== false).map((c) => ({ id: c.id, label: `${q.name} / ${c.label || c.type}` }))
       : []
   ));
+}
+
+function gpuForceMayMatchSign(project, command, sign) {
+  const selector = command.selector || {};
+  const value = Number(project.signs?.find(item => item.id === selector.signRef)?.value || 0);
+  if (selector.type === 'SignEquals') return sign === value;
+  if (selector.type === 'SignMask') return (sign & Number(selector.signMask)) === (value & Number(selector.signMask));
+  return true;
+}
+
+export function scopedGpuForceSigns(project, command) {
+  const paths = (project.emitters || []).filter(card => card.enabled !== false && card.useGPU && commandMuted(card, command.id));
+  if (!paths.length) return null;
+  if (paths.some(card => !card.path?.selector || card.path.selector.type === 'All')) return [];
+  return [...new Set(gpuParticleTemplates(project).filter(card => forceMatchesEmitter(project, command, card)
+    && !paths.some(owner => pathMatchesParticle(project, owner.path, { sign: gpuSign(project, card), commandMask: pathCommandMask(project, card.gpu?.commandMaskRefs) }))).map(card => gpuSign(project, card)))];
 }
 
 export function commandMuted(card, id) {
@@ -355,8 +423,13 @@ export function collectPathErrors(project) {
   const errors = [];
   const resolver = createGeneratorBindingResolver(project.parameters);
   const active = (project.emitters || []).filter((c) => c.enabled !== false && c.path?.enabled);
+  for (const card of (project.emitters || []).filter(card => card.enabled !== false && !card.path?.enabled && card.path?.mutedCommandIds?.length)) {
+    errors.push(...validatePathSelector(project, card.path).map(message => `${card.name}: ${message}`));
+    errors.push(...pathBackendErrors(card.path, card.useGPU).map(message => `${card.name}: ${message}`));
+  }
   for (const card of active) {
     errors.push(...validateParticlePath(card.path).map((message) => `${card.name}: ${message}`));
+    errors.push(...validatePathSelector(project, card.path).map((message) => `${card.name}: ${message}`));
     errors.push(...pathBackendErrors(card.path, card.useGPU).map((message) => `${card.name}: ${message}`));
     for (const key of Object.keys(card.bindings || {}).filter(key => key.startsWith('path.'))) {
       const pointField = /^path\.points\.(\d+)\.(position|inHandle|outHandle)(?:\.([xyz]))?$/.exec(key);
@@ -369,29 +442,34 @@ export function collectPathErrors(project) {
       if (!['resolved', 'expression'].includes(binding.status)) errors.push(`${card.name}: ${key} 变量无效：${binding.message || binding.name}`);
     }
     const conflicts = pathConflicts(project, card).filter((c) => !commandMuted(card, c.id));
-    if (conflicts.length) errors.push(`${card.name}: 路径与 ${conflicts.map((c) => c.label).join('、')} 冲突，请确认停用作用于此发射器的命令`);
+    if (conflicts.length) errors.push(`${card.name}: 路径与 ${conflicts.map((c) => c.label).join('、')} 冲突，请确认停用作用于路径目标粒子的命令`);
   }
   if (active.length || (project.emitters || []).some((c) => c.path?.mutedCommandIds?.length)) {
     for (const item of [...(project.parameters?.variables || []), ...(project.parameters?.constants || [])]) {
-      if (/^(particleOwners|particlePath(?:Geometry|Slot|Built)?\d+)$/.test(item.name)) errors.push(`参数 ${item.name} 与路径生成成员重名，请重命名`);
+      if (/^particlePath(?:Geometry|Slot|Built)?\d+$/.test(item.name)) errors.push(`参数 ${item.name} 与路径生成成员重名，请重命名`);
     }
   }
   const scopedGpu = (project.emitters || []).some((c) => c.enabled !== false && c.useGPU && (c.path?.enabled || c.path?.mutedCommandIds?.length));
   if (scopedGpu) {
-    const cards = project.emitters.filter((c) => c.enabled !== false && c.useGPU);
-    if (cards.some((a, i) => cards.some((b, j) => i !== j && gpuSign(project, a) === gpuSign(project, b)))) {
-      errors.push('GPU 路径要求每个启用的 GPU 发射器使用独立 sign，避免路径或停用规则影响其他发射器');
-    }
+    const cards = gpuParticleTemplates(project);
     if (cards.some((c) => Object.keys(c.bindings || {}).some((key) => /sign|commandMask/.test(key)))) {
       errors.push('GPU 路径不能与动态 sign / commandMask 绑定组合；无法证明运行时粒子范围互斥');
     }
     if ((project.forceCommands || []).some((c) => c.enabled !== false && /^Source/.test(c.selector?.type))) {
       errors.push('GPU 路径不能与运行时 Source 选择器组合；Source ID 不等于编辑器发射器序号');
     }
-    const submissions = cards.filter((c) => c.path?.enabled).length + (project.forceCommands || [])
-      .filter((c) => c.enabled !== false).reduce((count, command) => count + cards.filter((c) => (
-        !commandMuted(c, command.id) && forceMatchesEmitter(project, command, c)
-      )).length, 0);
+    const commands = (project.forceCommands || []).filter(c => c.enabled !== false);
+    for (const command of commands) {
+      const signs = scopedGpuForceSigns(project, command);
+      if (signs?.some(sign => {
+        const paths = project.emitters.filter(owner => owner.enabled !== false && owner.useGPU && commandMuted(owner, command.id));
+        const matches = cards.filter(card => gpuSign(project, card) === sign).map(card => forceMatchesEmitter(project, command, card)
+          && !paths.some(owner => pathMatchesParticle(project, owner.path, { sign, commandMask: pathCommandMask(project, card.gpu?.commandMaskRefs) })));
+        return matches.some(Boolean) && matches.some(value => !value);
+      })) errors.push('GPU 路径停用范围中的相同 Sign 使用了不同 CommandMask，请为这些粒子设置不同 Sign');
+    }
+    const submissions = active.filter(c => c.useGPU).length + commands
+      .reduce((count, command) => count + (scopedGpuForceSigns(project, command)?.length ?? 1), 0);
     if (submissions > 125) errors.push('路径与分范围 GPU Command 超过 125 条；需为 API 内建物理预留 3 个槽位');
   }
   return errors;
@@ -402,8 +480,8 @@ export function pathWarnings(project) {
     `${card.name}: 路径接管粒子位置，初速度、重力和碰撞不参与路径运动；原配置保留`,
     ...(card.path.closed && card.path.progressMode === 'ARC_LENGTH'
       ? [`${card.name}: 当前 API 的闭合弧长表在最后采样点截断；参数均匀模式可完整经过接缝`] : []),
-    ...(Object.keys(card.bindings || {}).includes('render.sign')
-      ? [`${card.name}: sign 动态变化，保守停用所有 CPU 队列对该发射器的运动作用`] : [])
+    ...(card.path.selector?.type === 'SignEquals' ? [`${card.name}: 路径仅作用于 Sign = ${pathSignValue(project, card.path)} 的${card.useGPU ? 'GPU' : 'CPU'}粒子，包含死亡重生后继`] : []),
+    ...(card.path.selector?.type === 'CommandMask' ? [`${card.name}: 路径按选中的 commandMask 类别匹配 GPU 粒子，包含死亡重生后继`] : [])
   ]);
 }
 

@@ -1,5 +1,38 @@
 # Workspace Layout
 
+## Docked Editor Windows
+
+The active builder workspaces use `src/modules/workspace/docking-workspace.ts`
+and Dockview. The float action opens a separate same-origin
+`workspace-popout.html` window. Existing in-page floating groups from older
+layouts become separate windows when their headers are dragged beyond the
+main viewport. The desktop shell allows
+only that exact local URL to open as a sandboxed, resizable native child window.
+It can move outside the main window or to another monitor.
+
+Popouts reuse live editor nodes and project state. Closing the child window or
+using its dock-back action returns its panels to the main workspace. Themes,
+shared dropdown portals, numeric scrub rails and generator completion menus
+follow the owning document. Desktop reload and restart reopen saved child windows
+at their absolute screen coordinates and content size, including other monitors.
+Browser-only sessions retain an in-page floating fallback.
+
+Tab dragging uses a compact title preview. Tab insertion is indicated by a line;
+split targets use an outlined region and a placement label. A tab dropped beyond
+the current window requests a native popout.
+
+With Vite running, `COO_TEST_URL` configures these browser checks:
+
+- `node apps/web/tests/workspace-popout.browser.cjs`
+- `node apps/electron/tests/workspace-popout.browser.cjs`
+- `node apps/electron/tests/workspace-persistence.browser.cjs`
+
+The persistence check uses sandboxed Electron windows and the real preferences
+file, restarting a local frontend proxy on a new port. Set `COO_TEST_PRODUCTION=1`
+to exercise the full Python backend and production build instead.
+
+The older free-position layout described below remains separate from Dockview.
+
 The shared workspace system keeps layout data separate from particle project
 files. The default mode uses the existing editor grid and splitters unchanged.
 Canvas mode manages the registered windows with viewport coordinates below the
@@ -24,6 +57,19 @@ and event contracts. Preview resizing sends `coo-workspace-resize` for legacy
 renderers that otherwise listen only to browser resize events.
 
 ## Persistence
+
+Dockview layouts use `coo-docking-workspace-v2:<editor>` in localStorage as a
+synchronous cache, backed by the desktop shell's `preferences.json`. Both the
+shell and standalone editor documents hydrate this cache before mounting editors,
+so changing the backend port on restart does not reset layouts. Existing cached
+layouts migrate to the desktop store and take precedence on same-origin reloads.
+Layout changes save after a short debounce; page exit and workspace destruction
+flush pending changes before Dockview disposes its panels.
+Main-window exit snapshots external groups before Dockview closes the child
+windows and temporarily returns their panels to the grid. Intermediate restoration
+and shutdown layouts are not saved. Explicit child-window close or dock-back still
+updates the saved layout. Native bounds are reapplied after the target monitor's
+DPI is available.
 
 `coo-window-workspaces-v1` contains named presets, the active preset ID, and
 current layouts keyed by editor. Moving windows updates the draft, not the

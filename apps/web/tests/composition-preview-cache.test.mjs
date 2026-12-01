@@ -831,6 +831,18 @@ test('GPU preview keeps an unconfigured CParticle lifecycle static', () => {
   assert.match(mainSource, /float textureProgress = clamp\(lifecycleAge \/ lifecycleLifetime, 0\.0, 1\.0\);/);
 });
 
+test('a CParticle appearance curve does not opt a Composition particle into finite lifetime', () => {
+  const { card, leaf } = createGpuShapeCard({ particleInit: [
+    { target: 'alphaCurve', expr: 'CParticleCurve.linear(1.0, 0.0)' }
+  ] });
+  const { app, attributes } = prepareGpuParticlePathHarness(card, leaf);
+  app.updatePreviewGeometry(app.previewBasePoints, app.previewOwners);
+  assert.ok(app.previewGpuAlphaCurves[0], 'fixture supplies an appearance curve');
+  assert.deepEqual(Array.from(app.previewGpuLifecycleFlags), [0]);
+  assert.equal(app.configurePreviewGpuParticlePath(), true);
+  assert.ok(attributes.aGpuLifecycle.array[1] < 0, 'negative lifetime leaves the shader age fixed');
+});
+
 test('CParticle color curves keep non-unit RGB channels on CPU and GPU', () => {
   const { card, leaf } = createGpuShapeCard({
     particleInit: [{
@@ -1517,7 +1529,7 @@ test('GPU lifecycle advancement is isolated per particle', () => {
   assert.equal(app.previewGpuHasLifecycleData, true);
   assert.deepEqual(Array.from(app.previewGpuLifecycleFlags), [0, 1]);
   assert.equal(app.configurePreviewGpuParticlePath(), true);
-  assert.deepEqual(Array.from(attributes.aGpuLifecycle.array), [0, -100, 7, 40]);
+  assert.deepEqual(Array.from(attributes.aGpuLifecycle.array), [0, -2147483648, 7, 40]);
   assert.match(mainSource, /aGpuLifecycle\.y > 0\.0 && uGpuPreviewHasLifecycle == 1/);
   assert.match(mainSource, /float textureProgress = clamp\(lifecycleAge \/ lifecycleLifetime, 0\.0, 1\.0\);/);
 });

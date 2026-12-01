@@ -36,8 +36,8 @@ The Electron shell is in `apps/electron`. It starts the Python backend, waits fo
 `/api/health`, then opens the local app in a native Electron window.
 Electron 43 requires Node.js 22.12 or newer.
 
-The window launches into the project index. New projects choose an editor type,
-and opened JSON files are routed to the matching editor. Native menus provide
+The desktop window opens the project workspace. Independent projects and older
+JSON files still open in their matching editor. Native menus provide
 project new/open/save/save-as, Kotlin export, recent files, plugins, reload,
 DevTools, zoom, and fullscreen controls.
 
@@ -57,6 +57,16 @@ npm run dev
 ```
 
 `pnpm install` / `pnpm run dev` also works.
+
+## 项目工作区
+
+在桌面端打开一个 Java / Kotlin 项目根目录，再绑定模块和根包名。如果工作区根目录已有 `src/main/kotlin` 或 `src/main/java`，可直接选择「绑定主模块」，无需再次选择模块目录；Kotlin 仍导出到根目录的 `src/main/kotlin`。每次只打开一个工作区；通过「文件 → 打开工作区」可以换到另一个项目根目录，「文件 → 独立项目」保留原有入口，Shader 仅在独立模式下创建。
+
+项目树按模块、`src/main/kotlin` 和包层级显示。右键包可以创建子包、Emitter (`.cpe`)、Composition (`.cpc`) 或 PointsBuilder (`.cpb`)。拖动树右侧的分隔线可调整宽度，宽度会在下次启动时恢复。
+
+例如，`common` 模块的 `cn.coostack.effects.Wave` 存在 `particle-tools/common/cn/coostack/effects/Wave.cpe`，编辑时自动保存。手动导出 Kotlin 才会写入 `common/src/main/kotlin/cn/coostack/effects/Wave.kt`；目标不存在时会创建目录和文件。
+
+项目树的「导出全部 Kotlin」会导出所有已绑定模块的工具项目。遇到已有 `.kt` 时，可以覆盖当前文件、覆盖本批次全部冲突、跳过，或停止余下导出。Windows 安装包会注册 `.cp`、`.cpe`、`.cpc`、`.cpb` 文件关联；通用 `.cp` 按内容选择编辑器。
 
 ## Windows 安装包
 

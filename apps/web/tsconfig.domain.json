@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": [],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": false
+  },
+  "include": [
+    "src/modules/pointsbuilder/editor/bezier-sampling.ts",
+    "src/modules/pointsbuilder/editor/point-selection.ts",
+    "src/modules/composition/editor/translation.ts",
+    "src/modules/composition/editor/move-preview.ts",
+    "src/modules/composition/editor/theme.ts",
+    "src/modules/composition/editor/vector_value_utils.ts",
+    "src/modules/workspace/workspace-geometry.ts",
+    "src/utils/number.ts",
+    "src/utils/string.ts"
+  ]
+}

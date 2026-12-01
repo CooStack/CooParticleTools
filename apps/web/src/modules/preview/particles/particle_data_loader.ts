@@ -12,12 +12,7 @@
  */
 
 import type { Texture } from "three";
-
-interface ParticleDataDefinition {
-    name?: string;
-    displayName?: string;
-    textures?: string[];
-}
+import { loadParticleCatalog, type ParticleDefinition } from "./particle-catalog.ts";
 
 export interface ParticleDataEntry {
     name: string;
@@ -33,16 +28,13 @@ export interface ParticleDataEntry {
     textureLoadOk: boolean;
 }
 
-const PARTICLE_DATA_INDEX_URL = "assets/particles/data/index.json";
-const PARTICLE_DATA_BASE_URL = "assets/particles/data/";
-
 /** @type {Map<string, ParticleDataEntry>} name -> entry */
 const particleDataCache = new Map<string, ParticleDataEntry>();
 let loadPromise: Promise<void> | null = null;
 let loaded = false;
 const onReadyCallbacks: Array<() => void> = [];
 
-function createEntry(json: ParticleDataDefinition): ParticleDataEntry {
+function createEntry(json: ParticleDefinition): ParticleDataEntry {
     const textures = Array.isArray(json.textures) ? json.textures : [];
     return {
         name: String(json.name || ""),
@@ -162,33 +154,8 @@ export async function loadAllParticleData(options: { lazyAtlases?: boolean } = {
     if (loadPromise) return loadPromise;
 
     loadPromise = (async () => {
-        const base = getBasePath();
         try {
-            const indexResp = await fetch(base + PARTICLE_DATA_INDEX_URL);
-            if (!indexResp.ok) {
-                console.warn("particle data index not found:", indexResp.status);
-                loaded = true;
-                return;
-            }
-            const fileList = await indexResp.json();
-            if (!Array.isArray(fileList)) { loaded = true; return; }
-
-            const promises = fileList.map(async (filename) => {
-                try {
-                    const resp = await fetch(base + PARTICLE_DATA_BASE_URL + filename);
-                    if (!resp.ok) return null;
-                    const json = await resp.json();
-                    if (!json || !json.name) return null;
-                    return json;
-                } catch (e) {
-                    console.warn("load particle data failed:", filename, e);
-                    return null;
-                }
-            });
-
-            const results = await Promise.all(promises);
-            for (const json of results) {
-                if (!json) continue;
+            for (const json of await loadParticleCatalog(getBasePath())) {
                 const entry = createEntry(json);
                 particleDataCache.set(entry.name, entry);
                 if (!options.lazyAtlases) {

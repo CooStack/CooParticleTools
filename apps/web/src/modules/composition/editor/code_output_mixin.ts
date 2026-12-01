@@ -1,3 +1,5 @@
+import { editorWorkspaceProjectPath, tryExportWorkspaceKotlin } from "../../../services/shell/workspace-kotlin.js";
+
 export function installCodeOutputMethods(CompositionBuilderApp, deps = {}) {
     const {
         sanitizeKotlinClassName,
@@ -27,13 +29,19 @@ export function installCodeOutputMethods(CompositionBuilderApp, deps = {}) {
 
         generateCodeAndRender(force = false) {
             if (!force && !this.state.settings.realtimeCode) return;
-            this.currentKotlin = this.generateKotlin();
-            this.renderKotlin(this.currentKotlin);
+            try {
+                this.currentKotlin = this.generateKotlin();
+                this.renderKotlin(this.currentKotlin);
+            } catch (error) {
+                this.currentKotlin = "";
+                if (this.dom.kotlinOut) this.dom.kotlinOut.textContent = error?.message || String(error);
+            }
         }
 
         async copyCode() {
-            if (!this.currentKotlin) this.generateCodeAndRender(true);
+            this.generateCodeAndRender(true);
             const text = this.currentKotlin || "";
+            if (!text) return;
             try {
                 if (navigator.clipboard?.writeText) {
                     await navigator.clipboard.writeText(text);
@@ -52,7 +60,21 @@ export function installCodeOutputMethods(CompositionBuilderApp, deps = {}) {
         }
 
         async downloadCode() {
-            if (!this.currentKotlin) this.generateCodeAndRender(true);
+            try {
+                const exported = await tryExportWorkspaceKotlin(editorWorkspaceProjectPath(), (target) => this.generateKotlin(target));
+                if (exported) {
+                    this.showToast(`已导出 ${exported.filePath}`, "success");
+                    return;
+                }
+            } catch (error) {
+                this.showToast(`导出失败: ${error?.message || error}`, "error");
+                return;
+            }
+            this.generateCodeAndRender(true);
+            if (!this.currentKotlin) {
+                this.showToast(this.dom.kotlinOut?.textContent || "无法生成 Kotlin", "error");
+                return;
+            }
             const cls = sanitizeKotlinClassName(this.state.projectName || "NewComposition");
             const filename = `${sanitizeFileBase(cls) || "NewComposition"}.kt`;
             const result = await this.saveTextWithPicker({

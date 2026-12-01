@@ -22,6 +22,25 @@
 .wl-window-frame { display: none; position: fixed; left: var(--wl-x); top: var(--wl-y); width: var(--wl-width); height: var(--wl-height); z-index: var(--wl-z); pointer-events: none; }
 .wl-canvas-mode .wl-window-frame:not([hidden]) { display: block; }
 .wl-drag-handle { cursor: grab; touch-action: none; user-select: none; }
+.wl-window-header.wl-drag-handle { display: flex; align-items: center; gap: 8px; padding: 6px 10px; flex-shrink: 0; }
+.wl-dock-target { position: fixed; z-index: 1100; pointer-events: none; border: 2px solid var(--accent); border-radius: var(--radius); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.wl-dock-target[hidden] { display: none; }
+
+/* Keep docked windows in flow when a single sibling is detached. */
+.generator-page.wl-detached-objects { --wl-left-track: 0px; --wl-left-gap: 0px; }
+.generator-page.wl-detached-inspector { --wl-right-track: 0px; --wl-right-gap: 0px; }
+.generator-page.wl-canvas-mode .generator-workspace {
+    grid-template-columns: var(--wl-left-track, minmax(220px, var(--left-panel-width, 340px))) var(--wl-left-gap, 16px) minmax(0, 1fr) var(--wl-right-gap, 16px) var(--wl-right-track, minmax(260px, var(--right-panel-width, 480px))) !important;
+}
+.generator-page.wl-detached-preview .generator-workspace {
+    grid-template-columns: var(--wl-left-track, minmax(0, 1fr)) var(--wl-left-gap, 16px) 0px var(--wl-right-gap, 16px) var(--wl-right-track, minmax(0, 1fr)) !important;
+}
+#app.wl-detached-objects #editorResizer { display: none; }
+#app.wl-detached-inspector .preview-workbench,
+#app.wl-detached-preview .preview-workbench { grid-template-columns: minmax(0, 1fr) !important; }
+#app.wl-detached-inspector #inspectorResizer,
+#app.wl-detached-preview #inspectorResizer { display: none; }
+#app.wl-detached-preview #compositionInspector:not(.wl-floating) { grid-column: 1; }
 
 /* Geometry is independent of each editor's default grid, without reparenting live canvases. */
 .wl-canvas-mode .wl-floating,

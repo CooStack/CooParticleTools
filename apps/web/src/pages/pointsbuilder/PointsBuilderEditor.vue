@@ -1,38 +1,42 @@
 <script setup lang="ts">
+import '../../assets/styles/managed-workspace-editor.css';
+
 withDefaults(defineProps<{ composition?: boolean }>(), { composition: false });
+
+const params = new URLSearchParams(window.location.search);
+const managedWorkspace = params.get('managedWorkspace') === '1';
+const emitter = params.get('pointsBuilderContext') === 'generator';
 </script>
 
 <template>
-<div id="app">
-    <header class="topbar">
-        <div class="topbar-left">
+<div id="app" :data-managed-workspace="managedWorkspace || undefined">
+    <header class="topbar workspace-editor-toolbar">
+        <div class="topbar-left workspace-editor-identity">
             <a v-if="composition" id="btnBackComposition" class="btn" href="javascript:void(0)">返回 CompositionBuilder</a>
-            <template v-else>
-                <a id="btnPointsBuilderHome" class="btn" href="./index.html">项目</a>
-                <a id="btnPointsBuilderEmitterReturn" class="btn" href="javascript:void(0)" style="display:none">返回 EmitterGenerator</a>
-            </template>
+            <a v-else-if="emitter" id="btnPointsBuilderEmitterReturn" class="btn" href="javascript:void(0)">返回 EmitterGenerator</a>
+            <a v-else-if="!managedWorkspace" id="btnPointsBuilderHome" class="btn" href="./index.html" data-spa-route="workbench">项目</a>
             <div class="brand">
-                <div class="brand-title">PointsBuilder 可视化构建器</div>
+                <div class="brand-title workspace-editor-title">PointsBuilder 可视化构建器</div>
                 <div v-if="composition" class="brand-sub">卡片编辑 / Three.js 预览 / 共享预设与设置</div>
                 <div v-else class="brand-sub">卡片编辑 / Three.js 预览 / Kotlin 导出</div>
             </div>
         </div>
 
-        <div v-if="composition" class="topbar-tools">
+        <div v-if="composition" class="topbar-tools workspace-editor-actions">
             <button id="btnSnapTools" class="btn tool-btn" type="button" title="选择启用的吸附模式" aria-haspopup="dialog" aria-expanded="false" aria-controls="snapToolsPopover">吸附工具</button>
             <button id="btnSnapRenderSettings" class="btn tool-btn" title="吸附渲染设置">吸附渲染</button>
             <button id="btnLocalRotate" class="btn tool-btn" title="本地旋转：先选卡片，再点锚点并拖动旋转">本地旋转</button>
         </div>
 
-        <div class="topbar-right">
+        <div class="topbar-right workspace-editor-actions">
             <button id="btnHotkeys" class="btn">设置</button>
             <button id="btnFullscreen" class="btn">预览全屏</button>
             <button id="btnResetCamera" class="btn">重置镜头</button>
 
-            <span class="sep"></span>
+            <span v-show="!managedWorkspace" class="sep"></span>
 
-            <button id="btnSaveJson" class="btn">导出 JSON</button>
-            <button id="btnLoadJson" class="btn">导入 JSON</button>
+            <button v-show="!managedWorkspace" id="btnSaveJson" class="btn">导出 JSON</button>
+            <button v-show="!managedWorkspace" id="btnLoadJson" class="btn">导入 JSON</button>
             <div class="topbar-menu">
                 <button class="btn topbar-menu-trigger" type="button">预设 ▾</button>
                 <div class="topbar-submenu">
@@ -347,6 +351,7 @@ withDefaults(defineProps<{ composition?: boolean }>(), { composition: false });
                 <div class="panel-actions">
                     <button id="btnCopyKotlin2" class="btn">复制</button>
                     <button id="btnExportKotlin2" class="btn primary">重新生成</button>
+                    <button id="btnDownloadKotlin" class="btn">导出 Kotlin</button>
                 </div>
 
                 <div class="panel-footnote">

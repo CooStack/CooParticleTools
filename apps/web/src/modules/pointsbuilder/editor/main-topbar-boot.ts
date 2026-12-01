@@ -1,7 +1,11 @@
+import { editorWorkspaceProjectPath, tryExportWorkspaceKotlin } from "../../../services/shell/workspace-kotlin.js";
+import { generatePointsWorkspaceKotlin } from "./workspace-codegen.ts";
+
 export function initTopbarAndBoot(ctx = {}) {
     const {
         btnExportKotlin,
         btnExportKotlin2,
+        btnDownloadKotlin,
         btnToggleKotlin,
         btnCopyKotlin,
         btnCopyKotlin2,
@@ -490,7 +494,18 @@ export function initTopbarAndBoot(ctx = {}) {
         navigator.clipboard?.writeText(text);
     }
 
-    function doDownloadKotlin() {
+    async function doDownloadKotlin() {
+        try {
+            const exported = await tryExportWorkspaceKotlin(editorWorkspaceProjectPath(), (target) =>
+                generatePointsWorkspaceKotlin(getState(), target, getKotlinEndMode()));
+            if (exported) {
+                showToast(`已导出 ${exported.filePath}`, "success");
+                return;
+            }
+        } catch (error) {
+            showToast(`导出失败: ${error?.message || error}`, "error");
+            return;
+        }
         const text = getKotlinRaw() || emitKotlin();
         if (!getKotlinRaw()) setKotlinOut(text);
         const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
@@ -503,6 +518,7 @@ export function initTopbarAndBoot(ctx = {}) {
 
     btnExportKotlin?.addEventListener("click", doExportKotlin);
     btnExportKotlin2?.addEventListener("click", doExportKotlin);
+    btnDownloadKotlin?.addEventListener("click", doDownloadKotlin);
     btnToggleKotlin?.addEventListener("click", () => setKotlinHidden(!isKotlinHidden()));
     btnCopyKotlin?.addEventListener("click", doCopyKotlin);
     btnCopyKotlin2?.addEventListener("click", doCopyKotlin);

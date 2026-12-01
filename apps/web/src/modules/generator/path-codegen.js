@@ -1,4 +1,4 @@
-import { commandMuted, forceMatchesEmitter, gpuSign } from './path.js';
+import { commandMuted, scopedGpuForceSigns, pathSignValue } from './path.js';
 
 export function hasPathScope(project) {
   return project.emitters.some((c) => c.enabled !== false && (c.path?.enabled || c.path?.mutedCommandIds?.length));
@@ -29,7 +29,7 @@ function double(n) {
 
 export function emitPathDeclarations(project, vectorType, expressionsFor = () => ({})) {
   if (!hasPathScope(project)) return '';
-  const lines = ['private val particleOwners = WeakHashMap<ControlableParticleData, Int>()'];
+  const lines = [];
   const cards = project.emitters.filter((c) => c.enabled !== false);
   const parameterNames = new Set([...(project.parameters?.variables || []), ...(project.parameters?.constants || [])].map(item => item.name));
   cards.forEach((card, index) => {
@@ -77,7 +77,7 @@ ${usesProgress ? `    val progress = (tick.toDouble() / ${double(Math.max(1, Num
 ${dynamicPoints ? `        it.definition.setPoints(${pointsName})\n` : ''}    }
 }`);
   });
-  lines.push('override fun stop() {', '    super.stop()', '    particleOwners.clear()');
+  lines.push('override fun stop() {', '    super.stop()');
   cards.forEach((card, index) => {
     if (!card.path.enabled) return;
     const n = index + 1;
@@ -90,14 +90,12 @@ ${dynamicPoints ? `        it.definition.setPoints(${pointsName})\n` : ''}    }
 
 export function cpuCommandScope(project, command) {
   const excluded = project.emitters.filter((c) => c.enabled !== false)
-    .flatMap((card, i) => !card.useGPU && commandMuted(card, command.id) ? [i + 1] : []);
-  return excluded.map((i) => `particleOwners[data] != ${i}`).join(' && ');
+    .filter(card => !card.useGPU && commandMuted(card, command.id));
+  if (excluded.some(card => !card.path.selector || card.path.selector.type === 'All')) return 'false';
+  return [...new Set(excluded.map(card => pathSignValue(project, card.path)))].map(sign => `data.sign != ${sign}`).join(' && ');
 }
 
 export function scopedGpuForceLines(project, command, force) {
-  const scoped = project.emitters.some((c) => c.enabled !== false && c.useGPU && (c.path?.enabled || c.path?.mutedCommandIds?.length));
-  if (!scoped) return null;
-  return project.emitters.filter((c) => c.enabled !== false && c.useGPU
-    && !commandMuted(c, command.id) && forceMatchesEmitter(project, command, c))
-    .map((c) => `    sink.submit(${force}, CParticleSelector.SignEquals(${gpuSign(project, c)}))`);
+  const signs = scopedGpuForceSigns(project, command);
+  return signs === null ? null : signs.map(sign => `    sink.submit(${force}, CParticleSelector.SignEquals(${sign}))`);
 }

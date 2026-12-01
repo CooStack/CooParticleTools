@@ -73,6 +73,7 @@
    */
   --app-chrome-h: 0px;
   --app-vh: calc(100vh - var(--app-chrome-h));
+  --workspace-toolbar-height: 40px;
 
   /* Typography */
   --font-sans: "IBM Plex Sans", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB",

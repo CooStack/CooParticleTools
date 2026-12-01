@@ -217,7 +217,8 @@ test('Composition card and child-node preset windows expose global preset manage
 test('Legacy project iframe sends context without forwarding the load event as a window', async () => {
   const source = await readFile(new URL('../src/components/EditorPageFrame.vue', import.meta.url), 'utf8');
   assert.match(source, /@load="handleFrameLoad"/);
-  assert.match(source, /function handleFrameLoad\(\)\s*\{\s*const frameDocument = frameRef\.value\?\.contentDocument;\s*if \(frameDocument\?\.body\?\.dataset\.editorDocument\s*&& frameDocument\.documentElement\.dataset\.editorReady !== 'true'\) return;\s*sendProjectContextToFrame\(\);/);
+  assert.match(source, /function handleFrameLoad\(\)[\s\S]*?editorReady !== 'true'\) return;\s*runtimeReady\.value = true;\s*sendProjectContextToFrame\(\);/);
+  assert.match(source, /async function saveIndexedProject\(\)\s*\{\s*if \(!runtimeReady\.value\) return true;/);
   assert.match(source, /if \(type === 'coo-editor-ready'\) \{\s*if \(event\.source === frameRef\.value\?\.contentWindow\) handleFrameLoad\(\);\s*return;/);
 });
 

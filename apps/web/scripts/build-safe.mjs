@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { cp, mkdir, readdir, rm, access } from 'node:fs/promises';
+import { cp, mkdir, readdir, rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import process from 'node:process';
@@ -50,7 +50,6 @@ async function pruneDistRoot() {
   const entries = await readdir(distDir, { withFileTypes: true });
 
   for (const entry of entries) {
-    if (entry.name === 'legacy') continue;
     await rm(path.join(distDir, entry.name), { recursive: true, force: true });
   }
 }
@@ -65,29 +64,6 @@ async function syncTempToDist() {
   }
 }
 
-async function pruneStaleLegacyFiles(relative = 'legacy') {
-  const target = path.resolve(distDir, relative);
-  if (!target.startsWith(`${distDir}${path.sep}`)) throw new Error('Invalid output cleanup path.');
-  const entries = await readdir(target, { withFileTypes: true }).catch(error => {
-    if (error.code === 'ENOENT') return [];
-    throw error;
-  });
-  for (const entry of entries) {
-    const child = path.join(relative, entry.name);
-    if (entry.isDirectory()) {
-      await pruneStaleLegacyFiles(child);
-      continue;
-    }
-    try {
-      await access(path.join(tempDir, child));
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
-      // Remove obsolete files, not the directory Windows may have open.
-      await rm(path.join(distDir, child), { force: true });
-    }
-  }
-}
-
 async function main() {
   const extraArgs = process.argv.slice(2);
   await removeTempDir();
@@ -96,9 +72,8 @@ async function main() {
     console.log('[build-safe] Building to temporary output...');
     await runViteBuild(extraArgs);
 
-    console.log('[build-safe] Refreshing dist (preserving dist/legacy to avoid Windows EPERM during emptyDir)...');
+    console.log('[build-safe] Refreshing dist...');
     await pruneDistRoot();
-    await pruneStaleLegacyFiles();
     await syncTempToDist();
     console.log('[build-safe] Build output synced to dist.');
   } finally {

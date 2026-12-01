@@ -1,4 +1,6 @@
 import { analyzeGeneratorExpression } from './expression-runtime.js';
+import { vectorKotlinOperand } from './typed-expression.js';
+import { generatorVectorConversionTarget } from './parameter-values.ts';
 
 const GENERATOR_TYPE_DEFINITIONS = [
   { type: 'Int', aliases: ['int'], inputs: ['int'], category: 'numeric', defaultValue: 0, literal: 'int' },
@@ -267,6 +269,10 @@ export function createGeneratorBindingResolver(parameters = {}) {
       }
 
       const type = String(value.type || '');
+      const conversion = generatorVectorConversionTarget(type, expectedGeneratorTypes(expectedTypes));
+      if (conversion) {
+        return { status: 'resolved', name, value: { ...value, type: conversion }, type: conversion, kotlin: vectorKotlinOperand(type, name, conversion) };
+      }
       if (!acceptsGeneratorType(type, expectedTypes)) {
         return { status: 'type_mismatch', name, value, type };
       }
@@ -280,6 +286,7 @@ export function createGeneratorBindingResolver(parameters = {}) {
 
 function acceptsGeneratorType(type, expectedTypes) {
   if (!expectedTypes) return true;
+  if (generatorVectorConversionTarget(type, expectedGeneratorTypes(expectedTypes))) return true;
   return expectedGeneratorTypes(expectedTypes).some((expectedType) => (
     type === expectedType || type === 'Int' && expectedType === 'Double'
   ));

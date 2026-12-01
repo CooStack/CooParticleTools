@@ -22,6 +22,13 @@
         </section>
 
         <section class="generator-settings-panel">
+          <h3>碰撞块吸附</h3>
+          <label class="generator-settings-row"><span>位移步长</span><NumericInput v-model="project.settings.collisionMoveSnap" :min="0.000001" :max="1000" :step="0.05" aria-label="碰撞块位移步长" /></label>
+          <label class="generator-settings-row"><span>旋转步长（度）</span><NumericInput v-model="project.settings.collisionAngleSnap" :min="0.000001" :max="360" :step="1" aria-label="碰撞块旋转步长" /></label>
+          <label class="generator-settings-row"><span>缩放步长</span><NumericInput v-model="project.settings.collisionScaleSnap" :min="0.000001" :max="1000" :step="0.025" aria-label="碰撞块缩放步长" /></label>
+        </section>
+
+        <section class="generator-settings-panel">
           <h3>显示</h3>
           <label class="generator-settings-row"><span>视口工具背景不透明度 %</span><NumericInput v-model="project.settings.viewportToolbarOpacity" :min="25" :max="100" :step="1" aria-label="视口工具背景不透明度" /></label>
           <label class="generator-settings-row"><span>主题</span><select :value="activeTheme" class="input" @change="$emit('update-theme', $event.target.value)"><template v-for="group in themeGroups" :key="group.name"><optgroup v-if="group.name" :label="group.name"><option v-for="theme in group.items" :key="theme.id" :value="theme.id">{{ theme.label }}</option></optgroup><option v-for="theme in group.name ? [] : group.items" :key="theme.id" :value="theme.id">{{ theme.label }}</option></template></select></label>

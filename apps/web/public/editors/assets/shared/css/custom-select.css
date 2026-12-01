@@ -11,6 +11,15 @@
  * glass-theme.css then adds the lens rim on top.
  */
 
+[data-theme="light-1"] {
+    --input-bg: #ffffff;
+    --input-bg-focus: #ffffff;
+    --btn-bg: var(--card, #ffffff);
+    --btn-bg-hover: var(--panel2, #edf2f7);
+    --card2: #edf2f7;
+    color-scheme: light;
+}
+
 .cp-select {
     position: relative;
     display: inline-flex;

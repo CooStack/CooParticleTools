@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { installUtilsGlobal } from "../../editor-host/utils-global.ts";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { installCompositionTreeMethods } from "./composition_tree_mixin.ts";
 import { renderVectorInput } from "../../controls/vector-input.ts";
@@ -125,8 +126,7 @@ import {
     collectCompositionBuilderInstanceRegistry
 } from "../../pointsbuilder/editor/instance-registry.ts";
 
-const U = globalThis.Utils;
-if (!U) throw new Error("Utils 未加载：请先加载 points_builder/utils.js");
+const U = installUtilsGlobal();
 
 const EXPORTED_SIG_KEY = "cb_export_sig_v1";
 const CPB_PREFIX = "cpb_";
@@ -764,8 +764,8 @@ const {
 } = builderTools;
 
 class CompositionBuilderApp {
-    constructor() {
-        this.state = loadCompositionStateFromStorage(localStorage);
+    constructor(state = loadCompositionStateFromStorage(localStorage)) {
+        this.state = state;
         this.selectedCardIds = new Set();
         this.focusedCardId = this.state.cards[0]?.id || null;
         if (this.focusedCardId) this.selectedCardIds.add(this.focusedCardId);
@@ -924,7 +924,7 @@ class CompositionBuilderApp {
             this.showCParticleConflict("GPU 粒子配置需要处理", startupCParticleConflict);
         }
         this._particleDataFns = { calcTextureFrame, getParticleDataByName, ensureParticleAtlas };
-        setBasePath("../../../editors/assets/composition_builder/js");
+        setBasePath(`${import.meta.env.BASE_URL}editors/`);
         loadAllParticleData({ lazyAtlases: true }).then(() => {
             this.renderCards();
             if (typeof this.clearPreviewRenderCache === "function") {
@@ -1231,10 +1231,12 @@ class CompositionBuilderApp {
 
         this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-        this.renderer.setSize(width, height);
+        this.renderer.setSize(width, height, false);
         this.renderer.setClearColor(0x0b1017, 1);
         host.innerHTML = "";
         host.appendChild(this.renderer.domElement);
+        this.previewResizeObserver = new ResizeObserver(() => this.resizePreview());
+        this.previewResizeObserver.observe(host);
 
         this.controls = new OrbitControls(this.camera, this.renderer.domElement);
         this.controls.enableDamping = true;
@@ -1663,8 +1665,10 @@ class CompositionBuilderApp {
         this.dom.btnCardEditorTab?.setAttribute("aria-selected", String(!showProject));
         this.dom.btnProjectEditorTab?.setAttribute("tabindex", showProject ? "0" : "-1");
         this.dom.btnCardEditorTab?.setAttribute("tabindex", showProject ? "-1" : "0");
-        this.dom.projectSection?.setAttribute("aria-hidden", String(!showProject));
-        this.dom.cardsRoot?.setAttribute("aria-hidden", String(showProject));
+        for (const [panel, hidden] of [[this.dom.projectSection, !showProject], [this.dom.cardsRoot, showProject]]) {
+            if (panel?.classList.contains("coo-docked-content")) panel.removeAttribute("aria-hidden");
+            else panel?.setAttribute("aria-hidden", String(hidden));
+        }
         this.syncCompositionMove?.();
         requestAnimationFrame(() => this.onResize());
     }
@@ -2276,6 +2280,23 @@ class CompositionBuilderApp {
     syncProjectInspector() {
         publishCompositionProject(this as unknown as ProjectHost);
         this.refreshCodeEditors();
+    }
+
+    updateTickActions(actions) {
+        this.pushHistory();
+        this.state.tickActions = actions;
+        this.afterStructureMutate({ rerenderProject: false, rerenderCards: false, rebuildPreview: true });
+        this.syncProjectInspector();
+        this.saveStateNow();
+    }
+
+    migrateDisplayActions(actions) {
+        this.pushHistory();
+        this.state.displayActions = [];
+        this.state.tickActions = actions;
+        this.afterStructureMutate({ rerenderProject: false, rerenderCards: false, rebuildPreview: true });
+        this.syncProjectInspector();
+        this.saveStateNow();
     }
 
     projectMutation() {
@@ -4807,6 +4828,8 @@ class CompositionBuilderApp {
     }
 
     saveStateNow() {
+        clearTimeout(this.saveTimer);
+        this.saveTimer = 0;
         try {
             if (this.referenceSamplerMode) {
                 // The hidden sampler shares localStorage with the editor, but it
@@ -6555,7 +6578,9 @@ class CompositionBuilderApp {
         };
         const leafSettings = enabled && isLeaf ? `
             <div class="grid2">
-                <label class="field"><span>CParticle RenderLayer</span><select class="input" data-card-id="${cardId}"${pathAttr} ${isRootCard ? "data-card-field" : "data-tree-node-field"}="cparticleRenderLayer">${CPARTICLE_RENDER_LAYER_OPTIONS.map((layer) => `<option value="${layer}" ${target?.cparticleRenderLayer === layer ? "selected" : ""}>${layer}</option>`).join("")}</select></label>
+                ${this.renderParticlePreviewField("CParticle RenderLayer", "render",
+                    `data-card-id="${cardId}"${pathAttr} ${isRootCard ? "data-card-field" : "data-tree-node-field"}="cparticleRenderLayer"`,
+                    CPARTICLE_RENDER_LAYER_OPTIONS.map((layer) => `<option value="${layer}" ${target?.cparticleRenderLayer === layer ? "selected" : ""}>${layer}</option>`).join(""))}
                 <label class="chk"><input type="checkbox" data-card-id="${cardId}"${pathAttr} ${isRootCard ? "data-card-field" : "data-tree-node-field"}="randomAgePreTick" ${target?.randomAgePreTick === true ? "checked" : ""}/><span>每 Tick 随机动画帧</span></label>
             </div>` : "";
         const nestedShapeToggle = !isRootCard && isShape ? `
@@ -6719,10 +6744,7 @@ class CompositionBuilderApp {
         return `
             ${typeBlock}
             <div class="grid2">
-                <label class="field">
-                    <span>效果类型</span>
-                    <select class="input" data-card-id="${cardId}" data-tree-path="${tp}" data-tree-node-field="effectClass">${effectHtml}</select>
-                </label>
+                ${this.renderParticlePreviewField("效果类型", "effect", `data-card-id="${cardId}" data-tree-path="${tp}" data-tree-node-field="effectClass"`, effectHtml)}
                 <label class="field">
                     <span>贴图预览</span>
                     <span class="chk"><input type="checkbox" data-card-id="${cardId}" data-tree-path="${tp}" data-tree-node-field="useTexture" ${node.useTexture === false ? "" : "checked"}/>使用贴图</span>
@@ -7776,10 +7798,7 @@ class CompositionBuilderApp {
                 </div>
                 <div class="node-inspector-body">
                     <div class="inspector-fields">
-                        <label class="field">
-                            <span>效果类型</span>
-                            <select class="input" data-card-id="${card.id}" data-card-field="singleEffectClass">${effectOptions}</select>
-                        </label>
+                        ${this.renderParticlePreviewField("效果类型", "effect", `data-card-id="${card.id}" data-card-field="singleEffectClass"`, effectOptions)}
                         <label class="field">
                             <span>贴图预览</span>
                             <span class="chk"><input type="checkbox" data-card-id="${card.id}" data-card-field="singleUseTexture" ${card.singleUseTexture === false ? "" : "checked"}/>使用贴图</span>
@@ -7932,10 +7951,8 @@ class CompositionBuilderApp {
                                         ${this.getCardTypeOptionsHtml(card)}
                                     </select>
                                 </label>
-                                ${isCompositionLeafParticleType(card.dataType) ? `<label class="field">
-                                    <span>效果类型</span>
-                                    <select class="input" data-card-id="${card.id}" data-card-field="singleEffectClass">${effectOptions}</select>
-                                </label>
+                                ${isCompositionLeafParticleType(card.dataType) ? `
+                                ${this.renderParticlePreviewField("效果类型", "effect", `data-card-id="${card.id}" data-card-field="singleEffectClass"`, effectOptions)}
                                 <label class="field">
                                     <span>贴图预览</span>
                                     <span class="chk"><input type="checkbox" data-card-id="${card.id}" data-card-field="singleUseTexture" ${card.singleUseTexture === false ? "" : "checked"}/>使用贴图</span>
@@ -8221,6 +8238,20 @@ class CompositionBuilderApp {
                 ${body}
             </div>
         `;
+    }
+
+    renderParticlePreviewField(label, kind, attributes, options) {
+        const previewLabel = kind === "effect" ? "预览 Effect" : "预览 RenderType";
+        const icon = `${import.meta.env.BASE_URL}editors/assets/shared/icons/lucide/ellipsis.svg`;
+        return `<div class="field">
+            <span>${label}</span>
+            <div class="particle-preview-control">
+                <select class="input" data-shared-select aria-label="${label}" ${attributes}>${options}</select>
+                <button type="button" class="btn particle-preview-more" data-particle-preview="${kind}" aria-haspopup="dialog" aria-label="${previewLabel}" title="${previewLabel}">
+                    <span class="particle-preview-ellipsis" aria-hidden="true" style="mask-image: url('${icon}')"></span>
+                </button>
+            </div>
+        </div>`;
     }
 
     getEffectOptionsHtml(selected) {
@@ -10260,13 +10291,17 @@ class CompositionBuilderApp {
 
     onResize() {
         this.applySplitSizesFromSettings();
+        this.resizePreview();
+    }
+
+    resizePreview() {
         if (!this.renderer || !this.camera) return;
         const host = this.dom.threeHost;
         const width = Math.max(2, host.clientWidth || 2);
         const height = Math.max(2, host.clientHeight || 2);
         this.camera.aspect = width / height;
         this.camera.updateProjectionMatrix();
-        this.renderer.setSize(width, height);
+        this.renderer.setSize(width, height, false);
         this.previewSceneDirty = true;
     }
 
@@ -11191,6 +11226,7 @@ class CompositionBuilderApp {
     }
 
     onKeydown(e) {
+        if (e.target?.closest?.(".particle-gallery")) return;
         if (this.hotkeyCaptureActionId) {
             e.preventDefault();
             e.stopPropagation();
@@ -11437,7 +11473,7 @@ class CompositionBuilderApp {
             });
             try {
                 const current = new URLSearchParams(globalThis.location?.search || "");
-                for (const key of ["projectId", "projectType", "shellOpen", "shellNew"]) {
+                for (const key of ["projectId", "projectType", "shellOpen", "shellNew", "workspaceProject"]) {
                     const value = current.get(key);
                     if (value) q.set(key, value);
                 }
@@ -11447,6 +11483,14 @@ class CompositionBuilderApp {
         };
         const navigate = () => {
             const href = buildEditorHref();
+            const query = new URL(href, window.location.href).searchParams;
+            if (window.parent !== window && query.has("workspaceProject")) {
+                window.parent.postMessage({
+                    type: "coo-workspace-open-builder",
+                    query: Object.fromEntries(query)
+                }, window.location.origin);
+                return;
+            }
             // Let the host SPA change route. Navigating only this iframe leaves
             // Composition mounted and makes the editor appear as a second page.
             if (typeof window.__legacyNavigate === "function") {
@@ -13285,32 +13329,45 @@ installCompositionPresetMethods(CompositionBuilderApp, {
 });
 
 installCompositionTreeMethods(CompositionBuilderApp);
-const app = new CompositionBuilderApp();
-try {
-    const perfDebug = new URLSearchParams(globalThis?.location?.search || "").has("__perfDebug");
-    if (perfDebug) globalThis.__compositionBuilderApp = app;
-} catch {
-}
-app.init();
 
-window.addEventListener("coo-legacy-before-route-leave", () => {
-    app.flushAllDeferredExpressionRefreshes();
-    app.saveStateNow();
-});
-
-window.addEventListener("pagehide", () => {
-    app.flushAllDeferredExpressionRefreshes();
-    app.savePreferencesNow();
-});
-
-window.addEventListener("message", (event) => {
-    if (event.source !== window.parent) return;
-    if (event.origin && event.origin !== window.location.origin) return;
-    const command = event.data?.type === "coo-shell-command" ? event.data.command : null;
-    const commandType = String(command?.type || "");
-    if (commandType === "new-project") {
-        app.handleNewProjectClick();
-    } else if (commandType === "export-kotlin") {
-        app.downloadCode();
+export function generateCompositionWorkspaceKotlin(payload, target) {
+    const previousContext = builderNumericContextProvider;
+    try {
+        return new CompositionBuilderApp(normalizeStateShape(payload)).generateKotlin(target);
+    } finally {
+        builderNumericContextProvider = previousContext;
     }
-});
+}
+
+export function initCompositionEditor() {
+    const app = new CompositionBuilderApp();
+    try {
+        const perfDebug = new URLSearchParams(globalThis?.location?.search || "").has("__perfDebug");
+        if (perfDebug) globalThis.__compositionBuilderApp = app;
+    } catch {
+    }
+    app.init();
+
+    window.addEventListener("coo-legacy-before-route-leave", () => {
+        app.flushAllDeferredExpressionRefreshes();
+        app.saveStateNow();
+    });
+
+    window.addEventListener("pagehide", (event) => {
+        if (!event.persisted) app.previewResizeObserver?.disconnect();
+        app.flushAllDeferredExpressionRefreshes();
+        app.savePreferencesNow();
+    });
+
+    window.addEventListener("message", (event) => {
+        if (event.source !== window.parent) return;
+        if (event.origin && event.origin !== window.location.origin) return;
+        const command = event.data?.type === "coo-shell-command" ? event.data.command : null;
+        const commandType = String(command?.type || "");
+        if (commandType === "new-project") {
+            app.handleNewProjectClick();
+        } else if (commandType === "export-kotlin") {
+            app.downloadCode();
+        }
+    });
+}

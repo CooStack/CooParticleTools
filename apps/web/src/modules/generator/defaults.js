@@ -1,5 +1,11 @@
 import { clampNumber, createLifecycleCurve, normalizeLifecycleCurve } from './curves.js';
-import { normalizeParticlePath, syncPathFacing } from './path.js';
+import { normalizeDeathRespawn } from './death-respawn.js';
+import { normalizeParticlePath } from './path.js';
+import { isParticleScalePivot } from './render-options.js';
+import { normalizeEmitterPreviewMotion } from './emitter-preview-motion.js';
+import { COLLISION_SNAP_DEFAULTS, normalizePreviewCollisionBlock } from './preview-collision.js';
+import { normalizeSharedGpuSpace } from './shared-gpu-space.js';
+import { normalizeTickActions } from '../tick-actions.ts';
 import { createPointsBuilderProject, normalizePointsBuilderProject } from '../pointsbuilder/defaults.js';
 import { THEME_OPTIONS, normalizeThemeId } from '../theme/options.js';
 import {
@@ -576,6 +582,8 @@ export function createEmitterCard(overrides = {}) {
       effectClass: 'ControlableEndRodEffect',
       textureSheet: 'PARTICLE_SHEET_TRANSLUCENT',
       billboardMode: 'face_camera',
+      scalePivot: 'CENTER',
+      followMotion: false,
       axis: { x: 0, y: 1, z: 0 },
       scaleMode: 'xyz',
       baseScale: { x: 1, y: 1 },
@@ -752,6 +760,22 @@ export function normalizeGeneratorProject(raw = {}) {
     }))
     : [createCommandQueue()];
   const signs = normalizeCParticleSigns(base.signs);
+  for (const card of emitters) {
+    const selector = card.path.selector;
+    if (selector.type !== 'SignEquals' || selector.signRef || !Number.isInteger(selector.sign)
+      || selector.sign < -2147483648 || selector.sign > 2147483647) continue;
+    let sign = signs.find(item => item.value === selector.sign);
+    if (!sign) {
+      let id = `legacy_path_sign_${selector.sign}`;
+      while (signs.some(item => item.id === id)) id += '_';
+      let name = `path_sign_${selector.sign}`;
+      while (signs.some(item => item.name === name)) name += '_';
+      sign = { id, name, value: selector.sign };
+      signs.push(sign);
+    }
+    selector.signRef = sign.id;
+    delete selector.sign;
+  }
   const commandMasks = normalizeCParticleCommandMasks(base.commandMasks);
   const forceResources = normalizeCParticleForceResources(base.forceResources);
   const forceCommandSource = Array.isArray(base.forceCommands)
@@ -780,6 +804,7 @@ export function normalizeGeneratorProject(raw = {}) {
   const legacyDoTick = Array.isArray(base.doTickExpressions)
     ? base.doTickExpressions.filter(Boolean).join('\n')
     : '';
+  const refiner = Number(base.interpolator?.refiner ?? 1);
   const normalized = {
     ...base,
     schemaVersion: 14,
@@ -800,14 +825,26 @@ export function normalizeGeneratorProject(raw = {}) {
       mapping: base.kotlin?.mapping === 'yarn' ? 'yarn' : 'mojmap'
     },
     rootLifecycle: normalizeRootLifecycle(base.rootLifecycle),
+    interpolator: {
+      enabled: base.interpolator?.enabled === true,
+      refiner: Number.isFinite(refiner) ? Math.max(0.001, refiner) : 1
+    },
     parameters,
+    sharedGpuSpace: normalizeSharedGpuSpace(base.sharedGpuSpace),
     doTick: {
-      source: String(base.doTick?.source ?? legacyDoTick ?? '').replace(/\r\n/g, '\n').trim()
+      source: String(base.doTick?.source ?? legacyDoTick ?? '').replace(/\r\n/g, '\n').trim(),
+      actions: normalizeTickActions(base.doTick?.actions)
     },
     deathBehavior: {
       enabled: base.deathBehavior?.enabled !== false,
+      ...base.deathBehavior,
       mode: base.deathBehavior?.mode === 'respawn' ? 'respawn' : 'dissipate'
     },
+    deathRespawn: normalizeDeathRespawn(base.deathRespawn),
+    previewCollisionBlocks: Array.isArray(base.previewCollisionBlocks)
+      ? base.previewCollisionBlocks.filter(block => block && typeof block === 'object')
+        .map((block, index) => normalizePreviewCollisionBlock({ ...block, id: block.id || `block_${index + 1}` }))
+      : [],
     settings: {
       ...base.settings,
       showGrid: base.settings.showGrid !== false,
@@ -816,6 +853,9 @@ export function normalizeGeneratorProject(raw = {}) {
       viewportToolbarOpacity: clampNumber(base.settings.viewportToolbarOpacity, 25, 100, 72),
       pathCtrlSnapStep: clampNumber(base.settings.pathCtrlSnapStep, 0.000001, 1000, 0.1),
       pathShiftSnapStep: clampNumber(base.settings.pathShiftSnapStep, 0.000001, 1000, 0.01),
+      collisionMoveSnap: clampNumber(base.settings.collisionMoveSnap, 0.000001, 1000, COLLISION_SNAP_DEFAULTS.move),
+      collisionAngleSnap: clampNumber(base.settings.collisionAngleSnap, 0.000001, 360, COLLISION_SNAP_DEFAULTS.angle),
+      collisionScaleSnap: clampNumber(base.settings.collisionScaleSnap, 0.000001, 1000, COLLISION_SNAP_DEFAULTS.scale),
       pointSize: clampNumber(base.settings.pointSize, 0.01, 0.6, 0.08),
       particleRenderScale: clampNumber(base.settings.particleRenderScale, 0.05, 20, 1),
       theme: normalizeGeneratorTheme(base.settings.theme),
@@ -892,6 +932,7 @@ export function normalizeEmitterCard(raw = {}, index = 0, options = {}) {
     name: String(card.name || `发射器 #${index + 1}`),
     enabled: card.enabled !== false,
     path: normalizeParticlePath(card.path),
+    previewMotion: normalizeEmitterPreviewMotion(card.previewMotion),
     useGPU: card.useGPU === true || options.legacyUseGPU === true,
     gpu: {
       updateMode: gpuSource.updateMode === 'dynamic'
@@ -1003,6 +1044,8 @@ export function normalizeEmitterCard(raw = {}, index = 0, options = {}) {
       effectClass: normalizeEffectClass(renderSource.effectClass ?? templateSource.effectClass),
       textureSheet: normalizeTextureSheet(renderSource.textureSheet),
       billboardMode: normalizeBillboardMode(renderSource.billboardMode || (templateSource.faceToCamera === false ? 'none' : 'face_camera')),
+      scalePivot: isParticleScalePivot(renderSource.scalePivot) ? renderSource.scalePivot : 'CENTER',
+      followMotion: renderSource.followMotion === true,
       axis: normalizeVector(renderSource.axis, { x: 0, y: 1, z: 0 }),
       scaleMode: renderSource.scaleMode === 'uniform_xy' ? 'uniform_xy' : 'xyz',
       baseScale,
@@ -1053,7 +1096,6 @@ export function normalizeEmitterCard(raw = {}, index = 0, options = {}) {
   if (next.particle.lifeMax < next.particle.lifeMin) next.particle.lifeMax = next.particle.lifeMin;
   if (next.particle.sizeMax < next.particle.sizeMin) next.particle.sizeMax = next.particle.sizeMin;
   if (next.particle.speedMax < next.particle.speedMin) next.particle.speedMax = next.particle.speedMin;
-  syncPathFacing(next);
   return next;
 }
 

@@ -45,6 +45,10 @@ export class WorkspaceLayout {
     });
     this.buildControls();
     this.syncPanels();
+    this.dockTarget = element('div', 'wl-dock-target');
+    this.dockTarget.hidden = true;
+    this.dockTarget.setAttribute('aria-hidden', 'true');
+    this.root.append(this.dockTarget);
     this.observer = new MutationObserver(() => {
       if (!this.frame) this.frame = requestAnimationFrame(() => { this.frame = 0; this.syncPanels(); });
     });
@@ -117,7 +121,7 @@ export class WorkspaceLayout {
   }
   syncFrames() {
     for (const entry of this.windows.values()) {
-      const visible = this.layout.mode === 'canvas' && entry.node.getClientRects().length > 0
+      const visible = this.layout.mode === 'canvas' && !this.state(entry)?.docked && entry.node.getClientRects().length > 0
         && getComputedStyle(entry.node).opacity !== '0';
       entry.frame.hidden = !visible;
     }
@@ -129,10 +133,11 @@ export class WorkspaceLayout {
       x: rect.x, y: rect.y, width: rect.width || 360, height: rect.height || 400,
     }, this.viewport()), order).toJSON();
   }
-  enableCanvas() {
+  enableCanvas(onlyEntry = null) {
     if (this.layout.mode === 'canvas') return;
     if (this.windows.size !== this.descriptors.length) throw new Error('请先打开编辑视图。');
     this.layout = { mode: 'canvas', windows: [...this.windows.values()].map((entry, index) => this.measure(entry, index)) };
+    if (onlyEntry) for (const state of this.layout.windows) state.docked = state.id !== onlyEntry.id;
     this.apply();
   }
   apply() {
@@ -140,7 +145,8 @@ export class WorkspaceLayout {
     this.root.classList.toggle('wl-canvas-mode', canvas);
     for (const entry of this.windows.values()) {
       const state = this.layout.windows?.find(item => item.id === entry.id);
-      const active = canvas && !!state;
+      const active = canvas && !!state && !state.docked;
+      this.root.classList.toggle(`wl-detached-${entry.id}`, active);
       entry.node.classList.toggle('wl-floating', active);
       for (const key of ['x', 'y', 'width', 'height', 'z']) {
         entry.node.style.removeProperty(`--wl-${key}`);
@@ -174,6 +180,15 @@ export class WorkspaceLayout {
     const abort = new AbortController();
     this.gesture = { entry, kind, before: copy(this.layout), x: event.clientX, y: event.clientY,
       pointerId: event.pointerId, target: event.currentTarget, abort };
+    if (this.layout.mode === 'default' || this.state(entry)?.docked) entry.home = entry.node.getBoundingClientRect();
+    else {
+      const floatingLayout = this.layout;
+      this.layout = { mode: 'default' };
+      this.apply();
+      entry.home = entry.node.getBoundingClientRect();
+      this.layout = floatingLayout;
+      this.apply();
+    }
     event.currentTarget.setPointerCapture(event.pointerId);
     const options = { signal: abort.signal };
     window.addEventListener('pointermove', e => this.move(e), options);
@@ -193,9 +208,11 @@ export class WorkspaceLayout {
     const dx = event.clientX - gesture.x, dy = event.clientY - gesture.y;
     if (!gesture.started && Math.hypot(dx, dy) < 4) return;
     if (!gesture.started) {
-      try { this.enableCanvas(); } catch (error) { this.cancel(); this.report(error); return; }
+      const measured = this.measure(gesture.entry, 0).bounds;
+      try { this.enableCanvas(gesture.entry); } catch (error) { this.cancel(); this.report(error); return; }
+      this.state(gesture.entry).docked = false;
       this.raise(gesture.entry, false);
-      gesture.rect = this.measure(gesture.entry, 0).bounds;
+      gesture.rect = measured;
       if (gesture.kind === 'move' && gesture.before.mode === 'default') {
         const available = this.viewport().height - this.viewport().top - 16;
         gesture.rect.height = Math.min(gesture.rect.height, Math.max(180, available * 0.78));
@@ -208,13 +225,27 @@ export class WorkspaceLayout {
       : resizeDockBounds(gesture.rect, gesture.kind, dx, dy, this.viewport());
     this.state(gesture.entry).bounds = bounds;
     this.apply();
+    const home = gesture.entry.home;
+    gesture.snap = gesture.kind === 'move' && home && Math.hypot(dx, dy) > 12
+      && event.clientX >= home.left && event.clientX <= home.right
+      && event.clientY >= home.top && event.clientY <= home.top + 38;
+    this.dockTarget.hidden = !gesture.snap;
+    if (gesture.snap) Object.assign(this.dockTarget.style, {
+      left: `${home.x}px`, top: `${home.y}px`, width: `${home.width}px`, height: `${home.height}px`
+    });
   }
   finish(save = true) {
     const previous = this.gesture;
+    if (save && previous?.snap) {
+      this.state(previous.entry).docked = true;
+      if (this.layout.windows.every(state => state.docked)) this.layout = { mode: 'default' };
+    }
     this.gesture = null;
+    if (this.dockTarget) this.dockTarget.hidden = true;
     previous?.abort.abort();
     if (previous?.target.hasPointerCapture(previous.pointerId)) previous.target.releasePointerCapture(previous.pointerId);
     this.root.classList.remove('wl-interacting');
+    this.apply();
     if (save && previous?.started) this.persist();
   }
   cancel() {
@@ -228,7 +259,8 @@ export class WorkspaceLayout {
     if (kind === 'move' && control && !control.classList.contains('dock-grip')) return;
     event.preventDefault();
     event.stopPropagation();
-    this.enableCanvas();
+    this.enableCanvas(entry);
+    this.state(entry).docked = false;
     this.raise(entry, false);
     const step = event.shiftKey ? 1 : 10;
     const dx = event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0;
@@ -429,6 +461,8 @@ export class WorkspaceLayout {
     cancelAnimationFrame(this.frame);
     for (const entry of this.windows.values()) this.release(entry);
     this.root.classList.remove('wl-canvas-mode');
+    for (const entry of this.windows.values()) this.root.classList.remove(`wl-detached-${entry.id}`);
+    this.dockTarget.remove();
     this.controls.remove();
     this.popover.remove();
   }

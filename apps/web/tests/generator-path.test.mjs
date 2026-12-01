@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGeneratorProject, createEmitterCard, createQueueCommand, createCParticleForceCommand, normalizeGeneratorProject } from '../src/modules/generator/defaults.js';
-import { createParticlePath, buildPathSampler, evaluateParticlePath, pathPositionAt, movePathPoint, createPathPresets, importPathPresets, exportPathPresets, enableParticlePath, pathConflicts, collectPathErrors, transformPathPosition, linearizeParticlePath, pathCommandScopes, syncPathFacing, insertPathAnchor, remapPathPointBindings } from '../src/modules/generator/path.js';
+import { createParticlePath, buildPathSampler, evaluateParticlePath, pathPositionAt, movePathPoint, createPathPresets, importPathPresets, exportPathPresets, enableParticlePath, pathConflicts, collectPathErrors, transformPathPosition, linearizeParticlePath, pathCommandScopes, insertPathAnchor, remapPathPointBindings } from '../src/modules/generator/path.js';
 import { generateEmitterKotlin } from '../src/modules/generator/codegen.js';
 import { createGeneratorPreviewRuntime } from '../src/modules/generator/preview-simulation.js';
 
@@ -90,27 +90,27 @@ test('old projects gain an inactive path and roundtrip all real geometry and sco
   assert.equal(normalizeGeneratorProject(project).emitters[0].path.enabled, false);
 });
 
-test('path motion facing synchronizes camera mode for CPU/GPU, import and export without touching other emitters', () => {
+test('path motion facing takes rendering priority without overwriting the configured camera mode', () => {
   for (const gpu of [false, true]) {
     for (const camera of ['face_camera', 'axis_billboard']) {
       const { project, card } = fixture(gpu);
       project.emitters.push(createEmitterCard(1));
       card.render.billboardMode = camera;
+      card.render.followMotion = true;
       card.path.faceMotion = true;
       const normalized = normalizeGeneratorProject(JSON.parse(JSON.stringify(project)));
-      assert.equal(normalized.emitters[0].render.billboardMode, 'none');
+      assert.equal(normalized.emitters[0].render.billboardMode, camera);
+      assert.equal(normalized.emitters[0].render.followMotion, true);
       assert.equal(normalized.emitters[1].render.billboardMode, 'face_camera');
       const singleEmitter = { ...project, emitters: [card] };
       const code = generateEmitterKotlin(singleEmitter);
-      assert.match(code, /cameraOption = ParticleCameraOption\.ROTATION/);
+      assert.match(code, new RegExp(`cameraOption = ParticleCameraOption\\.${camera === 'face_camera' ? 'BILLBOARD' : 'AXIS_BILLBOARD'}`));
+      assert.match(code, /followMotion = true/);
       const runtime = createGeneratorPreviewRuntime();
       runtime.step(singleEmitter, 1);
       assert.equal(runtime.snapshot(singleEmitter)[0].billboardMode, 'none');
-      syncPathFacing(card);
-      assert.equal(card.render.billboardMode, 'none');
       card.path.faceMotion = false;
-      syncPathFacing(card);
-      assert.equal(card.render.billboardMode, 'none', 'disabling facing does not silently restore a camera override');
+      assert.equal(normalizeGeneratorProject(project).emitters[0].render.billboardMode, camera);
       card.path.enabled = false;
       card.path.faceMotion = true;
       card.render.billboardMode = camera;
@@ -189,8 +189,9 @@ test('all geometry and motion presets roundtrip and reject corrupt inputs atomic
   assert.throws(() => importPathPresets(JSON.stringify(bad)));
 });
 
-test('CPU exclusions are scoped by particle owner, not shared sign or global enabled flag', () => {
+test('CPU exclusions follow the selected Sign without changing global command enablement', () => {
   const { project, card } = fixture();
+  card.path.selector = { type: 'SignEquals', sign: 7 };
   const command = createQueueCommand();
   project.commandQueues[0].commands = [command];
   const other = createEmitterCard({ name: 'unrelated' });
@@ -202,11 +203,9 @@ test('CPU exclusions are scoped by particle owner, not shared sign or global ena
   card.path = enableParticlePath(project, card);
   assert.equal(command.enabled, true);
   const code = generateEmitterKotlin(project);
-  assert.match(code, /particleOwners\[data\] != 1/);
-  assert.match(code, /particleOwner == 1/);
-  assert.doesNotMatch(code, /particleOwner == 2/);
-  assert.match(code, /particleOwners\[it\] = 1/);
-  assert.match(code, /particleOwners\[it\] = 2/);
+  assert.match(code, /data.sign != 7/);
+  assert.match(code, /if [(]data.sign == 7[)] ParticlePathCommand/);
+  assert.doesNotMatch(code, /particleOwners/);
 });
 
 test('dynamic CPU sign uses conservative all-queue conflicts', () => {
@@ -232,6 +231,7 @@ test('GPU path and shared force export distinct sign selectors and preserve unre
   const { project, card } = fixture(true);
   project.signs = [{ id: 'a', name: 'first', value: 1 }, { id: 'b', name: 'second', value: 2 }];
   card.gpu.signRef = 'a';
+  card.path.selector = { type: 'SignEquals', sign: 1 };
   const other = createEmitterCard({ useGPU: true });
   other.gpu.signRef = 'b';
   project.emitters.push(other);
@@ -239,15 +239,15 @@ test('GPU path and shared force export distinct sign selectors and preserve unre
   card.path = enableParticlePath(project, card);
   const code = generateEmitterKotlin(project);
   assert.match(code, /CParticleForce\.Gravity\([^\n]+SignEquals\(2\)/);
-  assert.match(code, /CParticleForce\.Path\([^\n]+SignEquals\(1\)/);
+  assert.match(code, /CParticleForce[.]Path[(].+SignEquals[(]SIGN_FIRST[)]/);
   assert.doesNotMatch(code, /SourceEquals/);
   assert.equal(project.forceCommands[0].enabled, true);
 });
 
-test('ambiguous GPU signs and runtime Source selectors fail with actionable messages', () => {
+test('GPU paths allow shared logical signs but reject unrepresentable Source exclusions', () => {
   const { project } = fixture(true);
   project.emitters.push(createEmitterCard({ useGPU: true }));
-  assert.throws(() => generateEmitterKotlin(project), /独立 sign/);
+  assert.doesNotThrow(() => generateEmitterKotlin(project));
   project.emitters.pop();
   project.forceCommands = [createCParticleForceCommand('Gravity')];
   project.forceCommands[0].selector.type = 'SourceEquals';
@@ -445,5 +445,5 @@ test('disabled commands are checked before activation; globally restoring a scop
   assert.equal(collectPathErrors(project).length, 0);
   command.enabled = true;
   assert.equal(collectPathErrors(project).length, 0);
-  assert.match(generateEmitterKotlin(project), /particleOwners\[data\] != 1/);
+  assert.match(generateEmitterKotlin(project), /particle.currentAge >= 0 && false/);
 });

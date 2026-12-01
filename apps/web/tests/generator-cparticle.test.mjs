@@ -616,8 +616,29 @@ test('GPU lifecycle curves stay in ControlableCParticleData without CPU controll
   assert.match(kotlin, /scaleXCurve = CParticleCurve\.fromFloatCurve\(emitter1SizeX\)/);
   assert.match(kotlin, /scaleYCurve = CParticleCurve\.fromFloatCurve\(emitter1SizeY\)/);
   assert.match(kotlin, /colorCurve = CParticleColorCurve\./);
-  assert.doesNotMatch(kotlin, /addParticleControlerInstanceInit|ParticleCommandQueue/);
-  assert.doesNotMatch(kotlin, /singleParticleAction\(/);
+  assert.doesNotMatch(kotlin, /addParticleControlerInstanceInit|ParticleCommandQueue|addPreTickAction/);
+  assert.match(kotlin, /override fun singleParticleAction\(/);
+});
+
+test('GPU-only emitter implements the empty required particle action in both mappings', () => {
+  for (const [mapping, world] of [['yarn', 'World'], ['mojmap', 'Level']]) {
+    const kotlin = generateEmitterKotlin(createGeneratorProject({
+      kotlin: { mapping },
+      emitters: [createEmitterCard({ useGPU: true })]
+    }));
+    assert.equal(kotlin.match(/override fun singleParticleAction\(/g)?.length, 1);
+    assert.ok(kotlin.includes([
+      '    override fun singleParticleAction(',
+      '        controler: ParticleControler,',
+      '        data: ControlableParticleData,',
+      '        spawnPos: RelativeLocation,',
+      `        spawnWorld: ${world},`,
+      '        particleLerpProgress: Float,',
+      '        posLerpProgress: Float',
+      '    ) {',
+      '    }'
+    ].join('\n')), `${mapping} should use the mapped signature with no CPU work`);
+  }
 });
 
 test('color gradient defaults to lifetime interpolation without a custom color curve', () => {

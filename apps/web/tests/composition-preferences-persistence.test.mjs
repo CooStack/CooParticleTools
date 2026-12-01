@@ -156,7 +156,7 @@ test('Composition pagehide persists preferences without overwriting a pending pr
     new URL('../src/modules/composition/editor/main.ts', import.meta.url),
     'utf8'
   );
-  const pagehideHandler = source.match(/window\.addEventListener\("pagehide",[\s\S]*?\n}\);/)?.[0] || '';
+  const pagehideHandler = source.match(/window\.addEventListener\("pagehide",[\s\S]*?\n\s*}\);/)?.[0] || '';
 
   assert.match(pagehideHandler, /app\.savePreferencesNow\(\)/);
   assert.doesNotMatch(pagehideHandler, /app\.saveStateNow\(\)/);

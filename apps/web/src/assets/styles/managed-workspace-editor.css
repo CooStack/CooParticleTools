@@ -1,0 +1,78 @@
+.particle-editor .generator-page[data-managed-workspace] {
+    height: 100%;
+    min-height: 0;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 0;
+    padding: 0;
+    overflow: hidden;
+    background: var(--bg);
+}
+
+html:has(body[data-editor-document] > #app[data-managed-workspace]) {
+    scrollbar-gutter: auto;
+}
+
+:is(body[data-editor-document] #app, .particle-editor .generator-page)[data-managed-workspace] > .workspace-editor-toolbar {
+    height: auto;
+    min-height: var(--workspace-toolbar-height, 40px);
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 4px 8px;
+    gap: 4px 8px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    background: var(--panel2, var(--panel));
+    backdrop-filter: none;
+    box-shadow: none;
+}
+
+:is(body[data-editor-document] #app, .particle-editor .generator-page)[data-managed-workspace] .workspace-editor-toolbar > :is(.workspace-editor-identity, .workspace-editor-actions) {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 0;
+    gap: 4px;
+}
+
+[data-managed-workspace] .workspace-editor-toolbar .workspace-editor-actions {
+    flex-wrap: wrap;
+}
+
+[data-managed-workspace] .workspace-editor-toolbar .brand-sub {
+    display: none;
+}
+
+[data-managed-workspace] .workspace-editor-toolbar .workspace-editor-title {
+    overflow-wrap: anywhere;
+    white-space: normal;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0;
+}
+
+[data-managed-workspace] .workspace-editor-toolbar :is(.btn, .proj-input) {
+    min-height: 28px;
+    height: 28px;
+}
+
+[data-managed-workspace] .workspace-editor-toolbar .btn {
+    border-radius: var(--radius3, var(--radius2));
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+[data-managed-workspace] .workspace-editor-toolbar .proj-input {
+    width: 172px;
+    min-width: 0;
+    flex: 1 1 172px;
+}
+
+:is(#app, .generator-page)[data-managed-workspace] > .coo-docking-workspace {
+    height: auto;
+    margin: 0;
+    border-radius: 0;
+    background: var(--bg);
+}
