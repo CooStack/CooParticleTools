@@ -2,7 +2,7 @@ import { classifyProjectData, parseProjectText } from '../projects/project-types
 import { modulePackageTrees } from '../projects/particle-project-tree.js';
 
 export async function assetCatalog(shell, repository, root) {
-  if (!root) return (await repository.list()).filter(p => ['generator','composition'].includes(p.tool))
+  if (!root) return (await repository.list()).filter(p => ['generator','composition','display'].includes(p.tool))
     .map(p => ({ key: p.id, type: p.tool, name: p.name, record: p.id, filePath: p.filePath }));
   const workspace = await shell.listParticleWorkspace();
   if (!workspace.ok || workspace.root !== root) throw new Error(workspace.message || '绑定工作区已切换。');
@@ -10,7 +10,7 @@ export async function assetCatalog(shell, repository, root) {
   function visit(node, modulePath) {
     if (!node) return;
     for (const f of node.files) {
-      const type = /\.cpe$/i.test(f.name) ? 'generator' : /\.cpc$/i.test(f.name) ? 'composition' : '';
+      const type = /\.cpe$/i.test(f.name) ? 'generator' : /\.cpc$/i.test(f.name) ? 'composition' : /\.cpd$/i.test(f.name) ? 'display' : '';
       list.push({ ...f, type, name: f.name.replace(/\.[^.]+$/, ''), modulePath, packageName: node.packageName,
         key: f.filePath.replaceAll('\\','/').slice(root.replace(/[\\/]$/, '').length + 1) });
     }

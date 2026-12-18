@@ -1,5 +1,7 @@
 import { createEmitterLifecyclePlan } from '../generator/lifecycle.js';
 import { scheduleBranches, withBranches } from './branches.js';
+import { validateSpaces } from './space.ts';
+export { positionAt, samplePath } from './space.ts';
 import { variableAt, vectorTypes, lanesFor, keysFor, canCurve } from './keyframes.js';
 export { variableAt, vectorTypes };
 
@@ -37,17 +39,6 @@ export const defaultClipDuration = 40;
 export const newClip = asset => ({ id: id(), name: asset.name, asset: asset.id, stage: 0,
   start: 0, end: defaultClipDuration, autoStop: true, lifetime: null, position: vector(), path: '',
   pathStart: 0, pathEnd: defaultClipDuration, writes: [] });
-
-export function samplePath(path, progress, offset = vector()) {
-  if (!path?.anchors?.length) return { ...offset };
-  const nodes = path.anchors;
-  const u = Math.max(0, Math.min(1, progress)) * (nodes.length - 1);
-  const i = Math.max(0, Math.min(nodes.length - 2, Math.floor(u)));
-  const a = nodes[i], b = nodes[i + 1] || a, t = u - i, s = 1 - t;
-  return Object.fromEntries(axes.map(k => [k, offset[k] + s ** 3 * a.point[k]
-    + 3 * s * s * t * (a.point[k] + a.outgoing[k])
-    + 3 * s * t * t * (b.point[k] + b.incoming[k]) + t ** 3 * b.point[k]]));
-}
 
 export function fields(asset, source) {
   if (!source) return [];
@@ -193,6 +184,7 @@ export function compileScore(project, sources) {
       if (release && !isTick(stop + release)) fail('消散结束时间超出 tick 范围');
       entries.push({ clip: c, asset, source, path, start, stop, life, end, release, cut:life<sourceDuration, limit });
   }
+  if (!errors.length) errors.push(...validateSpaces(entries));
   const lineage=new Map();
   function gates(b,seen=new Set()){
     if(!b||seen.has(b.id))return [];
@@ -215,8 +207,4 @@ export function writesAt(project, entry, age, states=new Set()) {
     } else if (age === (w.mode === 'initial' ? 0 : w.tick)) values[w.target] = w.value;
   }
   return values;
-}
-export function positionAt(entry, age) {
-  const c = entry.clip;
-  return samplePath(entry.path, (age - c.pathStart) / (c.pathEnd - c.pathStart), c.position);
 }

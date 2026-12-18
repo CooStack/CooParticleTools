@@ -1,7 +1,9 @@
 import { createGeneratorPreviewRuntime } from '../generator/preview-simulation.js';
 import { normalizeGeneratorProject } from '../generator/defaults.js';
 import { withPreviewRandom } from '../preview/random-context.js';
-import { positionAt, writesAt,driverAt } from './score.js';
+import { writesAt,driverAt, vector } from './score.js';
+import { sampleSpaces } from './space.ts';
+import { Matrix4, Vector3 } from 'three';
 
 // 可见点可能增减，不能按合并后的数组下标匹配上一帧。
 export function interpolatePlaybackPoints(points, previous) {
@@ -19,11 +21,13 @@ export function createPlayback(project, score, createComposition) {
   const gates=new Map();
   const frames = new Map();
   let weight = 0;
-  function advance(entry, tick, states, display) {
+  const enabled = entry => !score.lineage.get(entry.clip.branch)?.some(b => !gates.get(b.id));
+  function advance(entry, tick, states, display, pose) {
     const { clip, asset, start, life } = entry, age = tick - start;
-    if (age < 0 || life===0 || score.lineage.get(clip.branch)?.some(b=>!gates.get(b.id))) return;
-    const active = age < life;
+    if (age < 0 || life===0 || !enabled(entry)) return;
+    const active = !!pose;
     let player = players.get(clip.id);
+    if (!player && !active && age >= life) return;
     const writes = active ? writesAt(project, entry, age,states) : {};
     if (!player) {
       const seed = [...clip.id].reduce((n, c) => Math.imul(n, 31) + c.charCodeAt(0) | 0, 173);
@@ -32,49 +36,68 @@ export function createPlayback(project, score, createComposition) {
         player.source = normalizeGeneratorProject(entry.source);
         if (Number.isFinite(life)) player.source.rootLifecycle.maxTick = life;
         player.runtime = createGeneratorPreviewRuntime({ seed });
-      } else {
+      } else if (asset.type === 'composition') {
         player.frame = withPreviewRandom(seed, () => createComposition(entry.source, life, writes, entry.release));
       }
       players.set(clip.id, player);
     }
     player.active = active;
-    if (active || player.runtime) player.position = positionAt(entry, Math.min(age, life));
+    if (active) {
+      player.position = pose.position;
+      player.matrix = new Matrix4().fromArray(pose.matrix);
+    }
+    if (asset.type === 'display') {
+      player.nodes = pose?.nodes ?? [];
+      return;
+    }
     if (player.runtime) {
       if (!active && !player.runtime.hasPendingParticles() && age > life) { player.points=[];return; }
-      player.runtime.step(player.source, 1, { active, writes, position: player.position, worldBirths: !!entry.path });
+      const moving = !!(entry.path || clip.orbit || clip.bindings?.length);
+      player.runtime.step(player.source, 1, { active, writes,
+        position: clip.followParticles ? vector() : player.position ?? vector(), worldBirths: moving && !clip.followParticles });
       if(display){
-        player.points = player.runtime.snapshot(player.source).map(p=>({...p}));
+        player.points = player.runtime.snapshot(player.source).map(p => {
+          const point = { ...p };
+          if (point.displayEmission) point.clipId = clip.id;
+          if (clip.followParticles && player.matrix) Object.assign(point, new Vector3(p.x, p.y, p.z).applyMatrix4(player.matrix));
+          return point;
+        });
       }
       player.variables = player.runtime.getVariables();
-    } else if (active || age < life + entry.release) {
-      const frame = withPreviewRandom(player.seed + age, () => player.frame(age, writes, display));
+    } else if (age < life + entry.release) {
+      const visible = active || (age >= life && player.matrix);
+      const frame = withPreviewRandom(player.seed + age, () => player.frame(age, writes, !!visible && display));
       player.variables = frame.variables;
-      if(display)player.points = frame.points.map(p => ({ ...p, scaleX:p.size, scaleY:p.size, compositionKey:`${clip.id}:${p.pointIndex}`,
-        x: p.x + player.position.x, y: p.y + player.position.y, z: p.z + player.position.z }));
+      if(display)player.points = visible ? frame.points.map(p => ({ ...p, scaleX:p.size, scaleY:p.size, compositionKey:`${clip.id}:${p.pointIndex}`,
+        ...new Vector3(p.x, p.y, p.z).applyMatrix4(player.matrix) })) : [];
     } else player.points = [];
   }
   return { seek(tick, yieldNow) {
-    if (score.errors.length) return { points: [], instances: [] };
+    if (score.errors.length) return { points: [], instances: [], displays: [] };
     if (frames.has(tick)) return frames.get(tick);
     if (tick < cursor || tick === cursor && !sampled) { players.clear();gates.clear(); cursor = -1; }
     while (cursor < tick) {
       cursor++;
-      const states=new Set(score.entries.filter(e=>e.clip.publicState && players.has(e.clip.id) && cursor<e.stop).map(e=>e.clip.id));
+      const states=new Set(score.entries.filter(e=>e.clip.publicState && players.get(e.clip.id)?.active && cursor<e.stop).map(e=>e.clip.id));
       for(const b of project.branches||[])if(b.condition && score.starts.get(b.id)===cursor)
         gates.set(b.id,String(driverAt(project,b.condition.source,cursor,states))===String(b.condition.equals));
       sampled=cursor===tick;
-      for (const entry of score.entries) advance(entry, cursor,states,sampled);
+      const poses = sampleSpaces(score.entries, cursor, enabled);
+      for (const entry of score.entries) advance(entry, cursor,states,sampled,poses.get(entry.clip.id));
       if (cursor < tick && yieldNow?.()) return null;
     }
-    const frame = { points: [...players.values()].flatMap(p => p.points), instances: [...players].map(([id,p]) => ({
-      id, active: p.active, position: p.position, variables: p.variables, count: p.points.length
+    const frame = { points: [...players.values()].flatMap(p => p.points),
+      displays: [...players].flatMap(([clipId,p]) => (p.nodes ?? []).map(node => ({ ...node, clipId }))),
+      instances: [...players].filter(([,p]) => p.position).map(([id,p]) => ({
+      id, active: p.active, position: p.position, variables: p.variables, count: p.nodes?.length ?? p.points.length,
+      ...(p.nodes && { nodes: p.nodes })
     })) };
-    const size = frame.points.length + frame.instances.length + 1;
+    const size = frame.points.length + frame.instances.length + frame.displays.length + 1;
     if (size <= 20000) {
       frames.set(tick,frame); weight += size;
       while (weight > 20000 || frames.size > 60) {
         const [key,old] = frames.entries().next().value;
-        frames.delete(key); weight -= old.points.length + old.instances.length + 1;
+        frames.delete(key); weight -= old.points.length + old.instances.length + old.displays.length + 1;
       }
     }
     return frame;
