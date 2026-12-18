@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createGeneratorProject } from '../src/modules/generator/defaults.js';
 import { generateEmitterKotlin } from '../src/modules/generator/codegen.js';
+import { createGeneratorPreviewRuntime } from '../src/modules/generator/preview-simulation.js';
 import { evaluatePointsProject } from '../src/modules/pointsbuilder/evaluator.js';
 import { builderFormatters, generatePointsBuilderKotlin } from '../src/modules/pointsbuilder/codegen.js';
 import { normalizePointsBuilderProject } from '../src/modules/pointsbuilder/defaults.js';
@@ -42,6 +43,31 @@ test('Emitter delegates box and ball geometry to count-based PointsBuilder metho
   card.emitter.type = 'spiral';
   assert.match(generateEmitterKotlin(project), /\.addSpiral\([^]*?getRandomCount\(\),/);
   assert.doesNotMatch(generateEmitterKotlin(project), /getRandomCount\(\)\.coerceAtLeast\(2\)/);
+});
+
+test('spiral birth positions respect zero height and rotation in literals and bindings', () => {
+  const project = createGeneratorProject();
+  const card = project.emitters[0];
+  card.emitter.type = 'spiral';
+  Object.assign(card.emitter.spiral, { height: 0, rotateSpeed: 0 });
+  assert.match(generateEmitterKotlin(project), /addSpiral\(0\.5, 2\.5, 0\.0, \w+\.getRandomCount\(\), 0\.0,/);
+  function checkBirths() {
+    const runtime = createGeneratorPreviewRuntime({ seed: 45 });
+    runtime.step(project, 1);
+    const points = runtime.snapshot(project);
+    assert.ok(points.length > 0);
+    for (const point of points) {
+      assert.ok(point.prevX >= 0.5 && point.prevX <= 2.5);
+      assert.equal(point.prevY, 0);
+      assert.equal(point.prevZ, 0);
+    }
+  }
+  checkBirths();
+  Object.assign(card.emitter.spiral, { height: 2, rotateSpeed: 1 });
+  project.parameters.variables.push({ name: 'zero', type: 'Double', value: 0 });
+  card.bindings['emitter.spiral.height'] = 'zero';
+  card.bindings['emitter.spiral.rotateSpeed'] = 'zero';
+  checkBirths();
 });
 
 test('Emitter samples custom PointsBuilder results without spawning a fallback point', () => {
