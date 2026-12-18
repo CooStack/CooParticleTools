@@ -1086,7 +1086,7 @@ function restartPreviewPreservingPlayback(tick = 0) {
 function attachPreviewViewport(context) {
   displayLayer?.dispose();
   displayCamera = context.camera;
-  displayLayer = createDisplayLayer(displayRoot.value, context.scene, message => { displayError = message; });
+  displayLayer = createDisplayLayer(displayRoot.value, context.scene, message => { displayError = message; }, context.gridBlend);
   syncPreviewPoints();
   pathViewport?.dispose();
   collisionViewport?.dispose();

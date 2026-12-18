@@ -153,7 +153,7 @@ function sync() {
 function camera() { if (ctx) emit('camera',{eye:ctx.camera.position.toArray(), target:ctx.controls.target.toArray()}); }
 function ready(context) {
   ctx = context;
-  layer=createDisplayLayer(props.root,ctx.scene,message=>displayError.value=message);
+  layer=createDisplayLayer(props.root,ctx.scene,message=>displayError.value=message,ctx.gridBlend);
   syncDisplays();
   for(const name of ['click','dblclick','contextmenu'])ctx.canvas.addEventListener(name,pickDisplay);
   if (props.cameraState) {

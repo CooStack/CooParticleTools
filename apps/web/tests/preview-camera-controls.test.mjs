@@ -219,8 +219,11 @@ test('preview updates the shared grid every render from the camera distance', ()
   assert.match(previewSource, /uniform float uLodBlend/);
   assert.match(previewSource, /gridMaterial\.uniforms\.uFineStep\.value = lod\.fineStep/);
   assert.doesNotMatch(previewSource, /uniform float uCoarseStep|gridMaterial\.uniforms\.uCoarseStep/);
-  assert.match(previewSource, /gridMaterial\.uniforms\.uPlaneOrigin\.value\.set\(controls\.target\.x/);
-  assert.match(previewSource, /gridMaterial\.uniforms\.uInvProjection\.value\.copy\(camera\.projectionMatrix\)/);
+  assert.match(previewSource, /gridMaterial\.uniforms\.uCenterXZ\.value\.set\(controls\.target\.x, controls\.target\.z\)/);
+  assert.match(previewSource, /uGridY: \{ value: GRID_Y \}/);
+  assert.match(previewSource, /gridMaterial\.uniforms\.uInvProjection\.value\.copy\(camera\.projectionMatrixInverse\)/);
+  assert.match(previewSource, /gridMaterial\.uniforms\.uViewProjection\.value\.multiplyMatrices\(camera\.projectionMatrix, camera\.matrixWorldInverse\)/);
+  assert.match(previewSource, /gl_FragDepth = depth \* 0\.5 \+ 0\.5/);
   assert.match(previewSource, /new THREE\.PlaneGeometry\(2, 2\)/);
   assert.match(previewSource, /updateAdaptiveGrid\(\);/);
 });
