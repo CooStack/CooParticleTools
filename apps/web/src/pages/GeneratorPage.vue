@@ -2904,7 +2904,7 @@ function syncPreviewPoints() {
   const displays = Array.isArray(data) ? data.filter(point => point.displayEmission) : [];
   if (displayLayer) {
     try {
-      displayLayer.sync(displays.flatMap(point => evaluateEmittedDisplay(point, displayCamera.position)));
+      displayLayer.sync(displays.flatMap(point => evaluateEmittedDisplay(point, displayCamera.position)), previewRuntime.getPreviewTick());
     } catch (error) {
       displayLayer.sync([]);
       errors.push({ message: error.message });
