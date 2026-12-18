@@ -1,3 +1,5 @@
+import { putDraftRecord, readDraftRecord, type DraftRecord } from './draft-db.ts';
+
 export const PROJECT_NAME_KEY = "pb_project_name_v1";
 export const KOTLIN_END_KEY = "pb_kotlin_end_v1";
 export const STATE_STORAGE_KEY = "pb_state_v1";
@@ -15,11 +17,7 @@ export function getAutoStateStorageKey(context = null, storageKey = STATE_STORAG
     return base.endsWith(suffix) ? base : `${base}${suffix}`;
 }
 
-const AUTO_STATE_DB_NAME = "coo-particles-points-builder-v1";
-const AUTO_STATE_DB_VERSION = 1;
-const AUTO_STATE_STORE = "drafts";
-let autoStateDbPromise = null;
-type DraftWrite = { key: string; localKey: string; payloadJson: string; ts: number; localSaved: boolean };
+type DraftWrite = DraftRecord & { localKey: string; localSaved: boolean };
 let autoStatePendingRecord: DraftWrite | null = null;
 let autoStateWriterPromise: Promise<boolean> | null = null;
 let lastDraftTimestamp = 0;
@@ -70,76 +68,13 @@ function parseAutoStatePayload(raw) {
     }
 }
 
-function openAutoStateDb() {
-    if (autoStateDbPromise) return autoStateDbPromise;
-    if (!globalThis.indexedDB?.open) return null;
-    autoStateDbPromise = new Promise((resolve, reject) => {
-        let request;
-        try {
-            request = globalThis.indexedDB.open(AUTO_STATE_DB_NAME, AUTO_STATE_DB_VERSION);
-        } catch (error) {
-            reject(error);
-            return;
-        }
-        request.onupgradeneeded = () => {
-            const db = request.result;
-            if (!db.objectStoreNames.contains(AUTO_STATE_STORE)) {
-                db.createObjectStore(AUTO_STATE_STORE, { keyPath: "key" });
-            }
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error || new Error("IndexedDB unavailable"));
-        request.onblocked = () => reject(new Error("IndexedDB blocked"));
-    }).catch((error) => {
-        autoStateDbPromise = null;
-        return Promise.reject(error);
-    });
-    return autoStateDbPromise;
-}
-
-async function putAutoStateRecord(record: DraftWrite) {
-    const dbPromise = openAutoStateDb();
-    if (!dbPromise) return Promise.reject(new Error("IndexedDB unavailable"));
-    return dbPromise.then((db) => new Promise((resolve, reject) => {
-        let tx;
-        try {
-            tx = db.transaction(AUTO_STATE_STORE, "readwrite");
-            const { key, ts, payloadJson } = record;
-            tx.objectStore(AUTO_STATE_STORE).put({ key, ts, payloadJson });
-        } catch (error) {
-            reject(error);
-            return;
-        }
-        tx.oncomplete = () => resolve(true);
-        tx.onerror = () => reject(tx.error || new Error("IndexedDB write failed"));
-        tx.onabort = () => reject(tx.error || new Error("IndexedDB write aborted"));
-    }));
-}
-
-async function readAutoStateRecord(key) {
-    const dbPromise = openAutoStateDb();
-    if (!dbPromise) return Promise.resolve(null);
-    return dbPromise.then((db) => new Promise((resolve, reject) => {
-        let tx;
-        let request;
-        try {
-            tx = db.transaction(AUTO_STATE_STORE, "readonly");
-            request = tx.objectStore(AUTO_STATE_STORE).get(key);
-        } catch (error) {
-            reject(error);
-            return;
-        }
-        request.onsuccess = () => resolve(request.result || null);
-        request.onerror = () => reject(request.error || new Error("IndexedDB read failed"));
-    }));
-}
-
 async function drainAutoStateWrites(): Promise<boolean> {
     while (autoStatePendingRecord) {
         const record = autoStatePendingRecord;
         autoStatePendingRecord = null;
         try {
-            await putAutoStateRecord(record);
+            const { key, payloadJson, ts } = record;
+            await putDraftRecord({ key, payloadJson, ts });
         } catch (error) {
             if (autoStatePendingRecord || record.localSaved) continue;
             autoStatePendingRecord = record;
@@ -229,7 +164,7 @@ export async function loadLatestAutoStatePayload({ storageKey = STATE_STORAGE_KE
     })();
     const expected = getAutoStateContext(expectedContext);
     const key = autoStateContextKey(expected || local?.context, emitterScope);
-    const stored = await readAutoStateRecord(key).catch(() => null);
+    const stored = await readDraftRecord(key).catch(() => null);
     const indexed = parseAutoStatePayload(stored?.payloadJson || null);
     const candidates = [local, indexed]
         .filter((candidate) => candidate && autoStateContextMatches(candidate.context, expected))

@@ -7,6 +7,7 @@ withDefaults(defineProps<{ composition?: boolean }>(), { composition: false });
 const params = new URLSearchParams(window.location.search);
 const managedWorkspace = params.get('managedWorkspace') === '1';
 const emitter = params.get('pointsBuilderContext') === 'generator';
+const display = params.get('pointsBuilderContext') === 'display';
 </script>
 
 <template>
@@ -15,7 +16,7 @@ const emitter = params.get('pointsBuilderContext') === 'generator';
         <div class="topbar-left workspace-editor-identity">
             <a v-if="composition" id="btnBackComposition" class="btn" href="javascript:void(0)">返回 CompositionBuilder</a>
             <a v-else-if="emitter" id="btnPointsBuilderEmitterReturn" class="btn" href="javascript:void(0)">返回 EmitterGenerator</a>
-            <a v-else-if="!managedWorkspace" id="btnPointsBuilderHome" class="btn" href="./index.html" data-spa-route="workbench">项目</a>
+            <a v-else-if="!managedWorkspace && !display" id="btnPointsBuilderHome" class="btn" href="./index.html" data-spa-route="workbench">项目</a>
             <div class="brand">
                 <div class="brand-title workspace-editor-title">PointsBuilder 可视化构建器</div>
                 <div v-if="composition" class="brand-sub">卡片编辑 / Three.js 预览 / 共享预设与设置</div>
@@ -37,7 +38,7 @@ const emitter = params.get('pointsBuilderContext') === 'generator';
             <span v-show="!managedWorkspace" class="sep"></span>
 
             <button v-show="!managedWorkspace" id="btnSaveJson" class="btn">导出 JSON</button>
-            <button v-show="!managedWorkspace" id="btnLoadJson" class="btn">导入 JSON</button>
+            <button v-if="!display" v-show="!managedWorkspace" id="btnLoadJson" class="btn">导入 JSON</button>
             <div class="topbar-menu">
                 <button class="btn topbar-menu-trigger" type="button">预设 ▾</button>
                 <div class="topbar-submenu">

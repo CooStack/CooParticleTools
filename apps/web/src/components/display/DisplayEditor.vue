@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onBeforeUnmount, shallowRef, watch, watchEffect } from 'vue';
+import { ref, computed, nextTick, onBeforeUnmount, shallowRef, watch, watchEffect } from 'vue';
 import type { DockviewApi, Direction } from 'dockview-core';
 import { DockingWorkspace } from '../../modules/workspace/docking-workspace';
 import { formatGeneratorVectorValue, parseGeneratorVectorValue } from '../../modules/generator/parameter-values';
@@ -15,11 +15,18 @@ import NumericInput from '../NumericInput.vue';
 import VectorInput from '../VectorInput.vue';
 import CollapsibleCard from '../CollapsibleCard.vue';
 import DisplayArrayEditor from './DisplayArrayEditor.vue';
+import DisplayPointsEditor from './DisplayPointsEditor.vue';
+import { arrayReferences, validatedArrayPoints, type ArrayBuilder } from '../../modules/display/array-edit';
 import DisplayTimeline from './DisplayTimeline.vue';
 import { useDisplayProject } from './useDisplayProject';
 import './display.css';
 
-const { project, root, ready, error, notice, dragging, command, cancel, step, undoable, redoable } = useDisplayProject();
+const pointsEditor = ref<InstanceType<typeof DisplayPointsEditor>>();
+const pointsTarget = shallowRef<{ id: string; name: string; original: ArrayBuilder; imported?: ArrayBuilder }>();
+const { project, root, ready, error, notice, dragging, command, cancel, step, undoable, redoable, draftProjectId, save } = useDisplayProject({
+  active: () => !!pointsTarget.value,
+  flush: () => pointsEditor.value?.flushDraft() ?? Promise.resolve(true)
+});
 const kinds = { group: '组', anchor: '挂点', item: '物品', block: '方块' };
 const labels = { position: '位置', rotation: '旋转', scale: '缩放', pivot: '轴心', modelRotation: '模型修正', resource: '资源', visible: '可见', state: '方块状态' };
 const modes = ['position', 'rotation', 'scale', 'pivot'] as const;
@@ -47,6 +54,7 @@ const axes = ['x', 'y', 'z'] as const;
 const members = computed(() => selection.value.filter(id => id.startsWith(`${sourceId.value}#`)).map(id => Number(id.split('#').at(-1))));
 const member = computed(() => node.value?.array && activeId.value.includes('#') ? members.value.at(-1) ?? null : null);
 const override = computed(() => member.value === null ? undefined : node.value?.array?.overrides[member.value]);
+const references = computed(() => node.value?.array ? arrayReferences(project.value, node.value) : { tracks: [], targets: [] });
 const tree = computed(() => {
   const rows: { node: DisplayNode; depth: number }[] = [];
   function visit(parent: string | null, depth: number) {
@@ -127,9 +135,9 @@ function pick(id: string, append = false) {
 }
 function pickMember(index: number | null, append: boolean) {
   if (index === null) return pick(sourceId.value);
-  const id = `${sourceId.value}#${index}`;
-  if (!frame.value.nodes.some(n => n.id === id)) return;
-  pick(id, append && member.value !== null);
+  const prefix = member.value === null ? '' : activeId.value.split('#').slice(0, -1).join('#');
+  const candidate = frame.value.nodes.find(n => n.sourceId === sourceId.value && n.index === index && (!prefix || n.id === `${prefix}#${index}`));
+  if (candidate) pick(candidate.id, append && member.value !== null);
 }
 function guard(fn: () => void) {
   error.value = '';
@@ -158,6 +166,52 @@ function enableArray() {
   circle.params.count = 24;
   node.value!.array = array;
   view?.focus(frame.value.nodes);
+}
+let returnFocus: HTMLElement | undefined;
+function openPoints(imported?: ArrayBuilder) {
+  const selected = node.value;
+  if (!selected?.array || pointsTarget.value) return;
+  error.value = '';
+  cancelAnimationFrame(clock);
+  playing.value = false;
+  returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+  pointsTarget.value = { id: selected.id, name: selected.name, original: selected.array.builder, imported };
+}
+async function closePoints() {
+  pointsTarget.value = undefined;
+  await nextTick();
+  (returnFocus?.isConnected ? returnFocus : canvas.value)?.focus();
+  returnFocus = undefined;
+}
+function confirmPointChanges(builder: ArrayBuilder) {
+  const id = pointsTarget.value!.id;
+  const selected = project.value.nodes.find(n => n.id === id);
+  if (!selected?.array) throw new Error('原排列已不存在');
+  const { array } = selected;
+  const before = arrayPoints(array);
+  const after = validatedArrayPoints(builder);
+  if (before.length === after.length && before.every((p, i) => p.x === after[i].x && p.y === after[i].y && p.z === after[i].z)) return true;
+  const { tracks, targets } = arrayReferences(project.value, selected);
+  const overrides = Object.keys(array.overrides).map(Number);
+  const stagger = array.stagger.indices ?? [];
+  const referenced = new Set([...overrides, ...tracks, ...targets, ...stagger, ...array.excluded]);
+  const invalid = [...referenced].filter(i => i >= after.length).length;
+  return confirm(`排列点数 ${before.length} → ${after.length}。位置或生成顺序会变化，个别修改、动作轨道、错开成员、脱离标记和外部挂点仍按原序号关联。${invalid ? ` ${invalid} 个已配置序号将越界，原配置会保留。` : ''} 应用并返回？`);
+}
+async function commitPoints(builder: ArrayBuilder) {
+  const { id, original } = pointsTarget.value!;
+  const current = project.value.nodes.find(n => n.id === id)?.array;
+  if (!current || current.builder !== original) throw new Error('原排列已变化，请保留草稿后重新打开。');
+  const next = { ...project.value, nodes: project.value.nodes.map(n => n.id === id ? { ...n, array: { ...current, builder } } : n) };
+  if (!await save(next)) throw new Error(error.value || 'Display 保存失败，可以重试');
+  project.value = next;
+  const count = validatedArrayPoints(builder).length;
+  const previous = selection.value;
+  const remaining = previous.filter(key => {
+    const [source, ...path] = key.split('#');
+    return source !== id || !path.length || Number(path.at(-1)) < count;
+  });
+  if (remaining.length !== previous.length) selection.value = remaining.length ? remaining : [id];
 }
 function selectedRoots() {
   const ids = new Set(selection.value.map(id => id.split('#')[0]));
@@ -342,7 +396,7 @@ watchEffect(() => {
   if (canvas.value && view) view.sync(frame.value.nodes, tick.value, frame.value.current, mode.value, local.value, !playing.value);
 }, { flush: 'post' });
 function shortcut(e: KeyboardEvent) {
-  if (e.isComposing || e.defaultPrevented || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable], [role=dialog], .cp-select')) return;
+  if (pointsTarget.value || e.isComposing || e.defaultPrevented || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable], [role=dialog], .cp-select')) return;
   const key = e.key.toLowerCase();
   if (e.ctrlKey || e.metaKey) {
     if (key === 'z' || key === 'y') step(e.shiftKey || key === 'y' ? 1 : -1);
@@ -445,7 +499,9 @@ onBeforeUnmount(() => { cancelAnimationFrame(clock); panelResize.disconnect(); d
               <VectorInput v-else :model-value="formatGeneratorVectorValue('Vec3', shown[key])" :step="key === 'rotation' || key === 'modelRotation' ? 1 : .01" @update:model-value="edit(key,parseGeneratorVectorValue('Vec3',$event))" />
             </div>
           </CollapsibleCard>
-          <DisplayArrayEditor v-if="node.array" :array="node.array" :active="member" :indices="members" :duration="action?.duration ?? 0" @pick="pickMember" @detach="pick(detachMember(project,sourceId,$event).id)" @error="error = $event" />
+          <DisplayArrayEditor v-if="node.array" :key="node.id" :array="node.array" :workspace-root="root" :active="member"
+            :indices="members" :duration="action?.duration ?? 0" :references="references" @edit="openPoints()" @import="openPoints"
+            @pick="pickMember" @detach="guard(() => pick(detachMember(project,sourceId,$event).id))" @error="error = $event" />
           <CollapsibleCard v-if="action" title="表达式与变量">
             <CustomSelect v-model="expressionProperty"><option v-for="key in vectors" :key="key" :value="key">{{ labels[key] }}</option></CustomSelect>
             <small>支持 age、progress、index、count 和变量。留空恢复原值。</small>
@@ -459,5 +515,8 @@ onBeforeUnmount(() => { cancelAnimationFrame(clock); panelResize.disconnect(); d
         <DisplayTimeline :action="action" :tick="Math.floor(tick)" :end="frame.end" :target="activeId" :labels="labels" :playing="playing" @play="play" @seek="seek" @add="addAction" @remove="deleteAction" @shift="reorder" @drag="dragging = $event" />
       </section>
     </div>
+    <DisplayPointsEditor v-if="pointsTarget" ref="pointsEditor" :scope="JSON.stringify([draftProjectId, pointsTarget.id])"
+      :label="pointsTarget.name" :original="pointsTarget.original" :imported="pointsTarget.imported" :commit="commitPoints"
+      :confirm-changes="confirmPointChanges" @close="closePoints" @detach-draft="error = $event" />
   </main>
 </template>

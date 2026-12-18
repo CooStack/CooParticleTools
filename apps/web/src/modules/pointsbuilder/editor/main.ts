@@ -72,6 +72,7 @@ import {
     savePresetGroups,
     downloadText
 } from "./io.ts";
+import { getDisplayPointsSession } from './display-session.ts';
 
 const JSZIP_URL = `${import.meta.env.BASE_URL}editors/assets/shader_builder/js/jszip.min.js`;
 const NATIVE_SUGGESTION_SKIP_INPUT_TYPES = new Set([
@@ -111,6 +112,7 @@ function disableNativeInputSuggestions(root = document) {
 }
 
 function initPointsBuilderMain() {
+    const displaySession = getDisplayPointsSession();
     const U = globalThis.Utils;
     if (!U) throw new Error("Utils 未加载：请确认 utils.js 在 main.js 之前加载，且 utils.js 内部设置了 globalThis.Utils");
 
@@ -4294,10 +4296,10 @@ function initPointsBuilderMain() {
     // -------------------------
     // Project name / Kotlin ending
     // -------------------------
-    let projectName = loadProjectName();
+    let projectName = displaySession ? displaySession.initial.name : loadProjectName();
     if (!projectName) {
         projectName = "shape";
-        saveProjectName(projectName);
+        if (!displaySession) saveProjectName(projectName);
     }
 
     function getProjectBaseName() {
@@ -4310,7 +4312,7 @@ function initPointsBuilderMain() {
         return `${safeBase}.${ext}`;
     }
 
-    let kotlinEndMode = loadKotlinEndMode();
+    let kotlinEndMode = displaySession ? displaySession.initial.kotlinEndMode : loadKotlinEndMode();
 
     // 让 axis 指向 toPoint，并保持“上方向”稳定（平面包含世界 Up）
     function rotatePointsToPointUpright(points, toPoint, axis, upRef = U.v(0, 1, 0)) {
@@ -9825,7 +9827,7 @@ function initPointsBuilderMain() {
         presetLibraryDirty = false;
     }
 
-    const storedState = loadAutoState();
+    const storedState = displaySession ? displaySession.initial.state : loadAutoState();
     const hadLegacyStatePresets = Object.prototype.hasOwnProperty.call(storedState || {}, "presets");
     const legacyStatePresets = Array.isArray(storedState?.presets) ? storedState.presets : [];
     const restoredState = normalizeState(storedState);
@@ -9854,11 +9856,16 @@ function initPointsBuilderMain() {
     }
 
     lastSavedStateJson = safeStringifyState(state);
-    if (hadLegacyStatePresets && legacyPresetMigrationComplete) saveAutoState(state);
+    if (!displaySession && hadLegacyStatePresets && legacyPresetMigrationComplete) saveAutoState(state);
+
+    function readDisplaySnapshot() {
+        return { state, name: projectName, kotlinEndMode };
+    }
 
     async function persistDraft(force = false) {
         if (autoSaveTimer) clearTimeout(autoSaveTimer);
         autoSaveTimer = 0;
+        if (displaySession) return displaySession.save(readDisplaySnapshot());
         const json = safeStringifyState(state);
         if (!json) return false;
         if (!force && json === lastSavedStateJson) return true;
@@ -9870,6 +9877,10 @@ function initPointsBuilderMain() {
     }
 
     function scheduleAutoSave() {
+        if (displaySession) {
+            void persistDraft();
+            return;
+        }
         if (autoSaveTimer) clearTimeout(autoSaveTimer);
         autoSaveTimer = setTimeout(() => void persistDraft(), 180);
     }
@@ -19598,6 +19609,7 @@ function collectSyntheticVecTargetsForNode(node) {
             closePresetRingTool();
         }
         ensureUniqueNodeIds(state.root);
+        if (displaySession) scheduleAutoSave();
         referenceGuideController?.sync?.();
         if (activeBuilderColumn === "guides") referenceGuideController?.renderPanel?.();
         // 保持选中卡片：用于高亮 & 插入规则（addBuilder 内新增等）
@@ -20503,13 +20515,13 @@ function collectSyntheticVecTargetsForNode(node) {
         setKotlinHidden,
         isKotlinHidden,
         makeExportFileName,
-        setKotlinEndMode: (v) => { kotlinEndMode = v; },
-        saveKotlinEndMode,
+        setKotlinEndMode: (v) => { kotlinEndMode = v; if (displaySession) scheduleAutoSave(); },
+        saveKotlinEndMode: (mode) => { if (!displaySession) saveKotlinEndMode(mode); },
         getKotlinEndMode: () => kotlinEndMode,
         getProjectName: () => projectName,
-        setProjectName: (v) => { projectName = v; },
+        setProjectName: (v) => { projectName = v; if (displaySession) scheduleAutoSave(); },
         sanitizeFileBase,
-        saveProjectName,
+        saveProjectName: (name) => { if (!displaySession) saveProjectName(name); },
         paramStepRef: {
             get value() { return paramStep; },
             set value(v) { paramStep = v; }
@@ -20585,6 +20597,10 @@ function collectSyntheticVecTargetsForNode(node) {
     // localStorage is kept as the fast path, but large point models can exceed
     // its quota. Recover a newer IndexedDB draft only if the user has not
     // edited the freshly loaded state while the asynchronous read was pending.
+    if (displaySession) {
+        displaySession.connected(readDisplaySnapshot, () => persistDraft(true));
+        return;
+    }
     void loadLatestAutoStatePayload?.().then?.((record) => {
         if (!record?.state) return;
         if (safeStringifyState(state) !== initialAutoStateJson) return;

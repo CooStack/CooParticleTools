@@ -14,7 +14,7 @@ function download(name: string, text: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
-export function useDisplayProject() {
+export function useDisplayProject(nested: { active: () => boolean; flush: () => Promise<boolean> }) {
   const route = useRoute();
   const shell = getElectronShell();
   const repo = getProjectRepository();
@@ -26,6 +26,7 @@ export function useDisplayProject() {
   const error = ref('');
   const notice = ref('');
   const dragging = ref(false);
+  const draftProjectId = ref('');
   let path = '';
   let recordId = '';
   let lastSaved = '';
@@ -61,12 +62,12 @@ export function useDisplayProject() {
     dragging.value = false;
   }
   function rememberLocation() {
-    sessionStorage.setItem(locationKey, JSON.stringify({ filePath: path, recordId }));
+    sessionStorage.setItem(locationKey, JSON.stringify({ filePath: path, recordId, draftProjectId: draftProjectId.value }));
   }
-  function save() {
+  function save(snapshot = project.value) {
     clearTimeout(timer);
     if (!ready.value) return Promise.resolve(true);
-    const text = JSON.stringify(project.value, null, 2);
+    const text = JSON.stringify(snapshot, null, 2);
     queue = queue.then(async () => {
       if (text === lastSaved) {
         notice.value = '已保存';
@@ -89,6 +90,13 @@ export function useDisplayProject() {
       return false;
     });
     return queue;
+  }
+  async function saveBeforeLeaving() {
+    if (nested.active() && !await nested.flush()) {
+      error.value = '排列草稿未能保存，请返回编辑器重试或导出点集。';
+      return false;
+    }
+    return save();
   }
   async function command(type: string) {
     if (!ready.value) return;
@@ -129,13 +137,14 @@ export function useDisplayProject() {
     } catch (reason) { error.value = String(reason); }
   }
   function close(event: Event) {
-    (event as CustomEvent).detail.respondWith(save().then(ok => ({ ok, handled: true, dirty: !ok, autoSaved: ok, message: ok ? '' : error.value })));
+    (event as CustomEvent).detail.respondWith(saveBeforeLeaving().then(ok => ({ ok, handled: true, dirty: !ok, autoSaved: ok, message: ok ? '' : error.value })));
   }
   function handleCommand(event: Event) {
     const type = (event as CustomEvent).detail.type;
     if (['save-project', 'save-as-project', 'export-kotlin'].includes(type)) {
       event.preventDefault();
-      void command(type);
+      if (nested.active()) void nested.flush();
+      else void command(type);
     }
   }
   watch([project, dragging], () => {
@@ -144,16 +153,17 @@ export function useDisplayProject() {
     if (dragging.value) return;
     remember();
     notice.value = lastSaved === JSON.stringify(project.value, null, 2) ? '已保存' : '未保存';
-    timer = setTimeout(save, 400);
+    timer = setTimeout(() => void save(), 400);
   }, { deep: true });
-  onBeforeRouteLeave(save);
-  onBeforeRouteUpdate(save);
+  onBeforeRouteLeave(saveBeforeLeaving);
+  onBeforeRouteUpdate(saveBeforeLeaving);
   onMounted(async () => {
     try {
       const pending = consumePendingProject('display', String(route.query.shellOpen || route.query.shellNew || ''));
       const saved = JSON.parse(sessionStorage.getItem(locationKey) || '{}');
       path = pending?.filePath || managed?.filePath || saved.filePath || '';
       recordId = pending?.projectId || String(route.query.projectId || saved.recordId || '');
+      draftProjectId.value = saved.draftProjectId || (path ? `file:${path.replaceAll('\\', '/').toLowerCase()}` : recordId ? `record:${recordId}` : crypto.randomUUID());
       let payload;
       if (pending?.text) payload = parseProjectText(pending.text, path).payload;
       else if (path && shell) {
@@ -181,5 +191,5 @@ export function useDisplayProject() {
     window.removeEventListener('coo-project-close-request', close);
     window.removeEventListener('coo-shell-command', handleCommand);
   });
-  return { project, root, ready, error, notice, dragging, command, cancel, step, undoable, redoable };
+  return { project, root, ready, error, notice, dragging, command, cancel, step, undoable, redoable, draftProjectId, save };
 }

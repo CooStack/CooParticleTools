@@ -11,8 +11,9 @@ try {
   await server.listen();
   browser = await runtime('playwright').chromium.launch({channel:'msedge',args:['--enable-unsafe-swiftshader']});
   page = await browser.newPage({viewport:{width:1440,height:940}});
-  page.setDefaultTimeout(6000);
+  page.setDefaultTimeout(12000);
   page.on('pageerror', e => { errors.push(e.message); console.error(e.stack); });
+  page.on('console', message => { if (message.type() === 'error') console.error(message.text()); });
   page.on('dialog', dialog => dialog.accept());
   const click = name => page.getByRole('button',{name,exact:true}).click();
   async function fill(input,value) {
@@ -41,9 +42,19 @@ try {
   await member(3).click();
   assert.equal(await resource.inputValue(),'minecraft:diamond_sword');
   await click('共享配置');
-  await fill(page.getByLabel('排列点数'),4);
+  const editor = () => page.frameLocator('iframe[title="排列 PointsBuilder"]');
+  async function changeCount(value) {
+    await click('编辑点集');
+    await page.locator('iframe[title="排列 PointsBuilder"]').waitFor();
+    await editor().locator('.card[data-id]').first().click();
+    const field = editor().locator('#paramEditorHost .row').filter({ hasText: /count|点数|数量/ }).first().locator('input').first();
+    await fill(field,value);
+    await click('应用并返回');
+    await page.getByRole('dialog',{name:'排列 PointsBuilder 编辑器'}).waitFor({state:'hidden'});
+  }
+  await changeCount(4);
   assert.equal(await page.locator('.members button').count(),4);
-  await fill(page.getByLabel('排列点数'),24);
+  await changeCount(24);
   await member(5).click();
   assert.equal(await resource.inputValue(),'minecraft:netherite_sword');
   await fill(height, 3);
@@ -90,7 +101,7 @@ try {
   assert.deepEqual(errors,[]);
   console.log('Display scene / array / keys / undo / reopen OK');
 } catch (error) {
-  console.error((await page?.locator('body').innerText())?.slice(0,1200));
+  console.error((await page?.locator('body').innerText())?.slice(-1600));
   throw error;
 } finally {
   if(page && process.env.DISPLAY_SCREENSHOT) await page.screenshot({path:process.env.DISPLAY_SCREENSHOT});
