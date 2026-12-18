@@ -166,6 +166,19 @@ async function run() {
     await open('SwordRing');
     const canvas = page.locator('canvas[aria-label="展示实体视口"]');
     await canvas.waitFor();
+    const tab = text => page.locator('.dv-tab').filter({hasText:text}).click();
+    const search = page.locator('[data-display-panel="resources"] input[type="search"]');
+    for (const text of ['钻石剑', 'diamond_sword']) {
+      await tab('资源');
+      await search.click({timeout:3000});
+      assert.ok(await search.evaluate(el => el === document.activeElement), 'first click focuses search');
+      await page.keyboard.press('Control+a');
+      await page.keyboard.insertText(text);
+      await page.locator('[data-display-panel="resources"] .resource-row').filter({hasText:'minecraft:diamond_sword'}).waitFor({timeout:5000});
+      assert.equal(await search.inputValue(), text);
+      assert.ok(await search.evaluate(el => el === document.activeElement), 'loading results retains focus');
+      await tab('场景');
+    }
     await page.getByRole('button', { name: '全景', exact: true }).click();
     await waitForSword(canvas);
     await canvas.click({ position: { x: 15, y: 80 } });
