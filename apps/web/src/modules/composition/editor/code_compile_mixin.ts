@@ -14,6 +14,7 @@ export function installCodeCompileMethods(CompositionBuilderApp, deps = {}) {
         if (target.dataset.cardShapeDisplayField === "expression") return true;
         if (target.dataset.cardShapeChildDisplayField === "expression") return true;
         if (target.dataset.shapeLevelDisplayField === "expression") return true;
+        if (target.dataset.treeNodeDisplayField === "expression") return true;
         if (target.dataset.cactField === "script") return true;
         if (target.dataset.treeNodeCactField === "script") return true;
         return false;
@@ -55,15 +56,15 @@ export function installCodeCompileMethods(CompositionBuilderApp, deps = {}) {
         if (target.dataset.treeNodeDisplayField === "expression") {
             const actionIdx = parseIndex(target.dataset.treeNodeDisplayIdx);
             if (actionIdx < 0) return null;
-            const node = this.getCurrentViewNode(card);
+            const context = this.getCodeEditorTreeContext(target, card);
+            const node = context?.node;
             if (!node) return null;
             const list = Array.isArray(node.displayActions) ? node.displayActions : [];
             const action = list[actionIdx];
             if (!action) return null;
-            const depth = (card.viewPath || []).length + 1;
             return {
                 kind: "display_expression",
-                compileKey: this.makePreviewDisplayActionCompileKey("shape_level_display", card.id, depth, actionIdx),
+                compileKey: this.makePreviewDisplayActionCompileKey("shape_level_display", node.id, context.path.length, actionIdx),
                 source: String(action.expression || "")
             };
         }
@@ -82,15 +83,7 @@ export function installCodeCompileMethods(CompositionBuilderApp, deps = {}) {
         if (target.dataset.treeNodeCactField === "script") {
             const actionIdx = parseIndex(target.dataset.treeNodeCactIdx);
             if (actionIdx < 0) return null;
-            let node = null;
-            const rawTreePath = String(target.dataset.treePath || "").trim();
-            if (rawTreePath) {
-                try {
-                    node = this.getShapeNodeByPath(card, JSON.parse(rawTreePath));
-                } catch {
-                }
-            }
-            if (!node) node = this.getCurrentViewNode(card);
+            const node = this.getCodeEditorTreeContext(target, card)?.node;
             if (!node) return null;
             const list = Array.isArray(node.controllerActions) ? node.controllerActions : [];
             const action = list[actionIdx];

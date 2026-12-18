@@ -14,32 +14,10 @@
  * the Vue shell can share it verbatim.
  */
 
-export const APP_THEME_KEY = 'coo-particles:app-theme';
-export const DEFAULT_THEME = 'dark-1';
-
-export const FLAT_THEMES = ['dark-1', 'light-1'];
-export const GLASS_THEMES = [
-  'glass-dark-blue',
-  'glass-dark-green',
-  'glass-dark-violet',
-  'glass-dark-neutral',
-  'glass-light-blue',
-  'glass-light-green',
-  'glass-light-violet',
-  'glass-light-neutral'
-];
-export const ALL_THEMES = [...FLAT_THEMES, ...GLASS_THEMES];
-
-const KNOWN = new Set(ALL_THEMES);
-
-/** Maps retired ids and the old short forms onto something that exists. */
-export function normalizeTheme(raw) {
-  const text = String(raw == null ? '' : raw).trim();
-  if (KNOWN.has(text)) return text;
-  if (text === 'dark') return 'dark-1';
-  if (text === 'light' || ['light-1', 'light-2', 'light-3', 'light-pink'].includes(text)) return 'light-1';
-  return DEFAULT_THEME;
-}
+import { APP_THEME_STORAGE_KEY as APP_THEME_KEY, DEFAULT_THEME_ID as DEFAULT_THEME, normalizeThemeId as normalizeTheme } from '../options.js';
+import type { ThemeId } from '../options.js';
+export { THEME_IDS as ALL_THEMES } from '../options.js';
+export { APP_THEME_KEY, normalizeTheme, DEFAULT_THEME };
 
 export function readAppTheme() {
   try {
@@ -50,7 +28,7 @@ export function readAppTheme() {
 }
 
 /** Applies to <body data-theme>, which is what every stylesheet keys off. */
-export function applyAppTheme(raw) {
+export function applyAppTheme(raw: unknown) {
   const theme = normalizeTheme(raw);
   if (typeof document !== 'undefined' && document.body) {
     document.body.setAttribute('data-theme', theme);
@@ -58,7 +36,7 @@ export function applyAppTheme(raw) {
   return theme;
 }
 
-export function writeAppTheme(raw) {
+export function writeAppTheme(raw: unknown) {
   const theme = normalizeTheme(raw);
   try {
     window.localStorage.setItem(APP_THEME_KEY, theme);
@@ -73,9 +51,9 @@ export function writeAppTheme(raw) {
  * dispose function. Note the browser does not fire `storage` in the document
  * that performed the write, so this never echoes back to the writer.
  */
-export function watchAppTheme(onChange) {
+export function watchAppTheme(onChange: (theme: ThemeId) => void) {
   if (typeof window === 'undefined') return () => {};
-  const handler = (event) => {
+  const handler = (event: StorageEvent) => {
     if (event.key !== APP_THEME_KEY) return;
     onChange(normalizeTheme(event.newValue));
   };

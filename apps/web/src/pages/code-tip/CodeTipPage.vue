@@ -5,6 +5,7 @@ import PreviewPanel from '../../components/code-tip/PreviewPanel.vue';
 import TypeLibraryPanel from '../../components/code-tip/TypeLibraryPanel.vue';
 import TypeMappingPanel from '../../components/code-tip/TypeMappingPanel.vue';
 import { useCodeTip } from '../../modules/code-tip/useCodeTip';
+import type { MonacoApi } from '../../modules/code-tip/core-types';
 import type { TypeLibraryPanelApi } from '../../modules/code-tip/library-types';
 import type { TypeMappingPanelApi } from '../../modules/code-tip/mapping-types';
 
@@ -50,9 +51,21 @@ type DemoApi = {
 const host = window as Window & { codeTipDemo?: DemoApi };
 let demo: DemoApi | undefined;
 let disposed = false;
+let themeObserver: MutationObserver | undefined;
+
+function syncMonacoTheme(monaco: MonacoApi) {
+  // The adapter's public Monaco subset does not include the standalone theme API.
+  const themeApi = monaco.editor as MonacoApi['editor'] & { setTheme?: (name: string) => void };
+  const dark = document.body.dataset.theme?.endsWith('-dark');
+  themeApi.setTheme?.(dark ? 'vs-dark' : 'vs');
+}
+
 const ready = editor.ready.then(() => {
   const editorApi = editor.api.value;
   if (disposed || !editorApi || !typeLibraryPanel.value || !typeMappingPanel.value) return;
+  syncMonacoTheme(editorApi.monaco);
+  themeObserver = new MutationObserver(() => syncMonacoTheme(editorApi.monaco));
+  themeObserver.observe(document.body, { attributes: true, attributeFilter: ['data-theme'] });
   editorApi.registerCompletionProvider({
     provideCompletionItems() {
       return [{
@@ -67,6 +80,7 @@ const ready = editor.ready.then(() => {
 });
 onBeforeUnmount(() => {
   disposed = true;
+  themeObserver?.disconnect();
   if (host.codeTipDemo === demo) delete host.codeTipDemo;
 });
 defineExpose({ ready });

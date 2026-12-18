@@ -137,9 +137,8 @@ onMounted(() => loadPlugins());
 }
 
 .plugins-header button:focus-visible {
-  outline: none;
-  border-color: color-mix(in srgb, var(--accent) 58%, transparent);
-  box-shadow: var(--focus-ring);
+  outline: 2px solid var(--focus-color, var(--accent));
+  outline-offset: 2px;
 }
 
 .plugins-main {
@@ -206,9 +205,9 @@ onMounted(() => loadPlugins());
 }
 
 .plugin-status.enabled {
-  color: color-mix(in srgb, var(--ok) 80%, white 20%);
-  border-color: color-mix(in srgb, var(--ok) 30%, transparent);
-  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  color: var(--ok);
+  border-color: var(--ok);
+  background: var(--card);
 }
 
 .plugin-status.disabled {
@@ -217,7 +216,7 @@ onMounted(() => loadPlugins());
 }
 
 .plugin-error {
-  color: color-mix(in srgb, var(--danger) 78%, white 22%);
+  color: var(--danger-text, var(--danger));
 }
 
 .plugin-path {
@@ -252,7 +251,7 @@ onMounted(() => loadPlugins());
 }
 
 .empty-state.error {
-  color: color-mix(in srgb, var(--danger) 78%, white 22%);
+  color: var(--danger-text, var(--danger));
 }
 
 @media (max-width: 760px) {
@@ -262,67 +261,4 @@ onMounted(() => loadPlugins());
   }
 }
 
-/* Glass variants — see the note in WorkbenchPage.vue about :global() placement. */
-/* Must not paint: body carries the field the panels refract. */
-:global(body[data-theme^='glass-'] .plugins-page) {
-  background: transparent;
-}
-
-/*
- * No pointer light in a blurred surface's background: the property change
- * invalidates paint, and re-painting an element with a backdrop-filter re-runs
- * the filter. See the long note in glass-theme.css. Static paint only here; the
- * moving light lives on the rows and buttons below, which carry no filter.
- */
-:global(body[data-theme^='glass-'] .plugins-header) {
-  border: 1px solid transparent;
-  background:
-    var(--glass-chromatic-sheen) padding-box,
-    linear-gradient(157deg, var(--glass-sheen-1) 0%, transparent 30%, transparent 68%, var(--glass-sheen-2) 100%) padding-box,
-    linear-gradient(var(--glass-fill-2), var(--glass-fill-2)) padding-box,
-    linear-gradient(148deg,
-      var(--glass-rim-hi) 0%,
-      var(--glass-rim-cool) 16%,
-      var(--glass-rim-lo) 24%,
-      var(--glass-rim-lo) 56%,
-      var(--glass-rim-mid) 78%,
-      var(--glass-rim-warm) 84%,
-      var(--glass-rim-hi) 100%) border-box;
-  backdrop-filter: var(--glass-blur);
-  box-shadow:
-    inset 0 1px 0 0 var(--glass-inner-hi),
-    inset 0 -24px 36px -30px var(--glass-inner-lo),
-    var(--glass-shadow);
-}
-
-/*
- * Rows and the reload button. No backdrop-filter: every blurred element is its
- * own compositing layer resampling the page behind it, and these sit on an
- * already-blurred section. The text-style buttons are excluded because they are
- * deliberately transparent — see the note in WorkbenchPage.vue.
- */
-:global(body[data-theme^='glass-'] .plugin-row),
-:global(body[data-theme^='glass-'] .plugins-header button:not(.text-button):not(.row-action)) {
-  border: 1px solid transparent;
-  background:
-    radial-gradient(300px circle at var(--cp-glass-mx) var(--cp-glass-my),
-      var(--glass-reveal-face) 0%,
-      var(--glass-reveal-soft) 32%,
-      var(--glass-reveal-faint) 58%,
-      transparent 100%) padding-box,
-    linear-gradient(157deg, var(--glass-sheen-2) 0%, transparent 42%) padding-box,
-    linear-gradient(var(--glass-fill), var(--glass-fill)) padding-box,
-    radial-gradient(200px circle at var(--cp-glass-mx) var(--cp-glass-my),
-      var(--glass-reveal-rim) 0%,
-      color-mix(in srgb, var(--glass-reveal-rim) 32%, transparent) 46%,
-      transparent 100%) border-box,
-    linear-gradient(148deg,
-      var(--glass-rim-mid) 0%,
-      var(--glass-rim-cool) 14%,
-      var(--glass-rim-lo) 28%,
-      var(--glass-rim-lo) 62%,
-      var(--glass-rim-warm) 84%,
-      var(--glass-rim-mid) 100%) border-box;
-  box-shadow: inset 0 1px 0 0 var(--glass-inner-hi);
-}
 </style>

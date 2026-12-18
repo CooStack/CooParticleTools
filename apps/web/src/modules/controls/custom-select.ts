@@ -376,6 +376,7 @@ function enhance(select: HTMLSelectElement): SelectInstance | null {
     panel.setAttribute('role', 'listbox');
     panel.dataset.state = 'closed';
     panel.hidden = true;
+    panel.inert = true;
 
     select.parentNode.insertBefore(root, select);
     root.append(trigger);
@@ -398,7 +399,6 @@ function enhance(select: HTMLSelectElement): SelectInstance | null {
     let lastValue = select.value;
     let lastLabel = '';
     let lastDisabled = select.disabled;
-    let closeTimer = 0;
 
     const optionRows = () => rows
         .map((row, index) => ({ row, index }))
@@ -515,6 +515,7 @@ function enhance(select: HTMLSelectElement): SelectInstance | null {
         const above = anchor.top - 8;
         const flip = height > below && above > below;
 
+        panel.dataset.placement = flip ? 'above' : 'below';
         panel.style.maxHeight = `${Math.max(120, Math.round(flip ? above : below))}px`;
         panel.style.top = flip
             ? `${Math.round(anchor.top - Math.min(height, above) - 6)}px`
@@ -528,42 +529,31 @@ function enhance(select: HTMLSelectElement): SelectInstance | null {
         const owner = trigger.ownerDocument;
         installGlobals(owner);
         if (panel.ownerDocument !== owner) owner.body.appendChild(panel);
-        if (closeTimer) window.clearTimeout(closeTimer);
         render();
         panel.hidden = false;
-        panel.dataset.state = 'closed';
         root.classList.add(OPEN_CLASS);
         trigger.setAttribute('aria-expanded', 'true');
         openInstance = instance;
         place();
+        panel.inert = false;
+        panel.dataset.state = 'open';
         const current = optionRows().find((entry) => entry.row.value === select.value);
         // The panel has only just been shown, so there is nothing to scroll to
         // yet — and scrolling here used to close the panel again immediately.
         setActive(current ? current.index : (optionRows()[0]?.index ?? -1), { scroll: false });
         // Now that a row is marked, bring it into view if the list is long.
         panel.querySelector('.cp-select-option.active')?.scrollIntoView({ block: 'nearest' });
-        requestAnimationFrame(() => {
-            if (openInstance === instance) panel.dataset.state = 'open';
-        });
     };
 
     const close = () => {
         if (panel.hidden) return;
+        panel.inert = true;
         panel.dataset.state = 'closed';
+        panel.hidden = true;
         root.classList.remove(OPEN_CLASS);
         trigger.setAttribute('aria-expanded', 'false');
         panel.removeAttribute('aria-activedescendant');
         if (openInstance === instance) openInstance = null;
-        const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-        const hide = () => {
-            closeTimer = 0;
-            panel.hidden = true;
-        };
-        if (reducedMotion) hide();
-        else {
-            if (closeTimer) window.clearTimeout(closeTimer);
-            closeTimer = window.setTimeout(hide, 180);
-        }
     };
 
     const syncState = () => {
@@ -591,7 +581,6 @@ function enhance(select: HTMLSelectElement): SelectInstance | null {
     let modelObserver: MutationObserver | null = null;
     const destroy = () => {
         if (openInstance === instance) close();
-        if (closeTimer) window.clearTimeout(closeTimer);
         modelObserver?.disconnect();
         panel.remove();
         instances.delete(select);

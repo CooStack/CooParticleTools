@@ -1,4 +1,8 @@
 import * as THREE from "three";
+import { createApp, h, shallowRef } from "vue";
+import TickActionEditor from "../../../components/TickActionEditor.vue";
+import { prependTickActions, type TickAction } from "../../tick-actions.ts";
+import { migrateShapeDisplayActions, shapeTickVariables } from "./shape_tick_flow.ts";
 import { installUtilsGlobal } from "../../editor-host/utils-global.ts";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { installCompositionTreeMethods } from "./composition_tree_mixin.ts";
@@ -49,6 +53,7 @@ import {
     saveCompositionStateToStorage
 } from "./preferences.ts";
 import {
+    COMPOSITION_BUILDER_RETURN_KEY,
     getAutoStateStorageKey,
     loadLatestAutoStatePayload
 } from "../../pointsbuilder/editor/io.ts";
@@ -59,6 +64,7 @@ import {
 } from "./kotlin_mapping.ts";
 import { createExpressionRuntime } from "./expression_runtime.ts";
 import { APP_THEME_KEY, watchAppTheme, writeAppTheme } from "../../theme/editor/app-theme.ts";
+import { onPreviewColorsChange, readPreviewColors } from "../../theme/preview-colors.js";
 import { createAdaptiveGrid } from "../../preview/editor/adaptive-grid.ts";
 import { InlineCodeEditor, mergeCompletionGroups } from "./code_editor.ts";
 import {
@@ -84,6 +90,7 @@ import {
 import {
     connectCompositionProject,
     publishCompositionProject,
+    projectModel,
     type ProjectHost,
     type ProjectValue
 } from "../project/model.ts";
@@ -132,8 +139,6 @@ const EXPORTED_SIG_KEY = "cb_export_sig_v1";
 const CPB_PREFIX = "cpb_";
 const CPB_STATE_KEY = `${CPB_PREFIX}pb_state_v1`;
 const CPB_PROJECT_KEY = `${CPB_PREFIX}pb_project_name_v1`;
-const CPB_RETURN_CARD_KEY = `${CPB_PREFIX}return_card_v1`;
-const CPB_RETURN_TARGET_KEY = `${CPB_PREFIX}return_target_v1`;
 const CPB_COMP_CONTEXT_KEY = `${CPB_PREFIX}pb_comp_context_v1`;
 const CPB_INSTANCE_RENAMES_KEY = `${CPB_PREFIX}pb_instance_registry_renames_v1`;
 // Isolate persisted reference data when the sampling contract or Composition changes.
@@ -899,11 +904,11 @@ class CompositionBuilderApp {
         builderNumericContextProvider = () => this.getBuilderNumericContextMap();
     }
 
-    init() {
+    async init() {
         this.bindDom();
         const startupCParticleConflict = this.resolveLoadedCParticleConflicts();
         this.initExpressionSuggest();
-        this.consumeBuilderReturnState();
+        await this.consumeBuilderReturnState();
         this.initThree();
         this.initCompositionTree();
         this.applySettingsToDom();
@@ -926,7 +931,8 @@ class CompositionBuilderApp {
         this._particleDataFns = { calcTextureFrame, getParticleDataByName, ensureParticleAtlas };
         setBasePath(`${import.meta.env.BASE_URL}editors/`);
         loadAllParticleData({ lazyAtlases: true }).then(() => {
-            this.renderCards();
+            if (!this._particleDataFns) return;
+            this.refreshParticleEffectOptions();
             if (typeof this.clearPreviewRenderCache === "function") {
                 this.clearPreviewRenderCache("particle-data-loaded");
             }
@@ -953,8 +959,10 @@ class CompositionBuilderApp {
             btnCompileExpr: document.getElementById("btnCompileExpr"),
             btnProjectEditorTab: document.getElementById("btnProjectEditorTab"),
             btnCardEditorTab: document.getElementById("btnCardEditorTab"),
+            btnCompositionBehaviorTab: document.getElementById("btnCompositionBehaviorTab"),
             activeCardTabLabel: document.getElementById("activeCardTabLabel"),
             projectSection: document.getElementById("projectSection"),
+            compositionBehaviorSection: document.getElementById("compositionBehaviorSection"),
             projectCardsResizer: document.getElementById("projectCardsResizer"),
             compositionSideWorkbench: document.querySelector(".composition-side-workbench"),
             compositionLayersRoot: document.getElementById("compositionLayersRoot"),
@@ -1065,10 +1073,13 @@ class CompositionBuilderApp {
         d.btnDownloadCode.addEventListener("click", () => this.downloadCode());
         if (d.btnPausePreview) d.btnPausePreview.addEventListener("click", () => this.togglePreviewPause());
         if (d.btnReplayPreview) d.btnReplayPreview.addEventListener("click", () => this.replayPreview());
+        d.btnFullscreen?.addEventListener("click", () => this.toggleFullscreen());
         d.btnProjectEditorTab?.addEventListener("click", () => this.setEditorWorkspaceView("project"));
         d.btnCardEditorTab?.addEventListener("click", () => this.setEditorWorkspaceView("cards"));
+        d.btnCompositionBehaviorTab?.addEventListener("click", () => this.setEditorWorkspaceView("behavior"));
         d.btnProjectEditorTab?.addEventListener("keydown", (e) => this.onEditorWorkspaceTabKeydown(e));
         d.btnCardEditorTab?.addEventListener("keydown", (e) => this.onEditorWorkspaceTabKeydown(e));
+        d.btnCompositionBehaviorTab?.addEventListener("keydown", (e) => this.onEditorWorkspaceTabKeydown(e));
 
         for (const root of [d.cardsRoot].filter(Boolean)) {
             root.addEventListener("click", (e) => this.onCardClick(e));
@@ -1125,6 +1136,7 @@ class CompositionBuilderApp {
         });
         // 其他工具或外壳修改主题时，当前页面同步更新。
         watchAppTheme(() => this.applyTheme());
+        onPreviewColorsChange(() => this.applyPreviewColors());
         d.chkAxes.addEventListener("change", () => {
             this.state.settings.showAxes = !!d.chkAxes.checked;
             if (this.axes) this.axes.visible = this.state.settings.showAxes;
@@ -1215,7 +1227,7 @@ class CompositionBuilderApp {
             }
         });
         window.addEventListener("storage", (e) => {
-            if (e?.key === CPB_RETURN_CARD_KEY) this.consumeBuilderReturnState();
+            if (e?.key === COMPOSITION_BUILDER_RETURN_KEY && e.newValue) void this.consumeBuilderReturnState();
         });
     }
 
@@ -1563,7 +1575,7 @@ class CompositionBuilderApp {
         });
 
         const animate = () => {
-            requestAnimationFrame(animate);
+            this.previewFrameId = requestAnimationFrame(animate);
             const frameNow = performance.now();
             const controlsChanged = this.controls.update();
             if (this.adaptiveGrid) this.adaptiveGrid.update();
@@ -1632,17 +1644,21 @@ class CompositionBuilderApp {
             // 跨域父页面无法接收该提示，直接忽略。
         }
         if (this.dom?.themeSelect && this.dom.themeSelect.value !== theme) this.dom.themeSelect.value = theme;
-        const styles = getComputedStyle(document.body);
-        const gridColor = styles.getPropertyValue("--grid-color").trim() || "#617d9b";
-        const previewSceneColor = styles.getPropertyValue("--wb-preview-scene").trim() || "#0b1017";
-
-        if (this.scene) this.scene.background = new THREE.Color(previewSceneColor);
-        if (this.renderer) this.renderer.setClearColor(previewSceneColor, 1);
-
-        if (this.adaptiveGrid) this.adaptiveGrid.setColor(gridColor);
+        this.applyPreviewColors();
         if (this.grid) this.grid.visible = this.state.settings.showGrid;
         if (this.axes) this.axes.visible = this.state.settings.showAxes;
         this.rebuildPreview();
+    }
+
+    applyPreviewColors() {
+        const styles = getComputedStyle(document.body);
+        const colors = readPreviewColors(document.body.dataset.theme);
+        const grid = colors.grid || styles.getPropertyValue("--grid-color").trim() || "#617d9b";
+        const background = colors.background || styles.getPropertyValue("--wb-preview-scene").trim() || "#0b1017";
+        if (this.scene) this.scene.background = new THREE.Color(background);
+        this.renderer?.setClearColor(background, 1);
+        this.adaptiveGrid?.setColor(grid);
+        this.previewSceneDirty = true;
     }
 
     switchPage(page) {
@@ -1655,31 +1671,35 @@ class CompositionBuilderApp {
     }
 
     setEditorWorkspaceView(view) {
-        const showProject = view === "project";
-        this.editorWorkspaceView = showProject ? "project" : "cards";
-        this.dom.projectSection?.classList.toggle("hidden", !showProject);
-        this.dom.cardsRoot?.classList.toggle("hidden", showProject);
-        this.dom.btnProjectEditorTab?.classList.toggle("active", showProject);
-        this.dom.btnCardEditorTab?.classList.toggle("active", !showProject);
-        this.dom.btnProjectEditorTab?.setAttribute("aria-selected", String(showProject));
-        this.dom.btnCardEditorTab?.setAttribute("aria-selected", String(!showProject));
-        this.dom.btnProjectEditorTab?.setAttribute("tabindex", showProject ? "0" : "-1");
-        this.dom.btnCardEditorTab?.setAttribute("tabindex", showProject ? "-1" : "0");
-        for (const [panel, hidden] of [[this.dom.projectSection, !showProject], [this.dom.cardsRoot, showProject]]) {
+        this.editorWorkspaceView = view === "project" || view === "behavior" ? view : "cards";
+        for (const [mode, tab, panel] of [
+            ["project", this.dom.btnProjectEditorTab, this.dom.projectSection],
+            ["cards", this.dom.btnCardEditorTab, this.dom.cardsRoot],
+            ["behavior", this.dom.btnCompositionBehaviorTab, this.dom.compositionBehaviorSection]
+        ]) {
+            const hidden = this.editorWorkspaceView !== mode;
+            tab?.classList.toggle("active", !hidden);
+            tab?.setAttribute("aria-selected", String(!hidden));
+            tab?.setAttribute("tabindex", hidden ? "-1" : "0");
+            panel?.classList.toggle("hidden", hidden);
             if (panel?.classList.contains("coo-docked-content")) panel.removeAttribute("aria-hidden");
             else panel?.setAttribute("aria-hidden", String(hidden));
         }
         this.syncCompositionMove?.();
+        window.dispatchEvent(new CustomEvent("coo-composition-inspector", { detail: this.editorWorkspaceView }));
         requestAnimationFrame(() => this.onResize());
     }
 
     onEditorWorkspaceTabKeydown(event) {
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
         event.preventDefault();
-        const nextView = event.key === "ArrowLeft" || event.key === "Home" ? "project" : "cards";
-        this.setEditorWorkspaceView(nextView);
-        const target = nextView === "project" ? this.dom.btnProjectEditorTab : this.dom.btnCardEditorTab;
-        target?.focus();
+        const tabs = [["project", this.dom.btnProjectEditorTab], ["cards", this.dom.btnCardEditorTab],
+            ["behavior", this.dom.btnCompositionBehaviorTab]] as const;
+        const current = tabs.findIndex(([mode]) => mode === this.editorWorkspaceView);
+        const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
+            : (current + tabs.length + (event.key === "ArrowLeft" ? -1 : 1)) % tabs.length;
+        this.setEditorWorkspaceView(tabs[next][0]);
+        tabs[next][1]?.focus();
     }
 
     showSettings() {
@@ -1936,8 +1956,10 @@ class CompositionBuilderApp {
 
     refreshPauseButtonUi() {
         if (!this.dom?.btnPausePreview) return;
-        this.dom.btnPausePreview.textContent = this.previewPaused ? "继续" : "暂停";
-        this.dom.btnPausePreview.classList.toggle("primary", !!this.previewPaused);
+        const button = this.dom.btnPausePreview;
+        button.title = this.previewPaused ? "继续" : "暂停";
+        button.setAttribute("aria-label", button.title);
+        button.toggleAttribute("data-paused", !!this.previewPaused);
     }
 
     setPreviewPaused(paused, opts = {}) {
@@ -2732,8 +2754,9 @@ class CompositionBuilderApp {
                 return;
             }
             if (act === "toggle-section-fold") {
-                this.toggleCardSectionFold(cardId, btn.dataset.sectionKey || "");
-                this.renderCards();
+                const key = btn.dataset.sectionKey || "";
+                this.toggleCardSectionFold(cardId, key);
+                this.syncCardSectionFolds(cardId, key);
                 this.scheduleSave();
                 return;
             }
@@ -2810,13 +2833,13 @@ class CompositionBuilderApp {
             }
             if (act === "collapse-all-sections") {
                 this.setCardAllSectionsCollapsed(cardId, true);
-                this.renderCards();
+                this.syncCardSectionFolds(cardId);
                 this.scheduleSave();
                 return;
             }
             if (act === "expand-all-sections") {
                 this.setCardAllSectionsCollapsed(cardId, false);
-                this.renderCards();
+                this.syncCardSectionFolds(cardId);
                 this.scheduleSave();
                 return;
             }
@@ -3430,6 +3453,7 @@ class CompositionBuilderApp {
                 card.rotateAngleExpr = card.rotateAnglePreset;
             }
             if (t.dataset.cardField === "dataType") {
+                const isShape = isCompositionShapeType(card.dataType);
                 if (isShape && this.state.useCParticle === true) {
                     card.useCParticle = true;
                     card.globalCParticleAuto = true;
@@ -4835,12 +4859,14 @@ class CompositionBuilderApp {
                 // The hidden sampler shares localStorage with the editor, but it
                 // must never persist its temporary Composition runtime state.
                 this.writeBuilderCompositionContext();
-                return;
+                return false;
             }
             saveCompositionStateToStorage(localStorage, this.state);
             this.writeBuilderCompositionContext();
+            return true;
         } catch (e) {
             console.warn("save state failed:", e);
+            return false;
         }
     }
 
@@ -6570,10 +6596,10 @@ class CompositionBuilderApp {
             return `
                 <div class="cparticle-fade-row">
                     <strong>${title}</strong>
-                    <label class="chk compact"><input type="checkbox" data-card-id="${cardId}" ${fadeDataAttrs.replace("FIELD", "enabled")} ${fade.enabled ? "checked" : ""}/><span>启用</span></label>
-                    <input class="input" title="时长 (tick)" aria-label="${title}时长" type="number" min="1" step="1" data-card-id="${cardId}" ${fadeDataAttrs.replace("FIELD", "durationTicks")} value="${esc(String(fade.durationTicks))}"/>
-                    <input class="input" title="起始透明度" aria-label="${title}起始透明度" type="number" min="0" max="1" step="${this.state.settings.paramStep}" data-card-id="${cardId}" ${fadeDataAttrs.replace("FIELD", "fromAlpha")} value="${esc(formatNumberCompact(fade.fromAlpha))}"/>
-                    <input class="input" title="结束透明度" aria-label="${title}结束透明度" type="number" min="0" max="1" step="${this.state.settings.paramStep}" data-card-id="${cardId}" ${fadeDataAttrs.replace("FIELD", "toAlpha")} value="${esc(formatNumberCompact(fade.toAlpha))}"/>
+                    <label class="chk compact"><input type="checkbox" aria-label="启用${title}" data-card-id="${cardId}" ${fadeDataAttrs.replace("FIELD", "enabled")} ${fade.enabled ? "checked" : ""}/><span>${fade.enabled ? "已启用" : "未启用"}</span></label>
+                    <input class="input" title="时长 (tick)" aria-label="${title}时长" type="number" min="1" step="1" ${fade.enabled ? "" : "disabled"} data-card-id="${cardId}" ${fadeDataAttrs.replace("FIELD", "durationTicks")} value="${esc(String(fade.durationTicks))}"/>
+                    <input class="input" title="起始透明度" aria-label="${title}起始透明度" type="number" min="0" max="1" step="${this.state.settings.paramStep}" ${fade.enabled ? "" : "disabled"} data-card-id="${cardId}" ${fadeDataAttrs.replace("FIELD", "fromAlpha")} value="${esc(formatNumberCompact(fade.fromAlpha))}"/>
+                    <input class="input" title="结束透明度" aria-label="${title}结束透明度" type="number" min="0" max="1" step="${this.state.settings.paramStep}" ${fade.enabled ? "" : "disabled"} data-card-id="${cardId}" ${fadeDataAttrs.replace("FIELD", "toAlpha")} value="${esc(formatNumberCompact(fade.toAlpha))}"/>
                 </div>`;
         };
         const leafSettings = enabled && isLeaf ? `
@@ -6662,7 +6688,8 @@ class CompositionBuilderApp {
 
     _renderTreeNodeBindBlock(card, node, tp, cardId, bindMode, builderNodeCount, builderPointCount, step) {
         return `
-            <div class="mini-note">子点来源</div>
+            <section class="editor-island node-inspector-island">
+            <div class="subgroup-title">子点来源</div>
             <div class="grid2">
                 <label class="field">
                     <span>绑定选项</span>
@@ -6691,7 +6718,8 @@ class CompositionBuilderApp {
                         <div class="builder-meta">节点 ${builderNodeCount} / 预览点 ${builderPointCount}</div>
                     </div>
                 </div>
-            `}`;
+            `}
+            </section>`;
     }
 
     _renderTreeNodeAxisBlock(node, tp, cardId, step) {
@@ -6705,22 +6733,23 @@ class CompositionBuilderApp {
 
     _renderTreeNodeDisplayBlock(cardId, node, tp) {
         return `
-            <div class="mini-note">显示行为</div>
-            <div class="list-tools">
-                <button class="btn small primary" data-act="add-tree-node-display-action" data-card-id="${cardId}" data-tree-path="${tp}">添加显示动作</button>
-            </div>
-            <div class="kv-list">
+            <div data-shape-tick-flow data-tree-path="${tp}"></div>
+            ${node.displayActions?.length ? `<details data-legacy-shape-display>
+                <summary>旧版显示动作</summary>
+                <div class="kv-list">
                 ${(node.displayActions || []).map((a, aIdx) => this.renderTreeNodeDisplayActionRow(cardId, tp, a, aIdx)).join("")}
-            </div>`;
+                </div>
+            </details>` : ""}`;
     }
 
     _renderTreeNodeSingleView(card, node, tp, cardId, typeBlock, bindBlock, axisBlock, displayBlock, angleOffsetBlock, scaleBlock, effectHtml, treePath) {
         const isGpuCParticle = this.isTreeNodeCParticleEnabled(card, treePath);
         const cparticleBlock = this.renderCParticleNodeSettings(node, { card, cardId, treePath });
         const controllerBlock = isGpuCParticle
-            ? `<div class="mini-note">CParticle 不支持 preTick action；透明度、颜色和大小曲线由 GPU 生命周期数据处理。</div>`
+            ? `<div class="editor-island mini-note">CParticle 不支持 preTick action；透明度、颜色和大小曲线由 GPU 生命周期数据处理。</div>`
             : `
-                <div class="mini-note">控制器</div>
+                <div class="subgroup" data-section-key="single_controller_init">
+                <div class="subgroup-title">控制器</div>
                 <div class="list-tools">
                     <button class="btn small primary" data-act="add-tree-node-cvar" data-card-id="${cardId}" data-tree-path="${tp}">添加局部变量</button>
                     <button class="btn small primary" data-act="add-tree-node-caction" data-card-id="${cardId}" data-tree-path="${tp}">添加每帧动作</button>
@@ -6740,8 +6769,10 @@ class CompositionBuilderApp {
                 </div>
                 <div class="kv-list">
                     ${(node.controllerActions || []).map((a, aIdx) => this.renderTreeNodeControllerActionRow(cardId, tp, a, aIdx)).join("")}
+                </div>
                 </div>`;
         return `
+            <section class="editor-island node-inspector-island">
             ${typeBlock}
             <div class="grid2">
                 ${this.renderParticlePreviewField("效果类型", "effect", `data-card-id="${cardId}" data-tree-path="${tp}" data-tree-node-field="effectClass"`, effectHtml)}
@@ -6751,13 +6782,16 @@ class CompositionBuilderApp {
                 </label>
             </div>
             ${cparticleBlock}
+            </section>
             ${bindBlock}
-            <div class="mini-note">粒子初始化</div>
+            <div class="subgroup" data-section-key="single_particle_init">
+            <div class="subgroup-title">粒子初始化</div>
             <div class="list-tools">
                 <button class="btn small primary" data-act="add-tree-node-pinit" data-card-id="${cardId}" data-tree-path="${tp}">添加初始化</button>
             </div>
             <div class="kv-list">
                 ${this.renderTreeNodeParticleInitRows(cardId, node, tp, treePath)}
+            </div>
             </div>
             ${controllerBlock}`;
     }
@@ -6799,13 +6833,10 @@ class CompositionBuilderApp {
         const childrenList = opts.includeChildren === false ? "" : this._renderTreeNodeChildrenList(card, node, treePath, cardId);
         const cparticleBlock = this.renderCParticleNodeSettings(node, { card, cardId, treePath });
         return `
-            ${typeBlock}
+            <section class="editor-island node-inspector-island">${typeBlock}${cparticleBlock}</section>
             ${bindBlock}
-            ${cparticleBlock}
-            ${axisBlock}
-            ${displayBlock}
-            ${angleOffsetBlock}
-            ${scaleBlock}
+            <section class="editor-island node-inspector-island">${axisBlock}${displayBlock}${angleOffsetBlock}</section>
+            <section class="editor-island node-inspector-island">${scaleBlock}</section>
             ${controllerBlock}
             ${growthBlock}
             ${opts.includeChildren === false ? "" : `<div class="mini-note">并列子节点</div>${childrenList}`}`;
@@ -7559,7 +7590,13 @@ class CompositionBuilderApp {
         }).join("");
     }
 
+    unmountShapeTickFlow() {
+        this.shapeTickFlowApp?.unmount();
+        this.shapeTickFlowApp = null;
+    }
+
     renderCards() {
+        this.unmountShapeTickFlow();
         this.ensureSelectionValid();
         const activeCard = this.getFocusedCard() || this.state.cards[0] || null;
         const activeIdx = activeCard ? this.getCardIndexById(activeCard.id) : -1;
@@ -7575,9 +7612,66 @@ class CompositionBuilderApp {
             </section>
         `;
         this.decorateCardSubgroups();
+        if (activeCard) this.mountShapeTickFlow(activeCard);
         this.refreshCodeEditors();
         this.updateSelectionStatus();
         this.syncCompositionMove();
+    }
+
+    mountShapeTickFlow(card) {
+        const element = this.dom.cardsRoot.querySelector("[data-shape-tick-flow]");
+        if (!element) return;
+        const path = this.parseBezierToolTreePath(element.dataset.treePath);
+        const resolveTarget = () => {
+            const activeCard = this.getCardById(card.id);
+            return path.length ? this.getShapeNodeByPath(activeCard, path) : activeCard;
+        };
+        const target = resolveTarget();
+        if (!target || !isCompositionShapeType(path.length ? target.type : target.dataType)) return;
+        const field = path.length ? "tickActions" : "shapeTickActions";
+        const legacyField = path.length ? "displayActions" : "shapeDisplayActions";
+        const flowState = shallowRef({ actions: target[field] as TickAction[], legacy: target[legacyField] });
+        const update = (next: TickAction[], migrate = false) => {
+            const current = resolveTarget();
+            if (!current) return;
+            this.pushHistory();
+            current[field] = next;
+            if (migrate) {
+                current[legacyField] = [];
+                if (element.nextElementSibling?.matches("[data-legacy-shape-display]")) {
+                    element.nextElementSibling.remove();
+                }
+            }
+            flowState.value = { actions: next, legacy: current[legacyField] };
+            this.afterValueMutate({ forceImmediate: true, rebuildPreview: true });
+            this.saveStateNow();
+        };
+        this.shapeTickFlowApp = createApp({
+            render: () => {
+                const activeCard = this.getCardById(card.id);
+                const scope = this.getShapeScopeInfoByRuntimeLevel(activeCard, path.length, path);
+                const variables = shapeTickVariables(projectModel.value || this.state, scope);
+                const migrated = migrateShapeDisplayActions(flowState.value.legacy, variables);
+                return h(TickActionEditor, {
+                    title: "子组合显示行为",
+                    modelValue: flowState.value.actions,
+                    variables,
+                    allowComposition: true,
+                    "onUpdate:modelValue": update
+                }, migrated.length ? {
+                    entry: () => h("button", {
+                        type: "button",
+                        class: "btn small",
+                        onClick: () => {
+                            const latest = migrateShapeDisplayActions(resolveTarget()?.[legacyField], variables);
+                            if (latest.length) update(prependTickActions(flowState.value.actions, latest), true);
+                        }
+                    }, "转换旧动作")
+                } : undefined);
+            }
+        });
+        this.shapeTickFlowApp.config.idPrefix = "shape-tick-flow";
+        this.shapeTickFlowApp.mount(element);
     }
 
     renderCompositionLayersHtml() {
@@ -7644,6 +7738,7 @@ class CompositionBuilderApp {
                             data-card-id="${card.id}"
                             data-card-field="name"
                             value="${esc(card.name || `卡片 ${idx + 1}`)}"
+                            aria-label="卡片名称"
                             placeholder="卡片备注 / 名称"
                             title="可编辑卡片备注名称"
                         />
@@ -7662,12 +7757,12 @@ class CompositionBuilderApp {
                         ${this.renderCardBaseSection(card, idx)}
                         ${this.renderCardSourceSection(card)}
                     </section>
-                    <section class="workbench-panel effect-stack-panel" ${!isCompositionLeafParticleType(card.dataType) ? "hidden" : ""}>
-                        ${isCompositionLeafParticleType(card.dataType) ? this.renderSingleEffectStackPanel(card) : this.renderShapeStackPanel(card)}
-                    </section>
                     <section class="workbench-panel inspector-panel">
                         ${this.renderTranslationFields()}
                         ${isCompositionLeafParticleType(card.dataType) ? this.renderSingleInspectorPanel(card) : this.renderShapeInspectorPanel(card)}
+                    </section>
+                    <section class="workbench-panel effect-stack-panel" ${!isCompositionLeafParticleType(card.dataType) ? "hidden" : ""}>
+                        ${isCompositionLeafParticleType(card.dataType) ? this.renderSingleEffectStackPanel(card) : this.renderShapeStackPanel(card)}
                     </section>
                 </div>
             </section>
@@ -7724,17 +7819,13 @@ class CompositionBuilderApp {
             <div class="subgroup" data-section-key="source">
                 <div class="subgroup-title">PointsBuilder 来源</div>
                 <div class="kv-list">
-                    <div class="kv-row display-row">
-                        <div class="builder-actions">
-                            <button class="btn small primary" data-act="open-builder-editor" data-card-id="${card.id}">编辑 Builder</button>
-                            <button class="btn small" data-act="import-builder-json" data-card-id="${card.id}">导入 JSON</button>
-                            <button class="btn small" data-act="export-builder-json" data-card-id="${card.id}">导出 JSON</button>
-                            <button class="btn small" data-act="clear-builder" data-card-id="${card.id}">清空</button>
-                        </div>
+                    <div class="builder-actions">
+                        <button class="btn small primary" data-act="open-builder-editor" data-card-id="${card.id}">编辑 Builder</button>
+                        <button class="btn small" data-act="import-builder-json" data-card-id="${card.id}">导入 JSON</button>
+                        <button class="btn small" data-act="export-builder-json" data-card-id="${card.id}">导出 JSON</button>
+                        <button class="btn small" data-act="clear-builder" data-card-id="${card.id}">清空</button>
                     </div>
-                    <div class="kv-row display-row">
-                        <div class="builder-meta">节点 ${builderNodeCount} / 预览点 ${builderPointCount}</div>
-                    </div>
+                    <div class="builder-meta">节点 ${builderNodeCount} / 预览点 ${builderPointCount}</div>
                 </div>
             </div>
         `;
@@ -7846,6 +7937,23 @@ class CompositionBuilderApp {
         return fallback;
     }
 
+    syncCardSectionFolds(cardId, key = "") {
+        const card = this.getCardById(cardId);
+        if (!card) return;
+        for (const group of this.dom.cardsRoot.querySelectorAll(".subgroup[data-section-key]")) {
+            if (group.dataset.cardId !== cardId || (key && group.dataset.sectionKey !== key)) continue;
+            const toggle = group.querySelector(":scope > .subgroup-head > .subgroup-toggle");
+            const fold = group.querySelector(":scope > .editor-fold");
+            if (!toggle || !fold) continue;
+            const collapsed = this.isCardSectionCollapsed(card, group.dataset.sectionKey);
+            fold.classList.toggle("editor-fold--closed", collapsed);
+            fold.inert = collapsed;
+            toggle.setAttribute("aria-expanded", String(!collapsed));
+            toggle.textContent = collapsed ? "▸" : "▾";
+            toggle.title = collapsed ? "展开" : "折叠";
+        }
+    }
+
     decorateCardSubgroups() {
         const cards = Array.from(this.dom.cardsRoot?.querySelectorAll?.(".card[data-card-id]") || []);
         for (const cardEl of cards) {
@@ -7870,7 +7978,6 @@ class CompositionBuilderApp {
                 if (!CARD_SECTION_KEYS.includes(sectionKey)) sectionKey = fallback;
                 group.dataset.sectionKey = sectionKey;
                 const collapsed = this.isCardSectionCollapsed(card, sectionKey);
-                group.classList.toggle("collapsed", collapsed);
 
                 const bodyNodes = Array.from(group.children).filter((n) => n !== titleEl);
                 const head = document.createElement("div");
@@ -7881,6 +7988,7 @@ class CompositionBuilderApp {
                 toggle.dataset.act = "toggle-section-fold";
                 toggle.dataset.cardId = cardId;
                 toggle.dataset.sectionKey = sectionKey;
+                toggle.setAttribute("aria-expanded", String(!collapsed));
                 toggle.textContent = collapsed ? "▸" : "▾";
                 toggle.title = collapsed ? "展开" : "折叠";
                 const titleWrap = document.createElement("div");
@@ -7892,10 +8000,17 @@ class CompositionBuilderApp {
                 const body = document.createElement("div");
                 body.className = "subgroup-body";
                 for (const node of bodyNodes) body.appendChild(node);
+                const fold = document.createElement("div");
+                fold.className = collapsed ? "editor-fold editor-fold--closed" : "editor-fold";
+                fold.inert = collapsed;
+                const clip = document.createElement("div");
+                clip.className = "editor-fold__clip";
+                clip.appendChild(body);
+                fold.appendChild(clip);
 
                 group.innerHTML = "";
                 group.appendChild(head);
-                group.appendChild(body);
+                group.appendChild(fold);
                 idx += 1;
             }
         }
@@ -8118,16 +8233,14 @@ class CompositionBuilderApp {
             </label>
             </div>`;
         const displayBlock = `
-            <div class="subgroup" data-section-key="shape_display">
-                <div class="subgroup-title">显示行为</div>
-                <div class="list-tools">
-                    <button class="btn small primary" data-act="add-shape-display-action" data-card-id="${cardId}">添加显示动作</button>
-                </div>
+            <div data-shape-tick-flow></div>
+            ${card.shapeDisplayActions?.length ? `<details data-legacy-shape-display>
+                <summary>旧版显示动作</summary>
                 <div class="kv-list">
                     ${(card.shapeDisplayActions || []).map((a, aIdx) => this.renderShapeDisplayActionRow(cardId, a, aIdx)).join("")}
                 </div>
-                ${this.renderAngleOffsetControl({ scope: "card", cardId, value: card })}
-            </div>`;
+            </details>` : ""}
+            ${this.renderAngleOffsetControl({ scope: "card", cardId, value: card })}`;
         const scaleBlock = this.renderScaleHelperEditor({
             scope: "card", cardId, scale: card.shapeScale,
             helperName: "缩放助手", sectionKey: "shape_scale"
@@ -8262,6 +8375,14 @@ class CompositionBuilderApp {
             const label = pData && pData.displayName ? `${it} (${pData.displayName})` : it;
             return `<option value="${esc(it)}" ${it === selected ? "selected" : ""}>${esc(label)}</option>`;
         }).join("");
+    }
+
+    refreshParticleEffectOptions() {
+        // Catalog hydration may finish while the user is editing a child graph.
+        const controls = this.dom.cardsRoot.querySelectorAll<HTMLSelectElement>(
+            'select[data-card-field="singleEffectClass"], select[data-tree-node-field="effectClass"]'
+        );
+        for (const select of controls) select.innerHTML = this.getEffectOptionsHtml(select.value);
     }
 
     rebuildPreview() {
@@ -10285,7 +10406,8 @@ class CompositionBuilderApp {
 
     syncFullscreenUi() {
         const isFs = document.fullscreenElement === this.dom.viewerWrap;
-        this.dom.btnFullscreen.textContent = isFs ? "退出全屏" : "预览全屏";
+        this.dom.btnFullscreen.title = isFs ? "退出全屏" : "预览全屏";
+        this.dom.btnFullscreen.setAttribute("aria-label", this.dom.btnFullscreen.title);
         this.onResize();
     }
 
@@ -10475,6 +10597,7 @@ class CompositionBuilderApp {
         this.previewAutoPaused = false;
         this.previewWasPlayingBeforeAutoPause = false;
         if (this.previewPaused) this.setPreviewPaused(false);
+        if (this.previewUsesUnseededBuilderPoints) this.rebuildPreview();
     }
 
     jumpPreviewToPreFade() {
@@ -11271,7 +11394,7 @@ class CompositionBuilderApp {
         if (this.isEditableTarget(e.target)) return;
         if (modalOpen) return;
         if (e.code === "KeyV" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat
-            && this.getTreeTarget() && this.editorWorkspaceView !== "project") {
+            && this.getTreeTarget() && this.editorWorkspaceView === "cards") {
             e.preventDefault();
             this.setCompositionTool("move");
             return;
@@ -11562,22 +11685,43 @@ class CompositionBuilderApp {
     }
 
     async consumeBuilderReturnState(options = {}) {
-        let cardId = "";
-        let target = "root";
+        if (this.referenceSamplerMode || this.builderReturnInProgress) return;
+        let receipt: string;
+        let cardId: string;
+        let target: string;
+        let expectedRevision: string;
         try {
-            cardId = String(localStorage.getItem(CPB_RETURN_CARD_KEY) || "").trim();
-            target = normalizeBuilderTarget(localStorage.getItem(CPB_RETURN_TARGET_KEY) || "root");
-            if (!cardId) return;
-            localStorage.removeItem(CPB_RETURN_CARD_KEY);
-            localStorage.removeItem(CPB_RETURN_TARGET_KEY);
+            receipt = localStorage.getItem(COMPOSITION_BUILDER_RETURN_KEY) || "";
+            if (!receipt) return;
+            const returned = JSON.parse(receipt);
+            cardId = String(returned?.cardId || "").trim();
+            target = normalizeBuilderTarget(returned?.target || "root");
+            if (!cardId || !this.getCardById(cardId)) return;
+            const workspaceProject = new URLSearchParams(window.location.search).get("workspaceProject") || "";
+            if ((returned.workspaceProject || "") !== workspaceProject) return;
+            expectedRevision = compositionReferenceStateRevision(this.state);
+            if (returned.compositionRevision && returned.compositionRevision !== expectedRevision) return;
         } catch {
             return;
         }
+        this.builderReturnInProgress = true;
+        try {
+            await this.applyBuilderReturn(cardId, target, expectedRevision, receipt, options);
+        } finally {
+            this.builderReturnInProgress = false;
+        }
+    }
+
+    async applyBuilderReturn(cardId, target, expectedRevision, receipt, options) {
         // The return payload is bound to the card that opened PointsBuilder.
         // Never fall back to the focused/first card: a stale or delayed return
         // must be ignored rather than applying card 2's model to card 3.
+        const acknowledge = () => {
+            if (localStorage.getItem(COMPOSITION_BUILDER_RETURN_KEY) === receipt) {
+                localStorage.removeItem(COMPOSITION_BUILDER_RETURN_KEY);
+            }
+        };
         const card = this.getCardById(cardId);
-        const expectedRevision = compositionReferenceStateRevision(this.state);
         let state = null;
         if (card) {
             try {
@@ -11595,7 +11739,9 @@ class CompositionBuilderApp {
             }
             if (!state) state = this.readBuilderSandboxState(card.id, target, expectedRevision);
         }
-        if (!card || !state) {
+        if (localStorage.getItem(COMPOSITION_BUILDER_RETURN_KEY) !== receipt) return;
+        if (!card || !state || compositionReferenceStateRevision(this.state) !== expectedRevision) {
+            acknowledge();
             if (options?.closeModal === true) this.hideBuilderModal();
             this.showToast("Builder 返回状态与当前卡片不匹配，已忽略", "error");
             return;
@@ -11622,9 +11768,12 @@ class CompositionBuilderApp {
         this.selectionAnchorCardId = card.id;
         if (this.renderer && this.pointsGeom) {
             this.afterStructureMutate({ rerenderProject: false, rerenderCards: true, rebuildPreview: true });
-        } else {
-            this.saveStateNow();
         }
+        if (!this.saveStateNow()) {
+            this.showToast("未能写入 Composition，PointsBuilder 草稿仍保留", "error");
+            return;
+        }
+        acknowledge();
         if (options?.closeModal === true) this.hideBuilderModal();
         let msg = "已返回 PointsBuilder 并加载根 Builder";
         if (target === "shape") msg = "已返回并加载 Shape Builder";
@@ -13330,6 +13479,39 @@ installCompositionPresetMethods(CompositionBuilderApp, {
 
 installCompositionTreeMethods(CompositionBuilderApp);
 
+export function createAnimationCompositionPreview(payload, lifetime, initial, releaseTicks) {
+    const previous = builderNumericContextProvider;
+    try {
+        const state = normalizeStateShape(payload);
+        state.previewPlayTicks = Number.isFinite(lifetime) ? lifetime : 2147483647;
+        state.disabledInterval = releaseTicks;
+        for (const v of state.globalVars) if (Object.hasOwn(initial, v.name)) v.value = String(initial[v.name]);
+        const app = new CompositionBuilderApp(state);
+        app.buildPreviewNow(true);
+        const cycleCfg = app.getPreviewCycleConfig();
+        return (age, writes, display = true) => {
+            if (age === lifetime) app.ensurePreviewRuntimeStatus(app.previewRuntimeGlobals, age).disable();
+            const values = Object.create(null);
+            for (const v of state.globalVars) if (Object.hasOwn(writes, v.name)) {
+                const value = writes[v.name];
+                values[v.name] = ["Vec3", "RelativeLocation", "Vector3f"].includes(v.type) ? app.parseVecLikeValue(String(value))
+                    : v.type === "Boolean" ? String(value) === "true" : v.type === "String" ? value : Number(value);
+            }
+            const frame = app.computePreviewFrame({ frameOnly: true, globalCycleAge: age, elapsedTick: age, cycleIndex: 0,
+                cycleCfg, instanceWrites: values });
+            const points = [];
+            for (let i = 0; display && frame && i < frame.sizes.length; i++) {
+                if (!frame.visibleMask[i] || frame.alphas[i] <= 0) continue;
+                const j = i * 3;
+                points.push({ pointIndex: i, x: frame.positions[j], y: frame.positions[j+1], z: frame.positions[j+2],
+                    size: frame.sizes[i], alpha: frame.alphas[i], r: frame.colors[j], g: frame.colors[j+1], b: frame.colors[j+2],
+                    effectClass: app.previewLeafTextureConfigs[i]?.effectClass, frameIndex: frame.frameIndices?.[i] });
+            }
+            return { points, variables: Object.fromEntries(state.globalVars.map(v => [v.name, app.previewRuntimeGlobals?.[v.name] ?? values[v.name] ?? v.value])) };
+        };
+    } finally { builderNumericContextProvider = previous; }
+}
+
 export function generateCompositionWorkspaceKotlin(payload, target) {
     const previousContext = builderNumericContextProvider;
     try {
@@ -13339,24 +13521,38 @@ export function generateCompositionWorkspaceKotlin(payload, target) {
     }
 }
 
-export function initCompositionEditor() {
+export async function initCompositionEditor() {
     const app = new CompositionBuilderApp();
     try {
         const perfDebug = new URLSearchParams(globalThis?.location?.search || "").has("__perfDebug");
         if (perfDebug) globalThis.__compositionBuilderApp = app;
     } catch {
     }
-    app.init();
+    await app.init();
 
+    // The host also uses this flush event for autosave without leaving the editor.
     window.addEventListener("coo-legacy-before-route-leave", () => {
         app.flushAllDeferredExpressionRefreshes();
         app.saveStateNow();
     });
 
     window.addEventListener("pagehide", (event) => {
-        if (!event.persisted) app.previewResizeObserver?.disconnect();
         app.flushAllDeferredExpressionRefreshes();
         app.savePreferencesNow();
+        if (!event.persisted) {
+            app._particleDataFns = null;
+            app._particleAtlasLoads?.clear();
+            app._pointsShaderRef = null;
+            cancelAnimationFrame(app.previewFrameId);
+            app.clearPreviewRenderCacheWorkerQueue("pagehide");
+            app.previewResizeObserver?.disconnect();
+            app.unmountShapeTickFlow();
+            app.moveControl?.dispose();
+            app.controls?.dispose();
+            app.adaptiveGrid?.dispose();
+            app.renderer?.dispose();
+            app.renderer?.forceContextLoss();
+        }
     });
 
     window.addEventListener("message", (event) => {

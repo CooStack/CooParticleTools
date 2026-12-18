@@ -1,6 +1,6 @@
 import { DEFAULT_SETTINGS, THEME_IDS, STORAGE_KEYS } from "./constants.ts";
 import { clamp, loadJson, saveJson } from "./utils.ts";
-import { watchAppTheme } from "../../theme/editor/app-theme.ts";
+import { normalizeTheme, watchAppTheme } from "../../theme/editor/app-theme.ts";
 
 /*
  * Tell the desktop shell which theme this builder is wearing so the app-drawn
@@ -16,11 +16,6 @@ function broadcastThemeToShell(theme) {
     }
 }
 
-
-function normalizeTheme(theme) {
-    const valid = THEME_IDS.includes(theme);
-    return valid ? theme : DEFAULT_SETTINGS.theme;
-}
 
 function normalizePreviewControlMode(mode) {
     const v = String(mode || DEFAULT_SETTINGS.previewControlMode).toLowerCase();

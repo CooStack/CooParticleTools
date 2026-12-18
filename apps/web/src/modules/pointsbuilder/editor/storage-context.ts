@@ -92,6 +92,7 @@ export function initStandaloneOrEmbeddedReturn({
   defaultReturnPage,
   queryReturnKey,
   writeStorage,
+  onStorageError,
   hideKotlin = true,
 }) {
   addDomReadyListener(() => {
@@ -120,8 +121,15 @@ export function initStandaloneOrEmbeddedReturn({
       }
 
       try {
-        writeStorage(params, localStorage);
+        if (writeStorage(params, localStorage) === false) {
+          onStorageError?.();
+          return;
+        }
       } catch {
+        if (onStorageError) {
+          onStorageError();
+          return;
+        }
       }
 
       // Electron opens Composition PointsBuilder in a separate BrowserWindow.
@@ -163,5 +171,5 @@ export function initStandaloneOrEmbeddedReturn({
 
 export function setOptionalStorage(storage, key, value) {
   if (!value) return;
-  safeStorageSet(storage, key, String(value));
+  return safeStorageSet(storage, key, String(value));
 }

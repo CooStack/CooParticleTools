@@ -123,7 +123,7 @@ export function installCompositionTreeMethods(App) {
         syncCompositionMove() {
             if (!this.moveControl || this.moveDraft) return;
             const target = this.getTreeTarget();
-            if (this.compositionTool !== "move" || !target || this.editorWorkspaceView === "project") {
+            if (this.compositionTool !== "move" || !target || this.editorWorkspaceView !== undefined && this.editorWorkspaceView !== "cards") {
                 this.moveControl.detach();
                 return;
             }

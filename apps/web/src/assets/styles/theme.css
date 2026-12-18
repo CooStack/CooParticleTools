@@ -20,15 +20,23 @@
 
   /* Type */
   --text: rgba(236, 240, 245, 0.94);
-  /* Solid, not alpha: measured 4.91 against --panel. The previous
-   * rgba(152,166,181,.68) composited to 3.89 and failed WCAG AA. */
-  --muted: #808b99;
-  --muted2: rgba(152, 166, 181, 0.44);
+  --muted: #a6b5c7;
+  --muted2: #a6b5c7;
+  --control-border: #778496;
 
   /* Accents */
   --accent: #8eadd6;
+  --accent-hover: #a1bee4;
+  --accent-text: var(--accent);
+  --focus-color: var(--accent);
   --ok: #7dc5a1;
+  --warning: #ecc37c;
   --danger: #dc7b72;
+  --danger-text: var(--danger);
+  --danger-ink: #171513;
+  --danger-wash: color-mix(in srgb, var(--danger) 8%, var(--card));
+  --danger-wash-hover: color-mix(in srgb, var(--danger) 15%, var(--card));
+  --danger-border: color-mix(in srgb, var(--danger) 78%, var(--card));
 
   /*
    * Ink for text/icons sitting on an --accent fill. Must be flipped per mode:
@@ -62,7 +70,7 @@
   --elev-2: 0 10px 24px rgba(0, 0, 0, 0.24);
 
   /* Interaction */
-  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  --focus-ring: 0 0 0 2px var(--card), 0 0 0 4px var(--focus-color);
   --hover-veil: rgba(214, 227, 240, 0.06);
   --speed: 140ms;
 
@@ -94,14 +102,20 @@
   --brand: var(--accent);
   --brand-2: var(--ok);
   --success: var(--ok);
-  --warning: var(--ok);
 }
 
 /* Flat frosted overlay: tint the backing only, never its text or controls. */
 .viewport-tool-surface {
-  background: color-mix(in srgb, var(--glass-base, var(--panel)) var(--viewport-toolbar-opacity, 72%), transparent);
+  background: color-mix(in srgb, var(--solid, var(--card)) var(--viewport-toolbar-opacity, 72%), transparent);
   backdrop-filter: blur(min(6px, var(--cp-glass-blur, 6px)));
   box-shadow: none;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .viewport-tool-surface {
+    background: var(--solid, var(--card));
+    backdrop-filter: none;
+  }
 }
 
 /* Neutral light variant. Values match the legacy builders' `light-1` theme. */
@@ -117,13 +131,18 @@ body[data-theme='light-1'] {
   --line2: rgba(65, 84, 105, 0.22);
 
   --text: #1d2936;
-  /* 4.87 against this theme's --panel; the old value measured 2.63. */
-  --muted: #5c6977;
-  --muted2: rgba(92, 105, 119, 0.5);
+  --muted: #4f5c69;
+  --muted2: #586573;
+  --control-border: #748194;
 
   --accent: #7899bd;
-  --ok: #3d9972;
-  --danger: #c5675d;
+  --accent-hover: #8da9c8;
+  --accent-text: #365678;
+  --focus-color: #365678;
+  --ok: #226447;
+  --warning: #785100;
+  --danger: #b53d34;
+  --danger-ink: #ffffff;
 
   /*
    * --accent-ink stays the inherited dark value: this accent is a desaturated

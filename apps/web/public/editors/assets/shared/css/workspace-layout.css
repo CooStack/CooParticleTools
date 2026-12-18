@@ -12,12 +12,13 @@
 .wl-popover .wl-row > strong { margin-right: auto; font-size: 14px; }
 .wl-popover .wl-row .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; }
 .wl-popover .wl-icon-button { width: 32px; min-width: 32px; padding: 0; margin-left: auto; }
-.wl-popover .wl-name { box-sizing: border-box; width: 100%; min-width: 0; background: var(--input-bg); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius2); padding: 8px; font: inherit; }
+.wl-popover .wl-name { box-sizing: border-box; width: 100%; min-width: 0; background: var(--input-bg); color: var(--text); border: 1px solid var(--control-border, var(--line2)); border-radius: var(--radius2); padding: 8px; font: inherit; }
+.wl-popover .wl-name::placeholder { color: var(--muted); opacity: 1; }
 .wl-popover .cp-select { width: 100%; min-width: 0; }
 .wl-window-list { display: flex; flex-wrap: wrap; gap: 6px; padding-block: 8px; border-block: 1px solid var(--line); }
 .wl-window-list .btn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
-.wl-status { color: var(--danger); font-size: 12px; overflow-wrap: anywhere; }
-.wl-popover button[aria-pressed="true"] { border-color: var(--accent); background: var(--hover-veil); }
+.wl-status { color: var(--danger-text, var(--text)); font-size: 12px; overflow-wrap: anywhere; }
+.wl-popover button[aria-pressed="true"] { color: var(--accent-text, var(--text)); border-color: var(--focus-color, var(--accent)); background: var(--selection-fill, var(--hover-veil)); }
 .wl-window-header, .wl-resize { display: none; }
 .wl-window-frame { display: none; position: fixed; left: var(--wl-x); top: var(--wl-y); width: var(--wl-width); height: var(--wl-height); z-index: var(--wl-z); pointer-events: none; }
 .wl-canvas-mode .wl-window-frame:not([hidden]) { display: block; }
@@ -81,4 +82,4 @@ body[data-editor-layout] #app.wl-canvas-mode [data-workspace-window].wl-floating
 .wl-canvas-mode .resizer, .wl-canvas-mode .editor-resizer, .wl-canvas-mode .panel-resizer { visibility: hidden; pointer-events: none; }
 .wl-interacting { user-select: none; }
 .wl-interacting .wl-drag-handle, .wl-interacting .dock-grip { cursor: grabbing; }
-.wl-popover :focus-visible, .wl-window-header:focus-visible, .wl-resize:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.wl-popover :focus-visible, .wl-window-header:focus-visible, .wl-resize:focus-visible { outline: 2px solid var(--focus-color, var(--accent)); outline-offset: -2px; }

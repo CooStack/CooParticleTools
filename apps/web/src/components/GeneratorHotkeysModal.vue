@@ -1,4 +1,5 @@
 <template>
+  <Transition name="ui-overlay" @before-leave="el => el.inert = true">
   <div v-if="open" class="gen-hk-mask" @click.self="$emit('close')">
     <section
       ref="modalRef"
@@ -52,6 +53,7 @@
       </footer>
     </section>
   </div>
+  </Transition>
 </template>
 
 <script setup>
@@ -257,7 +259,7 @@ watch(() => props.open, async (open) => {
 }
 
 .gen-hk-key.empty {
-  color: var(--muted2, rgba(152, 166, 181, 0.44));
+  color: var(--muted);
 }
 
 .gen-hk-actions {
@@ -291,14 +293,13 @@ watch(() => props.open, async (open) => {
 }
 
 .gen-hk-btn.primary:hover {
-  background: color-mix(in srgb, var(--accent, #8fa7b8) 88%, white 12%);
+  background: var(--accent-hover, var(--accent));
 }
 
 .gen-hk-btn:focus-visible,
 .gen-hk-close:focus-visible {
-  outline: none;
-  border-color: color-mix(in srgb, var(--accent, #8fa7b8) 58%, transparent);
-  box-shadow: var(--focus-ring, 0 0 0 3px rgba(143, 167, 184, 0.22));
+  outline: 2px solid var(--focus-color, var(--accent));
+  outline-offset: 2px;
 }
 
 .gen-hk-foot {

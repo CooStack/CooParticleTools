@@ -11,7 +11,7 @@
         <div class="workbench-actions">
           <button class="primary-action" type="button" @click="showCreateDialog">新建项目</button>
           <button type="button" @click="openProject">打开文件</button>
-          <input ref="fileInputRef" type="file" accept="application/json,.json,.cp,.cpe,.cpc,.cpb" hidden @change="openBrowserFile" />
+          <input ref="fileInputRef" type="file" accept="application/json,.json,.cp,.cpe,.cpc,.cpb,.cpa" hidden @change="openBrowserFile" />
         </div>
       </header>
 
@@ -58,6 +58,7 @@
       </section>
     </main>
 
+    <Transition name="ui-overlay" @before-leave="el => el.inert = true">
     <div v-if="createDialogOpen" class="dialog-backdrop" @click.self="closeCreateDialog">
       <section ref="createDialogRef" class="create-dialog" role="dialog" aria-modal="true" aria-labelledby="create-project-title" tabindex="-1">
         <header class="dialog-head">
@@ -133,6 +134,7 @@
         </footer>
       </section>
     </div>
+    </Transition>
   </div>
 </template>
 
@@ -219,7 +221,7 @@ function preloadEditorPageChunks() {
   });
 }
 
-const supportsPackageConfig = computed(() => ['generator', 'composition'].includes(selectedProjectType.value));
+const supportsPackageConfig = computed(() => ['generator', 'composition', 'animation'].includes(selectedProjectType.value));
 const workspaceItems = computed(() => buildWorkspaceItems(projectItems.value, recentFiles.value));
 const filteredProjectItems = computed(() => filterWorkspaceItems(workspaceItems.value, {
   type: projectTypeFilter.value,
@@ -311,7 +313,7 @@ async function chooseProjectLocation() {
   try {
     const result = await shell.chooseProjectFile({
       title: '选择项目位置',
-      defaultPath: `${sanitizeFileBase(projectName.value, 'project')}.json`
+      defaultPath: `${sanitizeFileBase(projectName.value, 'project')}${selectedProjectType.value === 'animation' ? '.cpa' : '.json'}`
     });
     if (result?.ok && result.filePath) {
       projectFilePath.value = String(result.filePath);
@@ -459,7 +461,7 @@ async function openBrowserFile(event) {
     const text = await file.text();
     const { type, payload } = parseProjectText(text, file.name);
     const definition = getProjectType(type);
-    const fallbackName = String(file.name || '').replace(/\.(?:json|cp|cpe|cpc|cpb)$/i, '') || definition.defaultName;
+    const fallbackName = String(file.name || '').replace(/\.(?:json|cp|cpe|cpc|cpb|cpa)$/i, '') || definition.defaultName;
     const name = definition.nameOf(payload, fallbackName);
     const saved = await projectRepository.save({
       tool: type,
@@ -557,9 +559,7 @@ onMounted(() => {
   gap: 12px;
   padding: 12px;
   color: var(--text);
-  background:
-    radial-gradient(1100px 760px at 6% -6%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 56%),
-    var(--bg);
+  background: var(--bg);
 }
 
 .section-head,
@@ -594,10 +594,12 @@ onMounted(() => {
 .workbench-main {
   width: 100%;
   min-width: 0;
-  padding: 28px 32px 48px;
+  max-width: var(--page-max-width, 1200px);
+  margin-inline: auto;
+  padding: 24px 24px 48px;
   display: grid;
   align-content: start;
-  gap: 26px;
+  gap: 24px;
 }
 
 .workbench-header {
@@ -652,9 +654,8 @@ button:hover {
 }
 
 button:focus-visible {
-  outline: none;
-  border-color: color-mix(in srgb, var(--accent) 58%, transparent);
-  box-shadow: var(--focus-ring);
+  outline: 2px solid var(--focus-color, var(--accent));
+  outline-offset: 2px;
 }
 
 button:disabled {
@@ -671,7 +672,7 @@ button:disabled {
 
 .primary-action:hover {
   color: var(--accent-ink, #171513);
-  background: color-mix(in srgb, var(--accent) 88%, white 12%);
+  background: var(--accent-hover, var(--accent));
 }
 
 .text-button,
@@ -706,7 +707,7 @@ button:disabled {
   max-width: 420px;
   height: 34px;
   padding: 0 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-border, var(--line2));
   color: var(--text);
   background: var(--input-bg);
 }
@@ -827,13 +828,13 @@ button:disabled {
 
 .danger-action {
   margin-right: 10px;
-  color: color-mix(in srgb, var(--danger) 78%, white 22%);
+  color: var(--danger-text, var(--danger));
 }
 
 .danger-action:hover {
-  border-color: color-mix(in srgb, var(--danger) 46%, transparent);
-  color: color-mix(in srgb, var(--danger) 86%, white 14%);
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  border-color: var(--danger-border, var(--danger));
+  color: var(--danger-text, var(--danger));
+  background: var(--danger-wash, var(--card));
 }
 
 .empty-state {
@@ -855,10 +856,10 @@ button:disabled {
   justify-content: space-between;
   gap: 12px;
   padding: 8px 10px 8px 14px;
-  border: 1px solid color-mix(in srgb, var(--danger) 42%, transparent);
+  border: 1px solid var(--danger-border, var(--danger));
   border-radius: var(--radius2);
-  color: color-mix(in srgb, var(--danger) 74%, white 26%);
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger-text, var(--danger));
+  background: var(--danger-wash, var(--card));
 }
 
 .error-banner button {
@@ -871,8 +872,8 @@ button:disabled {
 }
 
 .error-banner button:hover {
-  border-color: color-mix(in srgb, var(--danger) 42%, transparent);
-  background: color-mix(in srgb, var(--danger) 16%, transparent);
+  border-color: var(--danger-border, var(--danger));
+  background: var(--danger-wash-hover, var(--danger-wash, var(--card)));
 }
 
 .dialog-backdrop {
@@ -923,7 +924,7 @@ button:disabled {
 }
 
 .project-copy .project-path {
-  color: var(--muted2);
+  color: var(--muted);
   font-family: var(--font-mono);
   font-size: 11px;
 }
@@ -963,8 +964,8 @@ button:disabled {
 
 .project-type-option.selected .project-type-mark {
   border-color: color-mix(in srgb, var(--accent) 40%, transparent);
-  color: color-mix(in srgb, var(--accent) 84%, white 16%);
-  background: color-mix(in srgb, var(--accent) 16%, var(--card2));
+  color: var(--accent-text, var(--text));
+  background: var(--selection-fill, var(--card2));
 }
 
 .name-field {
@@ -979,22 +980,28 @@ button:disabled {
   width: 100%;
   height: 38px;
   padding: 0 11px;
-  border: 1px solid var(--line);
-  outline: 0;
+  border: 1px solid var(--control-border, var(--line2));
   color: var(--text);
   background: var(--input-bg);
-  transition: border-color var(--speed) ease, box-shadow var(--speed) ease, background var(--speed) ease;
+  transition: border-color var(--speed) ease, background var(--speed) ease;
 }
 
+.project-search::placeholder,
 .name-field input::placeholder {
-  color: var(--muted2);
+  color: var(--muted);
+  opacity: 1;
 }
 
 .name-field input:focus,
 .name-field select:focus {
-  border-color: color-mix(in srgb, var(--accent) 58%, transparent);
+  border-color: var(--focus-color, var(--accent));
   background: var(--input-bg-focus);
-  box-shadow: var(--focus-ring);
+}
+
+.name-field input:focus-visible,
+.name-field select:focus-visible {
+  outline: 2px solid var(--focus-color, var(--accent));
+  outline-offset: 2px;
 }
 
 .project-location-control {
@@ -1019,159 +1026,6 @@ button:disabled {
   margin-top: 20px;
   padding-top: 16px;
   border-top: 1px solid var(--line);
-}
-
-/*
- * Glass variants. The tokens already arrive through <body data-theme>, so these
- * rules only add what a token cannot express: the blur and the top highlight.
- *
- * The whole selector must sit inside :global() — Vue's scoped compiler drops the
- * descendant part of `:global(a) .b`, which would apply these to <body> itself.
- */
-/*
- * The page container must not paint under glass: body carries the colour field
- * that the panels refract, and an opaque --bg here would bury it (which is
- * exactly what made the glass read as flat frosted plastic).
- */
-:global(body[data-theme^='glass-'] .workbench-page) {
-  background: transparent;
-}
-
-/*
- * Blurred surfaces carry no pointer light in their background: a custom property
- * used in `background` invalidates paint, and re-painting an element with a
- * backdrop-filter re-runs the filter — tens of milliseconds a frame at the 48px
- * the slider allows. See the long note in glass-theme.css. The rail and dialog
- * are large and mostly chrome, so they keep static paint only; the moving light
- * lives on the rows and buttons below, which carry no filter.
- */
-:global(body[data-theme^='glass-'] .create-dialog) {
-  border: 1px solid transparent;
-  background:
-    var(--glass-chromatic-sheen) padding-box,
-    linear-gradient(157deg, var(--glass-sheen-1) 0%, transparent 30%, transparent 68%, var(--glass-sheen-2) 100%) padding-box,
-    linear-gradient(var(--glass-fill-2), var(--glass-fill-2)) padding-box,
-    linear-gradient(148deg,
-      var(--glass-rim-hi) 0%,
-      var(--glass-rim-cool) 16%,
-      var(--glass-rim-lo) 24%,
-      var(--glass-rim-lo) 56%,
-      var(--glass-rim-mid) 78%,
-      var(--glass-rim-warm) 84%,
-      var(--glass-rim-hi) 100%) border-box;
-  backdrop-filter: var(--glass-blur);
-  box-shadow:
-    inset 0 1px 0 0 var(--glass-inner-hi),
-    inset 0 -24px 36px -30px var(--glass-inner-lo),
-    var(--glass-shadow);
-}
-
-:global(body[data-theme^='glass-'] .project-type-option) {
-  border: 1px solid transparent;
-  background:
-    radial-gradient(300px circle at var(--cp-glass-mx) var(--cp-glass-my),
-      var(--glass-reveal-face) 0%,
-      var(--glass-reveal-soft) 32%,
-      var(--glass-reveal-faint) 58%,
-      transparent 100%) padding-box,
-    linear-gradient(157deg, var(--glass-sheen-2) 0%, transparent 42%) padding-box,
-    linear-gradient(var(--glass-fill), var(--glass-fill)) padding-box,
-    radial-gradient(200px circle at var(--cp-glass-mx) var(--cp-glass-my),
-      var(--glass-reveal-rim) 0%,
-      color-mix(in srgb, var(--glass-reveal-rim) 32%, transparent) 46%,
-      transparent 100%) border-box,
-    linear-gradient(148deg,
-      var(--glass-rim-mid) 0%,
-      var(--glass-rim-cool) 14%,
-      var(--glass-rim-lo) 28%,
-      var(--glass-rim-lo) 62%,
-      var(--glass-rim-warm) 84%,
-      var(--glass-rim-mid) 100%) border-box;
-  box-shadow: inset 0 1px 0 0 var(--glass-inner-hi);
-}
-
-:global(body[data-theme^='glass-'] .project-type-option:hover) {
-  background:
-    radial-gradient(300px circle at var(--cp-glass-mx) var(--cp-glass-my),
-      var(--glass-reveal-face) 0%,
-      var(--glass-reveal-soft) 32%,
-      var(--glass-reveal-faint) 58%,
-      transparent 100%) padding-box,
-    linear-gradient(157deg, var(--glass-sheen-1) 0%, transparent 46%) padding-box,
-    linear-gradient(var(--glass-fill-2), var(--glass-fill-2)) padding-box,
-    radial-gradient(200px circle at var(--cp-glass-mx) var(--cp-glass-my),
-      var(--glass-reveal-rim) 0%,
-      color-mix(in srgb, var(--glass-reveal-rim) 32%, transparent) 46%,
-      transparent 100%) border-box,
-    linear-gradient(148deg,
-      var(--glass-rim-hi) 0%,
-      var(--glass-rim-cool) 14%,
-      var(--glass-rim-lo) 28%,
-      var(--glass-rim-lo) 62%,
-      var(--glass-rim-warm) 84%,
-      var(--glass-rim-mid) 100%) border-box;
-  box-shadow:
-    inset 0 1px 0 0 var(--glass-inner-hi),
-    var(--glass-shadow-2);
-}
-
-/*
- * Ordinary buttons only.
- *
- * This rule used to match every `button` in the page, which outranked
- * `.primary-action`'s own accent background (a bare class cannot beat
- * `body[attr] .page button`). The result was 新建项目 painted on --glass-fill-2
- * while still carrying the near-black ink meant for an accent fill: a measured
- * contrast of 1.15, i.e. invisible. The text-style buttons are excluded for the
- * same reason — they are deliberately transparent.
- *
- * No backdrop-filter either. Every blurred element is its own compositing layer
- * resampling the page behind it, which is what made the builders stutter; a
- * button sitting on an already-blurred panel gains nothing from a second blur.
- */
-:global(body[data-theme^='glass-'] .workbench-main button:not(.primary-action):not(.text-button):not(.row-action):not(.dialog-close):not(.project-open)) {
-  border: 1px solid transparent;
-  background:
-    radial-gradient(150px circle at var(--cp-glass-mx) var(--cp-glass-my),
-      var(--glass-reveal-face) 0%,
-      var(--glass-reveal-soft) 32%,
-      var(--glass-reveal-faint) 58%,
-      transparent 100%) padding-box,
-    linear-gradient(180deg, var(--glass-sheen-2) 0%, transparent 58%) padding-box,
-    linear-gradient(var(--glass-fill-2), var(--glass-fill-2)) padding-box,
-    radial-gradient(110px circle at var(--cp-glass-mx) var(--cp-glass-my),
-      var(--glass-reveal-rim) 0%,
-      color-mix(in srgb, var(--glass-reveal-rim) 32%, transparent) 46%,
-      transparent 100%) border-box,
-    linear-gradient(148deg,
-      var(--glass-rim-mid) 0%,
-      var(--glass-rim-cool) 14%,
-      var(--glass-rim-lo) 34%,
-      var(--glass-rim-lo) 66%,
-      var(--glass-rim-warm) 84%,
-      var(--glass-rim-mid) 100%) border-box;
-  box-shadow: inset 0 1px 0 var(--glass-inner-hi);
-}
-
-/*
- * The primary action keeps its accent fill, with --accent-ink for the label —
- * that token is already solved per mode (dark ink on the light dark-mode accent,
- * white on the darker light-mode accent), so it does not need a mode override.
- * `button.primary-action` rather than `.primary-action` so this still wins if
- * Vue's scoped styles are injected after this stylesheet.
- */
-:global(body[data-theme^='glass-'] button.primary-action) {
-  border: 1px solid transparent;
-  color: var(--accent-ink);
-  background:
-    linear-gradient(180deg,
-      color-mix(in srgb, var(--accent) 94%, white 6%),
-      color-mix(in srgb, var(--accent) 86%, transparent)) padding-box,
-    linear-gradient(148deg,
-      color-mix(in srgb, white 46%, var(--accent)) 0%,
-      color-mix(in srgb, var(--accent) 90%, transparent) 40%,
-      color-mix(in srgb, white 24%, var(--accent)) 100%) border-box;
-  font-weight: 600;
 }
 
 @media (max-width: 820px) {

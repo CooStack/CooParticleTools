@@ -1,4 +1,5 @@
 .coo-dock-source { display: none !important; }
+.coo-docking-workspace .dv-sash { touch-action: none; user-select: none; }
 .coo-docking-workspace {
   flex: 1;
   min-width: 0;
@@ -110,6 +111,7 @@
   .coo-dock-theme .dv-drop-target { --dv-transition-duration: 0ms; }
 }
 .coo-dock-enabled #cardsRoot.coo-docked-content,
+.coo-dock-enabled #compositionBehaviorSection.coo-docked-content,
 .coo-dock-enabled #projectSection.coo-docked-content { display: block !important; overflow: auto; padding: 12px; box-sizing: border-box; }
 .coo-dock-theme .dv-groupview {
   border: 1px solid var(--line);
@@ -146,7 +148,6 @@
 .coo-dock-theme .dv-tabs-and-actions-container { position: relative; z-index: 20; overflow: hidden !important; }
 .coo-dock-theme .dv-popover-anchor { z-index: 10000; pointer-events: none; }
 .coo-dock-theme .dv-popover-anchor > * { pointer-events: auto; }
-.generator-page > .coo-docking-workspace { height: calc(100vh - var(--app-chrome-h, 0px) - 100px); }
 .generator-page .coo-dock-content.generator-preview > .coo-docked-content > .dock-toolbar > .dock-header { display: none; }
 .generator-page .coo-dock-content.generator-preview > .coo-docked-content > .dock-toolbar { top: 8px; min-height: 0; }
 .coo-dock-theme .dv-tabs-overflow-container { background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: var(--shadow); }

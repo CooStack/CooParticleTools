@@ -1,6 +1,6 @@
 <template>
   <div class="collision-blocks">
-    <div class="collision-blocks-header">
+    <div class="collision-blocks-header editor-island">
       <strong>预览碰撞块</strong>
       <button type="button" class="btn small" @click="addBlock">
         <SharedIcon name="plus" />添加碰撞块
@@ -16,17 +16,17 @@
       <div class="block-fields">
         <div role="group" aria-label="中心位置">
           <div class="block-label">中心位置</div>
-          <VectorInput :model-value="formatGeneratorVectorValue('Vec3', block.center)" :step="0.1"
+          <VectorInput inline :model-value="formatGeneratorVectorValue('Vec3', block.center)" :step="0.1"
             @update:model-value="updateBlock(index, 'center', $event)" />
         </div>
         <div role="group" aria-label="尺寸">
           <div class="block-label">尺寸</div>
-          <VectorInput :model-value="formatGeneratorVectorValue('Vec3', block.size)" :min="0.01" :step="0.1"
+          <VectorInput inline :model-value="formatGeneratorVectorValue('Vec3', block.size)" :min="0.01" :step="0.1"
             @update:model-value="updateBlock(index, 'size', $event)" />
         </div>
         <div role="group" aria-label="旋转角度">
           <div class="block-label">旋转（度）</div>
-          <VectorInput :model-value="formatGeneratorVectorValue('Vec3', block.rotation)" :step="1"
+          <VectorInput inline :model-value="formatGeneratorVectorValue('Vec3', block.rotation)" :step="1"
             @update:model-value="updateBlock(index, 'rotation', $event)" />
         </div>
       </div>
@@ -56,7 +56,17 @@ function updateBlock(index, key, value) {
 </script>
 
 <style scoped>
-.collision-blocks, .block-fields { display: grid; gap: 8px; min-width: 0; }
+.collision-blocks, .block-fields { display: grid; gap: var(--control-gap, 8px); min-width: 0; }
 .collision-blocks-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--control-gap, 8px); }
-.block-label { margin-bottom: 4px; color: var(--muted); font-size: 12px; }
+.block-fields { container-type: inline-size; }
+.block-fields > div {
+  display: grid;
+  grid-template-columns: 6.5em minmax(0, 1fr);
+  align-items: center;
+  gap: var(--control-gap, 8px);
+}
+.block-label { color: var(--muted); font-size: 12px; }
+@container (max-width: 310px) {
+  .block-fields > div { grid-template-columns: minmax(0, 1fr); }
+}
 </style>

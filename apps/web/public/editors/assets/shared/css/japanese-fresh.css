@@ -1,0 +1,326 @@
+/* StyleKit Japanese Fresh: washi by day, warm ink and mist by night. */
+:root:has(> body[data-theme="japanese-fresh-light"]),
+[data-theme="japanese-fresh-light"] {
+    color-scheme: light;
+    --bg: #fafaf8;
+    --solid: #ffffff;
+    --panel2: #f3f4ef;
+    --card2: #edf2ed;
+    --input-bg: var(--solid);
+    --line: rgb(212 212 207 / 30%);
+    --line2: rgb(164 165 153 / 65%);
+    --text: #4a4a46;
+    --muted: #5e675f;
+    --muted2: #646d66;
+    --control-border: #768176;
+    --accent: #326987;
+    --accent-hover: #255875;
+    --accent-ink: #ffffff;
+    --focus-color: #346f98;
+    --selection-fill: #e2eff5;
+    --hover-veil: #eef2ef;
+    --ok: #376755;
+    --warning: #785d31;
+    --danger: #8e4150;
+    --danger-ink: #ffffff;
+    --scrim: rgb(53 61 56 / 38%);
+    --fresh-underline: var(--control-border);
+    --fresh-pale-blue: #64b5f6;
+    --fresh-mint: #98d8c8;
+    --fresh-sakura: #ffb7c5;
+    --fresh-branch: #528372;
+    --wb-preview-scene: #eef2ee;
+    --grid-color: #818d84;
+    --point-color: var(--text);
+    --point-focus: var(--accent);
+    --point-sync: #5e675f;
+    --point-offset: var(--danger);
+    --code-kw: var(--accent);
+    --code-str: var(--ok);
+    --code-num: var(--warning);
+    --code-fn: var(--accent);
+    --code-type: #555f76;
+}
+
+:root:has(> body[data-theme="japanese-fresh-dark"]),
+[data-theme="japanese-fresh-dark"] {
+    color-scheme: dark;
+    --bg: #252b29;
+    --solid: #2e3532;
+    --panel2: #29312d;
+    --card2: #363e38;
+    --input-bg: var(--solid);
+    --line: rgb(197 201 188 / 19%);
+    --line2: rgb(197 201 188 / 45%);
+    --text: #eeeee6;
+    --muted: #c5cec5;
+    --muted2: #b9c3ba;
+    --control-border: #89978b;
+    --accent: #a9d3e9;
+    --accent-hover: #c1e0ed;
+    --accent-ink: #253330;
+    --focus-color: #99c9e6;
+    --selection-fill: #3b5057;
+    --hover-veil: #3a453f;
+    --ok: #a0d6bc;
+    --warning: #e4c89b;
+    --danger: #efb1bd;
+    --danger-ink: #472a34;
+    --scrim: rgb(24 29 27 / 74%);
+    --fresh-underline: var(--control-border);
+    --fresh-pale-blue: #a9d3e9;
+    --fresh-mint: #88c5ad;
+    --fresh-sakura: #d8919f;
+    --fresh-branch: #a0c6b1;
+    --wb-preview-scene: #282f2c;
+    --grid-color: #97a79a;
+    --point-color: var(--text);
+    --point-focus: var(--accent);
+    --point-sync: #c5cec5;
+    --point-offset: var(--danger);
+    --code-kw: var(--accent);
+    --code-str: var(--ok);
+    --code-num: var(--warning);
+    --code-fn: var(--accent);
+    --code-type: #c9c9e3;
+}
+
+:root:has(> body[data-theme^="japanese-fresh-"]),
+[data-theme^="japanese-fresh-"] {
+    --font-sans: Inter, "Hiragino Sans", "PingFang SC", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+    --wb-font-sans: var(--font-sans);
+    --radius: 8px;
+    --radius2: 8px;
+    --radius3: 8px;
+    --radius-menu-item: var(--radius3);
+    --speed: 500ms;
+    --liquid-duration: var(--speed);
+    --focus-ring: 0 0 0 2px var(--solid), 0 0 0 4px var(--focus-color);
+    --accent-text: var(--accent);
+    --glass-border: var(--line);
+    --glass-flyout-border: var(--line2);
+    --glass-shadow: none;
+    --glass-shadow-2: none;
+    --glass-shadow-hover: none;
+    --glass-shadow-modal: none;
+    --glass-bold-shadow: none;
+    --glass-bold-hover: none;
+    --wb-preview-border: var(--line);
+    --wb-preview-frame: var(--solid);
+    --wb-preview-surface: var(--wb-preview-scene);
+    --wb-preview-shadow: none;
+    --fresh-button-fill: color-mix(in srgb, var(--fresh-pale-blue) 22%, var(--solid));
+    --fresh-paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='144' height='144'%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath fill='%23000' opacity='.045' filter='url(%23w)' d='M0 0h144v144H0z'/%3E%3C/svg%3E");
+}
+
+body[data-theme^="japanese-fresh-"] {
+    background: var(--bg);
+    color: var(--text);
+    font: 300 14px/1.6 var(--font-sans);
+    letter-spacing: 0;
+}
+
+[data-theme^="japanese-fresh-"] :is(.workbench-page, .plugins-workspace) {
+    background: var(--fresh-paper-grain) var(--bg);
+}
+
+[data-theme^="japanese-fresh-"] :is(.plugins-page, .generator-loading) {
+    background: none;
+}
+
+[data-theme^="japanese-fresh-"] :is(.workbench-page .workbench-main, .plugins-workspace .plugins-page) {
+    width: 100%;
+    max-inline-size: 960px;
+    margin-inline: auto;
+}
+
+/* Apply Ma to roomy shell content, not to dense, resizable editors. */
+[data-theme^="japanese-fresh-"] .workbench-main {
+    gap: var(--space-6);
+}
+
+[data-theme^="japanese-fresh-"] :is(.workbench-page .workbench-header.surface, .plugins-workspace .plugins-header.surface) {
+    padding-inline: 0;
+    border-color: transparent;
+    border-bottom-color: var(--line2);
+    border-radius: 0;
+    background: transparent;
+}
+
+[data-theme^="japanese-fresh-"] :is(.workbench-header, .plugins-header) h1 {
+    margin-block-start: 0;
+    font-size: 26px;
+    font-weight: 300;
+    line-height: 1.4;
+}
+
+[data-theme^="japanese-fresh-"] :is(.workbench-header, .plugins-header) p {
+    line-height: 1.9;
+}
+
+[data-theme^="japanese-fresh-"] .plugins-main {
+    padding-inline: 0;
+}
+
+[data-theme^="japanese-fresh-"] .workbench-page .empty-state {
+    min-block-size: 220px;
+    border-style: solid;
+    border-color: var(--line);
+    background: var(--solid);
+}
+
+[data-theme^="japanese-fresh-"] .workbench-page .empty-state::before {
+    content: "";
+    inline-size: 54px;
+    block-size: 54px;
+    background: var(--fresh-branch);
+    opacity: .72;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='none' stroke='black' stroke-width='1' stroke-linecap='round' stroke-linejoin='round' d='M15 57C32 40 32 26 47 9M28 43C19 42 14 35 13 29C22 28 28 33 29 40M34 32C44 34 53 30 57 24C48 21 39 25 36 29M39 23C33 19 31 12 34 6C40 10 42 16 40 20M45 12C47 6 53 4 57 5C55 9 52 12 45 12'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+[data-theme^="japanese-fresh-"] :is(.workspace-brand, .workspace-brand span, h1, h2, h3, h4, strong,
+    button.btn, .btn, label, .brand-title, .panel-title, .card-head, .cp-select-group,
+    .cp-select-option, .tab, .config-tab, .right-tab, .project-type-mark, .plugin-status) {
+    font-weight: 300;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+[data-theme^="japanese-fresh-"] :is(.workbench-actions button, .dialog-actions button,
+    .plugins-header button, .btn, .tab, .config-tab, .right-tab, .cp-select-trigger,
+    .cp-select-option, .project-row, .project-type-option, .plugin-row, .workspace-nav a,
+    .workspace-preferences, .coo-dock-theme .dv-tab, .coo-dock-theme .dv-tab.dv-active-tab) {
+    transition: color var(--speed) ease-in-out, border-color var(--speed) ease-in-out,
+        background-color var(--speed) ease-in-out;
+}
+
+[data-theme^="japanese-fresh-"] :is(.workbench-actions button, .dialog-actions button,
+    .plugins-header button, .btn, .project-type-option):not(:disabled):is(:hover, :active) {
+    box-shadow: none;
+    transform: none;
+}
+
+[data-theme^="japanese-fresh-"] :is(button.btn.primary, .btn.primary, button.primary-action) {
+    color: var(--text);
+    border-color: var(--line2);
+    background: var(--fresh-button-fill);
+    font-weight: 300;
+}
+
+[data-theme^="japanese-fresh-"] :is(button.btn.primary, .btn.primary, button.primary-action):not(:disabled):hover {
+    color: var(--text);
+    background: var(--selection-fill);
+    border-color: var(--focus-color);
+    transform: none;
+}
+
+[data-theme^="japanese-fresh-"] :is(button.btn.primary, .btn.primary, button.primary-action):not(:disabled):active {
+    background: var(--hover-veil);
+    transform: none;
+}
+
+[data-theme^="japanese-fresh-"] :is(.workspace-nav nav a.router-link-active, .project-row:focus-within,
+    .project-type-option.selected, .tab.active, .config-tab.active, .right-tab.active,
+    .coo-editor-islands .composition-tree-row.selected,
+    .coo-dock-theme .dv-groupview .dv-tabs-container > .dv-tab.dv-active-tab) {
+    background: var(--selection-fill);
+    box-shadow: none;
+}
+
+[data-theme^="japanese-fresh-"] :is(.project-type-option .project-type-mark, .plugin-status.enabled) {
+    color: var(--ok);
+    background: color-mix(in srgb, var(--fresh-mint) 19%, var(--solid));
+}
+
+[data-theme^="japanese-fresh-"] :is(.error-banner, .plugin-error, .empty-state.error, .danger-action) {
+    color: var(--danger);
+}
+
+[data-theme^="japanese-fresh-"] .error-banner {
+    background: color-mix(in srgb, var(--fresh-sakura) 17%, var(--solid));
+}
+
+/* Keep the shared rail and select geometry; only the input's paint changes. */
+[data-theme^="japanese-fresh-"] :is(
+    :is(input, input.input):not([type="range"], [type="checkbox"], [type="radio"], [type="color"], [type="file"], [type="hidden"]),
+    textarea:not(.kotlin-out, .inputarea, .ime-input), .cp-select-trigger) {
+    background: transparent;
+    border: 1px solid transparent;
+    border-bottom-color: var(--fresh-underline);
+    border-radius: var(--radius3);
+    box-shadow: none;
+    color: var(--text);
+    font-weight: 300;
+    transition: border-color var(--speed) ease-in-out, color var(--speed) ease-in-out;
+}
+
+[data-theme^="japanese-fresh-"] :is(
+    :is(input, input.input):not([type="range"], [type="checkbox"], [type="radio"], [type="color"], [type="file"], [type="hidden"]),
+    textarea:not(.kotlin-out, .inputarea, .ime-input), .cp-select-trigger):not(:disabled):is(:hover, :focus) {
+    background: transparent;
+    border-color: transparent;
+    border-bottom-color: var(--focus-color);
+    box-shadow: none;
+}
+
+[data-theme^="japanese-fresh-"] :is(input, textarea, .cp-select-trigger):is([aria-invalid="true"], .invalid),
+[data-theme^="japanese-fresh-"] .mc-autocomplete--invalid > input.input {
+    border-color: transparent;
+    border-bottom-color: var(--danger) !important;
+    box-shadow: none;
+}
+
+[data-theme^="japanese-fresh-"] .generator-page .binding-validation {
+    color: var(--danger);
+}
+
+[data-theme^="japanese-fresh-"] :is(input, textarea)::placeholder {
+    color: var(--muted2);
+}
+
+[data-theme^="japanese-fresh-"] .cp-select-option.active:not(.disabled) {
+    background: var(--selection-fill);
+    box-shadow: inset 1px 0 var(--focus-color);
+}
+
+[data-theme^="japanese-fresh-"] .cp-select-option.selected {
+    font-weight: 300;
+    color: var(--accent-text);
+}
+
+[data-theme^="japanese-fresh-"] .cp-select-panel {
+    box-shadow: none;
+}
+
+[data-theme^="japanese-fresh-"] .viewport-tool-surface {
+    background: var(--solid);
+    backdrop-filter: none;
+}
+
+@media (min-width: 821px) {
+    [data-theme^="japanese-fresh-"] .workbench-main {
+        padding: 40px var(--space-6) 48px;
+        gap: 48px;
+    }
+
+    [data-theme^="japanese-fresh-"] .plugins-page {
+        padding: 40px var(--space-6) 48px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :root:has(> body[data-theme^="japanese-fresh-"]),
+    [data-theme^="japanese-fresh-"] {
+        --speed: 0ms;
+    }
+}
+
+@media (forced-colors: active) {
+    [data-theme^="japanese-fresh-"] {
+        --fresh-underline: CanvasText;
+    }
+
+    [data-theme^="japanese-fresh-"] .workbench-page .empty-state::before {
+        display: none;
+    }
+}

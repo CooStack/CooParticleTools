@@ -346,7 +346,7 @@ test('Electron PointsBuilder return stays on the main route and preserves the ed
 
   assert.match(compositionBootstrapSource, /__PB_EDITOR_CONTEXT/);
   assert.match(storageSource, /shell\?\.isElectron === true && globalThis\.__PB_ELECTRON_CHILD_WINDOW === true/);
-  assert.match(compositionSource, /window\.addEventListener\("storage", \(e\) => \{[\s\S]*CPB_RETURN_CARD_KEY[\s\S]*consumeBuilderReturnState\(\)/);
+  assert.match(compositionSource, /window\.addEventListener\("storage", \(e\) => \{\s*if \(e\?\.key === COMPOSITION_BUILDER_RETURN_KEY && e\.newValue\) void this\.consumeBuilderReturnState\(\)/);
   assert.match(compositionSource, /typeof window\.__legacyNavigate === "function"/);
 });
 

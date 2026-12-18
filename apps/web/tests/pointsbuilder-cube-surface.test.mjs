@@ -5,7 +5,7 @@ import test from 'node:test';
 import '../src/modules/editor-host/utils.global.ts';
 import { normalizeEmbeddedPointsBuilderState } from '../src/modules/composition/editor/model.ts';
 import {
-  emitBuilderKotlinFromState,
+  emitBuilderKotlinPartsFromState,
   evaluateBuilderState,
   normalizeBuilderState
 } from '../src/modules/generator/editor/points_builder_bridge.ts';
@@ -278,7 +278,7 @@ test('Emitter bridges preserve, preview, and emit addCubeSurface builders', () =
   assert.equal(normalized.root.children[0].params.sizeMode, 'dimensions');
   assert.equal(evaluateBuilderState(normalized).points.length, 18);
   assert.match(
-    emitBuilderKotlinFromState(normalized),
+    emitBuilderKotlinPartsFromState(normalized).expression,
     /\.addCubeSurface\(RelativeLocation\(1\.0, 2\.0, 3\.0\), 4\.0, 2\.0, 6\.0, 18\)/
   );
 
@@ -311,7 +311,7 @@ test('ball variants flow through Composition and Emitter previews and Kotlin', (
 
   const emitterState = { root: { id: 'root', kind: 'ROOT', children: ballNodes } };
   assert.equal(evaluateBuilderState(emitterState).points.length, 18);
-  const emitterBridgeKotlin = emitBuilderKotlinFromState(emitterState);
+  const emitterBridgeKotlin = emitBuilderKotlinPartsFromState(emitterState).expression;
   assert.match(emitterBridgeKotlin, /\.addBallSurface\(2\.0, 5\)/);
   assert.match(emitterBridgeKotlin, /\.addBallSolid\(3\.0, 6\)/);
   assert.match(emitterBridgeKotlin, /\.addBallVolume\(4\.0, 7\)/);

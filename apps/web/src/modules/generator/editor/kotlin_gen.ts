@@ -2,7 +2,7 @@ import { COMMAND_META } from "./command_meta.ts";
 import { conditionFilterToKotlin, normalizeConditionFilter } from "./expression_cards.ts";
 import { fmtD, indent, kSupplierVec3, kVec3, sanitizeKNumExpr } from "./utils.ts";
 import { genEmitterBehaviorKotlin } from "./emitter_behavior.ts";
-import { emitBuilderKotlinFromState } from "./points_builder_bridge.ts";
+import { emitBuilderKotlinPartsFromState } from "./points_builder_bridge.ts";
 
 function safeIdent(raw, fallback) {
   const s = String(raw ?? "").trim();
@@ -527,6 +527,11 @@ export function genCommandKotlin(state, settings = {}) {
 function genEmitterBodyKotlin(state, settings = {}) {
   const rawEmitters = Array.isArray(state?.emitters) ? state.emitters : [];
   const emitters = rawEmitters.filter(c => c && c.enabled !== false);
+  const builders = new Map(emitters.flatMap((card, index) => (
+    card.emitter?.type === "points_builder"
+      ? [[card, emitBuilderKotlinPartsFromState(card.emitter.builderState, { symbolPrefix: `emitter${index + 1}` })]]
+      : []
+  )));
 
   // Kotlin variable naming:
   // - Per emitter card: vars.template / vars.data
@@ -678,39 +683,31 @@ function buildLocalDataApplyLines(card) {
     const chainIndent = baseIndent + 4;
 
     const addChainLine = (s) => lines.push(pad(chainIndent) + s);
+    const addCountedShape = (method, args) => {
+      const prefix = hasOffset ? [offsetStr, ...args] : args;
+      if (!card.externalData && Number(card.particle?.countMin) > 0) {
+        addChainLine(`.${method}(${[...prefix, countExpr].join(", ")})`);
+        return;
+      }
+      addChainLine(".apply {");
+      lines.push(pad(chainIndent + 4) + `val count = ${countExpr}`);
+      lines.push(pad(chainIndent + 4) + `if (count > 0) ${method}(${[...prefix, "count"].join(", ")})`);
+      addChainLine("}");
+    };
 
     if (type === "points_builder") {
-      const builderExprRaw = String(emitBuilderKotlinFromState(e.builderState) || "PointsBuilder()");
-      const builderExprLines = builderExprRaw
-        .split(/\r?\n/)
-        .map((line) => line.replace(/\s+$/g, ""))
-        .filter((line) => line.trim().length > 0);
-      const hasBuilderExpr = builderExprLines.length > 0;
+      const builder = builders.get(card);
       addChainLine(".addWith {");
-      lines.push(pad(chainIndent + 4) + "val locs = arrayListOf<RelativeLocation>()");
-      if (hasBuilderExpr) {
-        lines.push(pad(chainIndent + 4) + "val source = (");
-        builderExprLines.forEach((line) => {
-          lines.push(pad(chainIndent + 8) + line);
-        });
-        lines.push(pad(chainIndent + 4) + ").createWithoutClone()");
-      } else {
-        lines.push(pad(chainIndent + 4) + "val source = emptyList<RelativeLocation>()");
+      for (const declaration of builder.localDeclarations) {
+        lines.push(indentBlock(declaration, chainIndent + 4));
       }
-      lines.push(pad(chainIndent + 4) + `val count = (${countExpr}).coerceAtLeast(1)`);
-      lines.push(pad(chainIndent + 4) + "if (source.isEmpty()) {");
-      lines.push(pad(chainIndent + 8) + "repeat(count) {");
-      lines.push(pad(chainIndent + 12) + `locs.add(RelativeLocation(${fmtD(ox)}, ${fmtD(oy)}, ${fmtD(oz)}))`);
-      lines.push(pad(chainIndent + 8) + "}");
-      lines.push(pad(chainIndent + 4) + "} else {");
-      lines.push(pad(chainIndent + 8) + "val rand = Random.Default");
-      lines.push(pad(chainIndent + 8) + "repeat(count) {");
-      lines.push(pad(chainIndent + 12) + "val base = source[rand.nextInt(source.size)]");
-      lines.push(pad(chainIndent + 12) + `locs.add(RelativeLocation(base.x + ${fmtD(ox)}, base.y + ${fmtD(oy)}, base.z + ${fmtD(oz)}))`);
-      lines.push(pad(chainIndent + 8) + "}");
-      lines.push(pad(chainIndent + 4) + "}");
-      lines.push(pad(chainIndent + 4) + "locs");
-      lines.push(pad(chainIndent) + "}");
+      const builderExpr = builder.expression.replace(/\n {2}/g, "\n    ");
+      const create = builderExpr.includes("\n") ? "\n    .createWithoutClone()" : ".createWithoutClone()";
+      lines.push(indentBlock(`val source = ${builderExpr}${create}`, chainIndent + 4));
+      lines.push(pad(chainIndent + 4) + `val count = ${countExpr}`);
+      lines.push(pad(chainIndent + 4) + "if (source.isEmpty() || count <= 0) emptyList()");
+      lines.push(pad(chainIndent + 4) + `else List(count) { ${hasOffset ? `source.random() + ${offsetStr}` : "source.random().clone()"} }`);
+      addChainLine("}");
       return;
     }
 
@@ -731,8 +728,7 @@ function buildLocalDataApplyLines(card) {
       const dy = numOrExpr(d.y, 1);
       const dz = numOrExpr(d.z, 0);
       const step = numOrExpr(l.step, 0.2);
-      addChainLine(`.addLine(${fmtRel(dx, dy, dz)}, ${fmtD(step)}, ${countExpr})`);
-      if (hasOffset) addChainLine(`.pointsOnEach { it.add(${offsetStr}) }`);
+      addCountedShape("addLine", [fmtRel(dx, dy, dz), fmtD(step)]);
     } else if (type === "circle") {
       const c = e.circle || {};
       const r = numOrExpr(c.r, 1);
@@ -805,7 +801,7 @@ function buildLocalDataApplyLines(card) {
       const heightBias = numOrExpr(sp.hBias ?? sp.heightBias, 1.0);
 
       addChainLine(
-        `.addSpiral(${fmtD(startR)}, ${fmtD(endR)}, ${fmtD(height)}, (${countExpr}).coerceAtLeast(2), ${fmtD(rotateSpeed)}, ${fmtD(radiusBias)}, ${fmtD(heightBias)})`
+        `.addSpiral(${fmtD(startR)}, ${fmtD(endR)}, ${fmtD(height)}, ${countExpr}, ${fmtD(rotateSpeed)}, ${fmtD(radiusBias)}, ${fmtD(heightBias)})`
       );
 
       const axis = sp.axis || { x: 0, y: 1, z: 0 };
@@ -815,30 +811,7 @@ function buildLocalDataApplyLines(card) {
       if (hasOffset) addChainLine(`.pointsOnEach { it.add(${offsetStr}) }`);
     } else if (type === "sphere" || type === "sphere_surface") {
       const sph = type === "sphere_surface" ? (e.sphereSurface || {}) : (e.sphere || {});
-      const r = numOrExpr(sph.r, 1);
-
-      addChainLine(".addWith {");
-      lines.push(pad(chainIndent + 4) + `val rand = Random.Default`);
-      lines.push(pad(chainIndent + 4) + `val locs = arrayListOf<RelativeLocation>()`);
-      lines.push(pad(chainIndent + 4) + `val count = ${countExpr}`);
-      lines.push(pad(chainIndent + 4) + `repeat(count) {`);
-      lines.push(pad(chainIndent + 8) + `val u = rand.nextDouble()`);
-      lines.push(pad(chainIndent + 8) + `val v = rand.nextDouble()`);
-      lines.push(pad(chainIndent + 8) + `val theta = 2.0 * PI * u`);
-      lines.push(pad(chainIndent + 8) + `val phi = acos(2.0 * v - 1.0)`);
-      lines.push(pad(chainIndent + 8) + `val dx = sin(phi) * cos(theta)`);
-      lines.push(pad(chainIndent + 8) + `val dy = cos(phi)`);
-      lines.push(pad(chainIndent + 8) + `val dz = sin(phi) * sin(theta)`);
-      if (type === "sphere") {
-        lines.push(pad(chainIndent + 8) + `val rr = ${fmtD(r)} * cbrt(rand.nextDouble())`);
-      } else {
-        lines.push(pad(chainIndent + 8) + `val rr = ${fmtD(r)}`);
-      }
-      lines.push(pad(chainIndent + 8) + `locs.add(RelativeLocation(dx * rr + ${fmtD(ox)}, dy * rr + ${fmtD(oy)}, dz * rr + ${fmtD(oz)}))`);
-      lines.push(pad(chainIndent + 4) + `}`);
-      lines.push(pad(chainIndent + 4) + `locs`);
-      lines.push(pad(chainIndent) + `}`);
-      // sphere 瀹歌尙娲块幒銉ュ晸閸?offset閿涘奔绗夐崘宥櫢?pointsOnEach
+      addCountedShape(type === "sphere" ? "addBallSolid" : "addBallSurface", [fmtD(numOrExpr(sph.r, 1))]);
     } else if (type === "box") {
       const b = e.box || {};
       const bx = numOrExpr(b.x, 2);
@@ -847,6 +820,11 @@ function buildLocalDataApplyLines(card) {
       const density = numOrExpr(b.density, 0);
       const surface = !!b.surface;
 
+      if (density === 0) {
+        addCountedShape(surface ? "addCubeSurface" : "addCubeSolid", [fmtD(bx), fmtD(by), fmtD(bz)]);
+        return;
+      }
+      // The native box methods do not offer the legacy density bias.
       addChainLine(".addWith {");
       lines.push(pad(chainIndent + 4) + `val rand = Random.Default`);
       lines.push(pad(chainIndent + 4) + `val locs = arrayListOf<RelativeLocation>()`);
@@ -856,11 +834,11 @@ function buildLocalDataApplyLines(card) {
       lines.push(pad(chainIndent + 4) + `val pw = 1.0 + 3.0 * density`);
       lines.push(pad(chainIndent + 4) + `repeat(count) {`);
       lines.push(pad(chainIndent + 8) + `val u0x = rand.nextDouble() - 0.5`);
-      lines.push(pad(chainIndent + 8) + `var x = (if (u0x < 0.0) -1.0 else 1.0) * pow(abs(u0x), pw) * ${fmtD(bx)}`);
+      lines.push(pad(chainIndent + 8) + `var x = (if (u0x < 0.0) -1.0 else 1.0) * abs(u0x).pow(pw) * ${fmtD(bx)}`);
       lines.push(pad(chainIndent + 8) + `val u0y = rand.nextDouble() - 0.5`);
-      lines.push(pad(chainIndent + 8) + `var y = (if (u0y < 0.0) -1.0 else 1.0) * pow(abs(u0y), pw) * ${fmtD(by)}`);
+      lines.push(pad(chainIndent + 8) + `var y = (if (u0y < 0.0) -1.0 else 1.0) * abs(u0y).pow(pw) * ${fmtD(by)}`);
       lines.push(pad(chainIndent + 8) + `val u0z = rand.nextDouble() - 0.5`);
-      lines.push(pad(chainIndent + 8) + `var z = (if (u0z < 0.0) -1.0 else 1.0) * pow(abs(u0z), pw) * ${fmtD(bz)}`);
+      lines.push(pad(chainIndent + 8) + `var z = (if (u0z < 0.0) -1.0 else 1.0) * abs(u0z).pow(pw) * ${fmtD(bz)}`);
       lines.push(pad(chainIndent + 8) + `if (surface) {`);
       lines.push(pad(chainIndent + 12) + `when (rand.nextInt(3)) {`);
       lines.push(pad(chainIndent + 16) + `0 -> x = (if (rand.nextDouble() < 0.5) -0.5 else 0.5) * ${fmtD(bx)}`);
@@ -880,6 +858,20 @@ function buildLocalDataApplyLines(card) {
 
   const out = [];
   const push = (s = "") => out.push(s);
+
+  const builderConstants = new Set(Array.from(builders.values()).flatMap((builder) => builder.constants));
+  if (builderConstants.size) {
+    push("private companion object {");
+    for (const declaration of builderConstants) push(`    ${declaration}`);
+    push("}");
+    push("");
+  }
+  for (const builder of builders.values()) {
+    for (const declaration of builder.declarations) {
+      push(declaration);
+      push("");
+    }
+  }
 
   // Deduplicate externalTemplate/externalData declarations at class scope.
   const declaredTemplate = new Set();

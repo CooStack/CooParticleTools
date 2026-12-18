@@ -26,8 +26,7 @@ function createEntry(json) {
     frames: 0,
     atlas: null,
     atlasReady: false,
-    textureLoadOk: false,
-    threeTexture: null
+    textureLoadOk: false
   };
 }
 
@@ -36,18 +35,20 @@ export function registerParticleTextureDefinition(definition) {
   if (!entry.name || !entry.textures.length) return null;
   particleEntries.set(entry.name, entry);
   buildAtlas(entry).then(() => {
-    clearMergedAtlasCache();
+    mergedAtlasCache.clear();
     fireReadyCallbacks();
   });
   return entry;
 }
 
-export function loadAllParticleTextures(onReady) {
-  if (typeof onReady === 'function') readyCallbacks.add(onReady);
-  if (loaded) {
-    fireReadyCallbacks();
-    return Promise.resolve();
-  }
+export function watchParticleTextures(onReady) {
+  readyCallbacks.add(onReady);
+  if (loaded) onReady();
+  else void loadAllParticleTextures();
+  return () => readyCallbacks.delete(onReady);
+}
+
+export function loadAllParticleTextures() {
   if (loadPromise) return loadPromise;
   loadPromise = (async () => {
     try {
@@ -71,7 +72,7 @@ export function loadAllParticleTextures(onReady) {
       console.warn('load particle textures failed:', error);
     }
     loaded = true;
-    clearMergedAtlasCache();
+    mergedAtlasCache.clear();
     fireReadyCallbacks();
   })();
   return loadPromise;
@@ -94,10 +95,8 @@ export function getMergedParticleAtlas(effectClasses) {
 
   if (entries.length === 1) {
     const { name, entry } = entries[0];
-    const texture = getEntryTexture(entry);
-    if (!texture) return null;
     const offsets = new Map([[name, 0]]);
-    const config = { texture, frameCount: entry.frames, offsets };
+    const config = { canvas: entry.atlas, frameCount: entry.frames, offsets };
     mergedAtlasCache.set(key, config);
     return config;
   }
@@ -119,8 +118,7 @@ export function getMergedParticleAtlas(effectClasses) {
     ctx.drawImage(entry.atlas, offset * FRAME_SIZE, 0);
   });
 
-  const texture = createThreeTexture(canvas);
-  const config = { texture, frameCount: totalFrames, offsets };
+  const config = { canvas, frameCount: totalFrames, offsets };
   mergedAtlasCache.set(key, config);
   return config;
 }
@@ -188,33 +186,13 @@ function loadImage(url) {
   });
 }
 
-function getEntryTexture(entry) {
-  if (!isParticleTextureUsable(entry)) return null;
-  if (!entry.threeTexture) entry.threeTexture = createThreeTexture(entry.atlas);
-  return entry.threeTexture;
-}
-
-function createThreeTexture(canvas) {
+export function createThreeTexture(canvas) {
   const texture = new THREE.CanvasTexture(canvas);
   texture.minFilter = THREE.NearestFilter;
   texture.magFilter = THREE.NearestFilter;
   texture.generateMipmaps = false;
   if ('colorSpace' in texture) texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
-}
-
-function clearMergedAtlasCache() {
-  mergedAtlasCache.forEach((config) => {
-    if (config?.texture && !isEntryOwnedTexture(config.texture)) config.texture.dispose();
-  });
-  mergedAtlasCache.clear();
-}
-
-function isEntryOwnedTexture(texture) {
-  for (const entry of particleEntries.values()) {
-    if (entry.threeTexture === texture) return true;
-  }
-  return false;
 }
 
 function fireReadyCallbacks() {

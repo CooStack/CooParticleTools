@@ -203,8 +203,10 @@ test('emitter preview uses PointsBuilder-equivalent native canvas sampling', () 
   assert.match(previewSource, /const renderWidth = Math\.max\(1, Math\.round\(width\)\)/);
   assert.match(previewSource, /const renderHeight = Math\.max\(1, Math\.round\(height\)\)/);
   assert.match(previewSource, /uGridColor/);
-  assert.match(previewSource, /new MutationObserver\(\(\) => gridMaterial\.uniforms\.uGridColor\.value\.set\(resolveGridColor\(host\)\)\)/);
-  assert.match(previewSource, /themeObserver\?\.disconnect\(\)/);
+  assert.match(previewSource, /new MutationObserver\(applyPreviewColors\)/);
+  assert.match(previewSource, /const stopWatchingColors = onPreviewColorsChange\(applyPreviewColors\)/);
+  assert.match(previewSource, /stopWatchingColors\(\)/);
+  assert.match(previewSource, /host\.style\.backgroundColor = background/);
   assert.doesNotMatch(previewSource, /uMinorColor/);
   assert.doesNotMatch(previewSource, /uMajorColor/);
 });

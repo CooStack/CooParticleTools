@@ -2,14 +2,16 @@ import json
 import tempfile
 import unittest
 import urllib.request
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 from coo_particles_client.config import ClientConfig
 from coo_particles_client.optimizer import OptimizationService
 from coo_particles_client.plugin_manager import PluginManager
 from coo_particles_client.project_store import ProjectStore
-from coo_particles_client.server import LocalServer, _cache_control_for
+from coo_particles_client.server import LocalServer, _cache_control_for, make_handler
 
 
 class DummySocial:
@@ -18,6 +20,20 @@ class DummySocial:
 
 
 class ServerTests(unittest.TestCase):
+    def test_cancelled_editor_request_stops_writing_after_disconnect(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "index.html").write_text("editor", encoding="utf-8")
+            handler = make_handler(SimpleNamespace(config=SimpleNamespace(web_dist_dir=root)))
+            for error in (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+                with self.subTest(error=error):
+                    request = Mock()
+                    request.makefile.return_value = BytesIO(b"GET / HTTP/1.1\r\n\r\n")
+                    request.sendall.side_effect = [None, error()]
+                    response = handler(request, ("127.0.0.1", 1), None)
+                    self.assertTrue(response.close_connection)
+                    self.assertEqual(request.sendall.call_count, 2)
+
     def test_local_asset_responses_are_revalidated(self):
         root = Path("C:/tmp/coo-particles-cache-test")
         for asset in (

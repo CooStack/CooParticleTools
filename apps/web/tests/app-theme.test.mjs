@@ -3,8 +3,8 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import {
   DEFAULT_THEME_ID,
-  FLAT_THEME_IDS,
   GLASS_THEME_IDS,
+  THEME_IDS,
   THEME_OPTIONS,
   groupThemeOptions,
   isGlassTheme,
@@ -13,33 +13,38 @@ import {
 
 const read = (relative) => readFile(new URL(relative, import.meta.url), 'utf8');
 
-test('the canonical list is the flat themes followed by every glass variant', () => {
-  assert.deepEqual(THEME_OPTIONS.map((item) => item.id), [...FLAT_THEME_IDS, ...GLASS_THEME_IDS]);
-  assert.equal(GLASS_THEME_IDS.length, 8);
+test('the canonical list contains light and dark modes for all four families', () => {
+  assert.deepEqual(THEME_OPTIONS.map((item) => item.id), [
+    'glass-light', 'glass-dark', 'corporate-light', 'corporate-dark',
+    'macos-vibrancy-light', 'macos-vibrancy-dark', 'japanese-fresh-light', 'japanese-fresh-dark'
+  ]);
+  assert.equal(DEFAULT_THEME_ID, 'glass-light');
 });
 
 test('unknown and retired ids normalize to a usable theme', () => {
   assert.equal(normalizeThemeId(''), DEFAULT_THEME_ID);
   assert.equal(normalizeThemeId(null), DEFAULT_THEME_ID);
   assert.equal(normalizeThemeId('nope'), DEFAULT_THEME_ID);
-  assert.equal(normalizeThemeId('dark-2'), DEFAULT_THEME_ID);
+  assert.equal(normalizeThemeId('dark-2'), 'glass-dark');
   for (const legacy of ['light-2', 'light-3', 'light-pink']) {
-    assert.equal(normalizeThemeId(legacy), 'light-1');
+    assert.equal(normalizeThemeId(legacy), 'glass-light');
   }
-  for (const id of [...FLAT_THEME_IDS, ...GLASS_THEME_IDS]) {
+  for (const id of THEME_IDS) {
     assert.equal(normalizeThemeId(id), id);
   }
 });
 
-test('glass detection matches the id prefix', () => {
+test('only acrylic modes are classified as glass', () => {
   for (const id of GLASS_THEME_IDS) assert.ok(isGlassTheme(id), id);
-  for (const id of FLAT_THEME_IDS) assert.ok(!isGlassTheme(id), id);
+  for (const id of [...THEME_IDS.filter((id) => !GLASS_THEME_IDS.includes(id)), 'dark-1', 'glass-unknown']) {
+    assert.ok(!isGlassTheme(id), id);
+  }
 });
 
-test('options group into flat plus one group per glass mode', () => {
+test('options group by design family', () => {
   const groups = groupThemeOptions();
-  assert.deepEqual(groups.map((group) => group.name), ['扁平', '玻璃拟态 · 深色', '玻璃拟态 · 浅色']);
-  assert.deepEqual(groups.map((group) => group.items.length), [2, 4, 4]);
+  assert.deepEqual(groups.map((group) => group.name), ['Fluent 亚克力', '企业简洁风', 'macOS 毛玻璃', '日系清新风']);
+  assert.deepEqual(groups.map((group) => group.items.length), [2, 2, 2, 2]);
 });
 
 test('the generator reuses the canonical list rather than its own copy', async () => {
@@ -120,27 +125,24 @@ test('scene tokens read by builder JS are literal colors, never color-mix()', as
   }
 });
 
-test('every glass variant defines its own scene tokens', async () => {
-  const css = await read('../public/editors/assets/shared/css/glass-theme.css');
-  // Each hue needs a per-mode override for the hue-dependent scene tokens, and
-  // -neutral intentionally inherits the mode block's default.
-  for (const hue of ['blue', 'green', 'violet']) {
-    for (const mode of ['dark', 'light']) {
-      const selector = `[data-theme^="glass-${mode}-"][data-theme$="-${hue}"]`;
-      assert.ok(css.includes(selector), `missing scene overrides for glass-${mode}-${hue}`);
-    }
-  }
-  for (const mode of ['dark', 'light']) {
-    // Slice the mode block by hand rather than building a RegExp out of CSS
-    // selector punctuation.
-    const opener = `[data-theme^="glass-${mode}-"] {`;
+test('every mode defines literal colors for the scene, grid and points', async () => {
+  const styles = {
+    glass: 'glass-theme.css',
+    corporate: 'corporate-clean.css',
+    'macos-vibrancy': 'macos-vibrancy.css',
+    'japanese-fresh': 'japanese-fresh.css'
+  };
+  for (const id of THEME_IDS) {
+    const filename = styles[id.replace(/-(light|dark)$/, '')];
+    const css = await read(`../public/editors/assets/shared/css/${filename}`);
+    const opener = `[data-theme="${id}"] {`;
     const start = css.indexOf(opener);
-    assert.notEqual(start, -1, `missing the glass-${mode} mode block`);
+    assert.notEqual(start, -1, `missing ${id}`);
     const end = css.indexOf('\n}', start);
     const block = css.slice(start, end);
-    assert.match(block, /--wb-preview-scene:\s*#[0-9a-fA-F]{6}/, `glass-${mode}-neutral needs a scene default`);
-    assert.match(block, /--grid-color:\s*#[0-9a-fA-F]{6}/, `glass-${mode}-neutral needs a grid default`);
-    assert.match(block, /--point-sync:\s*#[0-9a-fA-F]{6}/, `glass-${mode}-neutral needs a point-sync default`);
+    assert.match(block, /--wb-preview-scene:\s*#[0-9a-fA-F]{6}/);
+    assert.match(block, /--grid-color:\s*#[0-9a-fA-F]{6}/);
+    assert.match(block, /--point-sync:\s*#[0-9a-fA-F]{6}/);
   }
 });
 
@@ -161,7 +163,7 @@ test('every theme defines a scrim and an accent ink', async () => {
   const theme = await read('../src/assets/styles/theme.css');
 
   for (const mode of ['dark', 'light']) {
-    const opener = `[data-theme^="glass-${mode}-"] {`;
+    const opener = `[data-theme="glass-${mode}"] {`;
     const start = glass.indexOf(opener);
     assert.notEqual(start, -1, `missing the glass-${mode} mode block`);
     const block = glass.slice(start, glass.indexOf('\n}', start));
@@ -209,7 +211,7 @@ test('secondary text meets WCAG AA in every theme family', async () => {
   assert.match(mutedIn(theme, ':root {'), solid, 'dark default --muted must be solid');
   assert.match(mutedIn(theme, "body[data-theme='light-1']"), solid, 'light-1 --muted must be solid');
   assert.match(
-    mutedIn(glass, '[data-theme^="glass-light-"] {'),
+    mutedIn(glass, '[data-theme="glass-light"] {'),
     solid,
     'glass light --muted must be solid'
   );
@@ -268,10 +270,7 @@ test('the theme is app-global: nothing writes a project-derived theme to the sha
 
 test('every builder shares one theme key and one normalizer', async () => {
   const shared = await read('../src/modules/theme/editor/app-theme.ts');
-  // The single list the normalizer validates against must cover all ten themes.
-  for (const id of [...FLAT_THEME_IDS, ...GLASS_THEME_IDS]) {
-    assert.ok(shared.includes(`'${id}'`) || shared.includes(`"${id}"`), `shared list missing ${id}`);
-  }
+  assert.match(shared, /THEME_IDS as ALL_THEMES.*from '\.\.\/options\.js'/);
 
   for (const file of [
     '../src/modules/pointsbuilder/editor/main.ts',

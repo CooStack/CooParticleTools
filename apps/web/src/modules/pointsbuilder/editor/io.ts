@@ -1,6 +1,7 @@
 export const PROJECT_NAME_KEY = "pb_project_name_v1";
 export const KOTLIN_END_KEY = "pb_kotlin_end_v1";
 export const STATE_STORAGE_KEY = "pb_state_v1";
+export const COMPOSITION_BUILDER_RETURN_KEY = "cpb_builder_return_v2";
 export const PRESET_STORAGE_KEY = "pb_presets_v1";
 export const PRESET_GROUPS_KEY = "pb_preset_groups_v1";
 

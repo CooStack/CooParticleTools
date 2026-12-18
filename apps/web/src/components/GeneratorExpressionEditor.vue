@@ -486,7 +486,7 @@ onBeforeUnmount(() => {
 }
 
 .expression-error {
-  color: color-mix(in srgb, var(--danger, #c96f62) 78%, white 22%);
+  color: var(--danger-text, var(--danger));
   font-size: 12px;
 }
 </style>

@@ -357,9 +357,8 @@ function commitNumberParameter(command, field, value) {
 }
 
 .command-card .icon-btn:focus-visible {
-  outline: none;
-  border-color: color-mix(in srgb, var(--accent, #8fa7b8) 60%, transparent);
-  box-shadow: var(--focus-ring, 0 0 0 3px rgb(143 167 184 / 22%));
+  outline: 2px solid var(--focus-color, var(--accent));
+  outline-offset: 2px;
 }
 
 .command-card .icon-btn:disabled {
@@ -431,10 +430,9 @@ function commitNumberParameter(command, field, value) {
 }
 
 .compatibility-note--error {
-  border-color: color-mix(in srgb, var(--danger, #c96f62) 36%, var(--line, transparent));
-  border-left-color: var(--danger, #c96f62);
-  color: color-mix(in srgb, var(--danger, #c96f62) 78%, white 22%);
-  background: color-mix(in srgb, var(--danger, #c96f62) 12%, transparent);
+  border-color: var(--danger-border, var(--danger));
+  color: var(--danger-text, var(--danger));
+  background: var(--danger-wash, var(--card));
 }
 
 @media (max-width: 720px) {

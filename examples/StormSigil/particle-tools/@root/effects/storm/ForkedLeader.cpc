@@ -1,0 +1,2160 @@
+{
+  "tool": "composition",
+  "schemaVersion": 1,
+  "projectName": "ForkedLeader",
+  "packageName": "effects.storm",
+  "mapping": "mojmap",
+  "compositionType": "sequenced",
+  "cards": [
+    {
+      "id": "tier0",
+      "name": "电弧 1",
+      "bindMode": "point",
+      "point": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "dataType": "particle_shape",
+      "shapeChildren": [
+        {
+          "id": "core0",
+          "name": "主弧",
+          "type": "single",
+          "bindMode": "builder",
+          "builderState": {
+            "root": {
+              "id": "root",
+              "kind": "ROOT",
+              "children": [
+                {
+                  "id": "n108",
+                  "kind": "add_line",
+                  "label": "刻线",
+                  "params": {
+                    "sx": 0,
+                    "sy": 1.48,
+                    "sz": 0,
+                    "ex": 0.08,
+                    "ey": 1.33,
+                    "ez": -0.03,
+                    "count": 12
+                  },
+                  "children": [],
+                  "terms": []
+                },
+                {
+                  "id": "n109",
+                  "kind": "add_line",
+                  "label": "刻线",
+                  "params": {
+                    "sx": 0.08,
+                    "sy": 1.33,
+                    "sz": -0.03,
+                    "ex": -0.14,
+                    "ey": 1.18,
+                    "ez": 0.04,
+                    "count": 19
+                  },
+                  "children": [],
+                  "terms": []
+                }
+              ]
+            },
+            "guides": []
+          },
+          "effectClass": "ControlableElectricSparkEffect",
+          "particleInit": [
+            {
+              "target": "color",
+              "expr": "Vector3f(0.91f, 0.98f, 1f)",
+              "id": "05138c104479a81a",
+              "exprPreset": "",
+              "codegenExpr": "",
+              "codegenExprPreset": ""
+            },
+            {
+              "target": "size",
+              "expr": "0.092",
+              "id": "e488dc7859e4f1a2",
+              "exprPreset": "",
+              "codegenExpr": "",
+              "codegenExprPreset": ""
+            }
+          ],
+          "point": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "translation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "axisPreset": "RelativeLocation.yAxis()",
+          "axisExpr": "RelativeLocation.yAxis()",
+          "axisManualCtor": "RelativeLocation",
+          "axisManualX": 0,
+          "axisManualY": 1,
+          "axisManualZ": 0,
+          "displayActions": [],
+          "tickActions": [],
+          "angleOffsetEnabled": false,
+          "angleOffsetCount": 1,
+          "angleOffsetGlowTick": 20,
+          "angleOffsetEase": "outCubic",
+          "angleOffsetEaseOvershoot": 1.70158,
+          "angleOffsetEasePeriod": 2.0943951023931953,
+          "angleOffsetEaseDecay": 10,
+          "angleOffsetEaseShift": 0.75,
+          "angleOffsetEaseN1": 7.5625,
+          "angleOffsetEaseD1": 2.75,
+          "angleOffsetEaseBezierStartX": 0.17106,
+          "angleOffsetEaseBezierStartY": 0.49026,
+          "angleOffsetEaseBezierEndX": -0.771523,
+          "angleOffsetEaseBezierEndY": -0.116883,
+          "angleOffsetReverseOnDisable": false,
+          "angleOffsetAngleMode": "numeric",
+          "angleOffsetAngleValue": 360,
+          "angleOffsetAngleUnit": "deg",
+          "angleOffsetAngleExpr": "PI * 2",
+          "angleOffsetAnglePreset": "PI * 2",
+          "scale": {
+            "type": "none",
+            "runMode": "auto",
+            "min": 0.01,
+            "max": 1,
+            "tick": 18,
+            "c1x": 0.17106,
+            "c1y": 0.49026,
+            "c1z": 0,
+            "c2x": -0.771523,
+            "c2y": -0.116883,
+            "c2z": 0,
+            "reversedOnDisable": false
+          },
+          "growthAnimates": [],
+          "useTexture": true,
+          "useCParticle": false,
+          "cparticleRenderLayer": "ADDITION_BLEND_TRANSLUCENT",
+          "randomAgePreTick": false,
+          "cparticleAlpha": {
+            "fadeIn": {
+              "enabled": false,
+              "durationTicks": 10,
+              "fromAlpha": 0,
+              "toAlpha": 1
+            },
+            "fadeOut": {
+              "enabled": false,
+              "durationTicks": 10,
+              "fromAlpha": 1,
+              "toAlpha": 0
+            }
+          },
+          "controllerVars": [],
+          "controllerActions": [],
+          "children": []
+        }
+      ],
+      "folded": false,
+      "previewVisible": true,
+      "previewSolo": false,
+      "sectionCollapse": {
+        "base": false,
+        "source": false,
+        "single_particle_init": false,
+        "single_controller_init": false,
+        "shape_base": false,
+        "shape_child_params": false,
+        "shape_axis": false,
+        "shape_display": false,
+        "shape_scale": false,
+        "shape_controller": false,
+        "growth": false
+      },
+      "translation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "builderState": {
+        "root": {
+          "id": "root",
+          "kind": "ROOT",
+          "children": []
+        },
+        "guides": []
+      },
+      "builderKotlinOverride": "",
+      "particleBackend": "single",
+      "globalCParticleAuto": false,
+      "useCParticle": false,
+      "singleEffectClass": "ControlableEndRodEffect",
+      "singleUseTexture": true,
+      "cparticleRenderLayer": "ADDITION_BLEND_TRANSLUCENT",
+      "randomAgePreTick": false,
+      "cparticleAlpha": {
+        "fadeIn": {
+          "enabled": false,
+          "durationTicks": 10,
+          "fromAlpha": 0,
+          "toAlpha": 1
+        },
+        "fadeOut": {
+          "enabled": false,
+          "durationTicks": 10,
+          "fromAlpha": 1,
+          "toAlpha": 0
+        }
+      },
+      "particleInit": [],
+      "controllerVars": [],
+      "controllerActions": [],
+      "controllerTickScript": "",
+      "controllerInitScript": "",
+      "rotateToWithAngle": false,
+      "rotateToUsePreset": false,
+      "rotateToPreset": "RelativeLocation.yAxis()",
+      "rotateToExpr": "RelativeLocation.yAxis()",
+      "rotateToManualCtor": "RelativeLocation",
+      "rotateToManualX": 0,
+      "rotateToManualY": 1,
+      "rotateToManualZ": 0,
+      "rotateAngleMode": "numeric",
+      "rotateAngleValue": 0.05,
+      "rotateAngleUnit": "rad",
+      "rotateAngleExpr": "speed / 180 * PI",
+      "rotateAnglePreset": "speed / 180 * PI",
+      "angleOffsetEnabled": false,
+      "angleOffsetCount": 1,
+      "angleOffsetGlowTick": 20,
+      "angleOffsetEase": "outCubic",
+      "angleOffsetEaseOvershoot": 1.70158,
+      "angleOffsetEasePeriod": 2.0943951023931953,
+      "angleOffsetEaseDecay": 10,
+      "angleOffsetEaseShift": 0.75,
+      "angleOffsetEaseN1": 7.5625,
+      "angleOffsetEaseD1": 2.75,
+      "angleOffsetEaseBezierStartX": 0.17106,
+      "angleOffsetEaseBezierStartY": 0.49026,
+      "angleOffsetEaseBezierEndX": -0.771523,
+      "angleOffsetEaseBezierEndY": -0.116883,
+      "angleOffsetReverseOnDisable": false,
+      "angleOffsetAngleMode": "numeric",
+      "angleOffsetAngleValue": 360,
+      "angleOffsetAngleUnit": "deg",
+      "angleOffsetAngleExpr": "PI * 2",
+      "angleOffsetAnglePreset": "PI * 2",
+      "growthAnimates": [],
+      "sequencedAnimates": [],
+      "shapeAxisPreset": "RelativeLocation.yAxis()",
+      "shapeAxisExpr": "RelativeLocation.yAxis()",
+      "shapeAxisManualCtor": "RelativeLocation",
+      "shapeAxisManualX": 0,
+      "shapeAxisManualY": 1,
+      "shapeAxisManualZ": 0,
+      "shapeDisplayActions": [],
+      "shapeTickActions": [],
+      "shapeScale": {
+        "type": "none",
+        "runMode": "auto",
+        "min": 0.01,
+        "max": 1,
+        "tick": 18,
+        "c1x": 0.17106,
+        "c1y": 0.49026,
+        "c1z": 0,
+        "c2x": -0.771523,
+        "c2y": -0.116883,
+        "c2z": 0,
+        "reversedOnDisable": false
+      },
+      "viewPath": []
+    },
+    {
+      "id": "tier1",
+      "name": "电弧 2",
+      "bindMode": "point",
+      "point": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "dataType": "particle_shape",
+      "shapeChildren": [
+        {
+          "id": "core1",
+          "name": "主弧",
+          "type": "single",
+          "bindMode": "builder",
+          "builderState": {
+            "root": {
+              "id": "root",
+              "kind": "ROOT",
+              "children": [
+                {
+                  "id": "n110",
+                  "kind": "add_line",
+                  "label": "刻线",
+                  "params": {
+                    "sx": -0.14,
+                    "sy": 1.18,
+                    "sz": 0.04,
+                    "ex": -0.06,
+                    "ey": 1.13,
+                    "ez": 0.02,
+                    "count": 7
+                  },
+                  "children": [],
+                  "terms": []
+                },
+                {
+                  "id": "n111",
+                  "kind": "add_line",
+                  "label": "刻线",
+                  "params": {
+                    "sx": -0.06,
+                    "sy": 1.13,
+                    "sz": 0.02,
+                    "ex": 0.15,
+                    "ey": 0.99,
+                    "ez": -0.08,
+                    "count": 19
+                  },
+                  "children": [],
+                  "terms": []
+                }
+              ]
+            },
+            "guides": []
+          },
+          "effectClass": "ControlableElectricSparkEffect",
+          "particleInit": [
+            {
+              "target": "color",
+              "expr": "Vector3f(0.91f, 0.98f, 1f)",
+              "id": "e7548647d33d41a2",
+              "exprPreset": "",
+              "codegenExpr": "",
+              "codegenExprPreset": ""
+            },
+            {
+              "target": "size",
+              "expr": "0.092",
+              "id": "56f8cc187e1891a2",
+              "exprPreset": "",
+              "codegenExpr": "",
+              "codegenExprPreset": ""
+            }
+          ],
+          "point": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "translation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "axisPreset": "RelativeLocation.yAxis()",
+          "axisExpr": "RelativeLocation.yAxis()",
+          "axisManualCtor": "RelativeLocation",
+          "axisManualX": 0,
+          "axisManualY": 1,
+          "axisManualZ": 0,
+          "displayActions": [],
+          "tickActions": [],
+          "angleOffsetEnabled": false,
+          "angleOffsetCount": 1,
+          "angleOffsetGlowTick": 20,
+          "angleOffsetEase": "outCubic",
+          "angleOffsetEaseOvershoot": 1.70158,
+          "angleOffsetEasePeriod": 2.0943951023931953,
+          "angleOffsetEaseDecay": 10,
+          "angleOffsetEaseShift": 0.75,
+          "angleOffsetEaseN1": 7.5625,
+          "angleOffsetEaseD1": 2.75,
+          "angleOffsetEaseBezierStartX": 0.17106,
+          "angleOffsetEaseBezierStartY": 0.49026,
+          "angleOffsetEaseBezierEndX": -0.771523,
+          "angleOffsetEaseBezierEndY": -0.116883,
+          "angleOffsetReverseOnDisable": false,
+          "angleOffsetAngleMode": "numeric",
+          "angleOffsetAngleValue": 360,
+          "angleOffsetAngleUnit": "deg",
+          "angleOffsetAngleExpr": "PI * 2",
+          "angleOffsetAnglePreset": "PI * 2",
+          "scale": {
+            "type": "none",
+            "runMode": "auto",
+            "min": 0.01,
+            "max": 1,
+            "tick": 18,
+            "c1x": 0.17106,
+            "c1y": 0.49026,
+            "c1z": 0,
+            "c2x": -0.771523,
+            "c2y": -0.116883,
+            "c2z": 0,
+            "reversedOnDisable": false
+          },
+          "growthAnimates": [],
+          "useTexture": true,
+          "useCParticle": false,
+          "cparticleRenderLayer": "ADDITION_BLEND_TRANSLUCENT",
+          "randomAgePreTick": false,
+          "cparticleAlpha": {
+            "fadeIn": {
+              "enabled": false,
+              "durationTicks": 10,
+              "fromAlpha": 0,
+              "toAlpha": 1
+            },
+            "fadeOut": {
+              "enabled": false,
+              "durationTicks": 10,
+              "fromAlpha": 1,
+              "toAlpha": 0
+            }
+          },
+          "controllerVars": [],
+          "controllerActions": [],
+          "children": []
+        },
+        {
+          "id": "fork1",
+          "name": "分叉",
+          "type": "single",
+          "bindMode": "builder",
+          "builderState": {
+            "root": {
+              "id": "root",
+              "kind": "ROOT",
+              "children": [
+                {
+                  "id": "n100",
+                  "kind": "add_line",
+                  "label": "刻线",
+                  "params": {
+                    "sx": -0.14,
+                    "sy": 1.18,
+                    "sz": 0.04,
+                    "ex": -0.29,
+                    "ey": 1.09,
+                    "ez": 0.12,
+                    "count": 8
+                  },
+                  "children": [],
+                  "terms": []
+                },
+                {
+                  "id": "n101",
+                  "kind": "add_line",
+                  "label": "刻线",
+                  "params": {
+                    "sx": -0.29,
+                    "sy": 1.09,
+                    "sz": 0.12,
+                    "ex": -0.25,
+                    "ey": 1.04,
+                    "ez": 0.1,
+                    "count": 3
+                  },
+                  "children": [],
+                  "terms": []
+                },
+                {
+                  "id": "n102",
+                  "kind": "add_line",
+                  "label": "刻线",
+                  "params": {
+                    "sx": -0.25,
+                    "sy": 1.04,
+                    "sz": 0.1,
+                    "ex": -0.42,
+                    "ey": 0.99,
+                    "ez": 0.18,
+                    "count": 8
+                  },
+                  "children": [],
+                  "terms": []
+                }
+              ]
+            },
+            "guides": []
+          },
+          "effectClass": "ControlableWhiteAshEffect",
+          "particleInit": [
+            {
+              "target": "color",
+              "expr": "Vector3f(0.64f, 0.92f, 1f)",
+              "id": "cdcca70b986ec1a2",
+              "exprPreset": "",
+              "codegenExpr": "",
+              "codegenExprPreset": ""
+            },
+            {
+              "target": "size",
+              "expr": "0.06",
+              "id": "92fec5cf08d2d1a2",
+              "exprPreset": "",
+              "codegenExpr": "",
+              "codegenExprPreset": ""
+            }
+          ],
+          "point": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "translation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "axisPreset": "RelativeLocation.yAxis()",
+          "axisExpr": "RelativeLocation.yAxis()",
+          "axisManualCtor": "RelativeLocation",
+          "axisManualX": 0,
+          "axisManualY": 1,
+          "axisManualZ": 0,
+          "displayActions": [],
+          "tickActions": [],
+          "angleOffsetEnabled": false,
+          "angleOffsetCount": 1,
+          "angleOffsetGlowTick": 20,
+          "angleOffsetEase": "outCubic",
+          "angleOffsetEaseOvershoot": 1.70158,
+          "angleOffsetEasePeriod": 2.0943951023931953,
+          "angleOffsetEaseDecay": 10,
+          "angleOffsetEaseShift": 0.75,
+          "angleOffsetEaseN1": 7.5625,
+          "angleOffsetEaseD1": 2.75,
+          "angleOffsetEaseBezierStartX": 0.17106,
+          "angleOffsetEaseBezierStartY": 0.49026,
+          "angleOffsetEaseBezierEndX": -0.771523,
+          "angleOffsetEaseBezierEndY": -0.116883,
+          "angleOffsetReverseOnDisable": false,
+          "angleOffsetAngleMode": "numeric",
+          "angleOffsetAngleValue": 360,
+          "angleOffsetAngleUnit": "deg",
+          "angleOffsetAngleExpr": "PI * 2",
+          "angleOffsetAnglePreset": "PI * 2",
+          "scale": {
+            "type": "none",
+            "runMode": "auto",
+            "min": 0.01,
+            "max": 1,
+            "tick": 18,
+            "c1x": 0.17106,
+            "c1y": 0.49026,
+            "c1z": 0,
+            "c2x": -0.771523,
+            "c2y": -0.116883,
+            "c2z": 0,
+            "reversedOnDisable": false
+          },
+          "growthAnimates": [],
+          "useTexture": true,
+          "useCParticle": false,
+          "cparticleRenderLayer": "ADDITION_BLEND_TRANSLUCENT",
+          "randomAgePreTick": false,
+          "cparticleAlpha": {
+            "fadeIn": {
+              "enabled": false,
+              "durationTicks": 10,
+              "fromAlpha": 0,
+              "toAlpha": 1
+            },
+            "fadeOut": {
+              "enabled": false,
+              "durationTicks": 10,
+              "fromAlpha": 1,
+              "toAlpha": 0
+            }
+          },
+          "controllerVars": [],
+          "controllerActions": [],
+          "children": []
+        }
+      ],
+      "folded": false,
+      "previewVisible": true,
+      "previewSolo": false,
+      "sectionCollapse": {
+        "base": false,
+        "source": false,
+        "single_particle_init": false,
+        "single_controller_init": false,
+        "shape_base": false,
+        "shape_child_params": false,
+        "shape_axis": false,
+        "shape_display": false,
+        "shape_scale": false,
+        "shape_controller": false,
+        "growth": false
+      },
+      "translation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "builderState": {
+        "root": {
+          "id": "root",
+          "kind": "ROOT",
+          "children": []
+        },
+        "guides": []
+      },
+      "builderKotlinOverride": "",
+      "particleBackend": "single",
+      "globalCParticleAuto": false,
+      "useCParticle": false,
+      "singleEffectClass": "ControlableEndRodEffect",
+      "singleUseTexture": true,
+      "cparticleRenderLayer": "ADDITION_BLEND_TRANSLUCENT",
+      "randomAgePreTick": false,
+      "cparticleAlpha": {
+        "fadeIn": {
+          "enabled": false,
+          "durationTicks": 10,
+          "fromAlpha": 0,
+          "toAlpha": 1
+        },
+        "fadeOut": {
+          "enabled": false,
+          "durationTicks": 10,
+          "fromAlpha": 1,
+          "toAlpha": 0
+        }
+      },
+      "particleInit": [],
+      "controllerVars": [],
+      "controllerActions": [],
+      "controllerTickScript": "",
+      "controllerInitScript": "",
+      "rotateToWithAngle": false,
+      "rotateToUsePreset": false,
+      "rotateToPreset": "RelativeLocation.yAxis()",
+      "rotateToExpr": "RelativeLocation.yAxis()",
+      "rotateToManualCtor": "RelativeLocation",
+      "rotateToManualX": 0,
+      "rotateToManualY": 1,
+      "rotateToManualZ": 0,
+      "rotateAngleMode": "numeric",
+      "rotateAngleValue": 0.05,
+      "rotateAngleUnit": "rad",
+      "rotateAngleExpr": "speed / 180 * PI",
+      "rotateAnglePreset": "speed / 180 * PI",
+      "angleOffsetEnabled": false,
+      "angleOffsetCount": 1,
+      "angleOffsetGlowTick": 20,
+      "angleOffsetEase": "outCubic",
+      "angleOffsetEaseOvershoot": 1.70158,
+      "angleOffsetEasePeriod": 2.0943951023931953,
+      "angleOffsetEaseDecay": 10,
+      "angleOffsetEaseShift": 0.75,
+      "angleOffsetEaseN1": 7.5625,
+      "angleOffsetEaseD1": 2.75,
+      "angleOffsetEaseBezierStartX": 0.17106,
+      "angleOffsetEaseBezierStartY": 0.49026,
+      "angleOffsetEaseBezierEndX": -0.771523,
+      "angleOffsetEaseBezierEndY": -0.116883,
+      "angleOffsetReverseOnDisable": false,
+      "angleOffsetAngleMode": "numeric",
+      "angleOffsetAngleValue": 360,
+      "angleOffsetAngleUnit": "deg",
+      "angleOffsetAngleExpr": "PI * 2",
+      "angleOffsetAnglePreset": "PI * 2",
+      "growthAnimates": [],
+      "sequencedAnimates": [],
+      "shapeAxisPreset": "RelativeLocation.yAxis()",
+      "shapeAxisExpr": "RelativeLocation.yAxis()",
+      "shapeAxisManualCtor": "RelativeLocation",
+      "shapeAxisManualX": 0,
+      "shapeAxisManualY": 1,
+      "shapeAxisManualZ": 0,
+      "shapeDisplayActions": [],
+      "shapeTickActions": [],
+      "shapeScale": {
+        "type": "none",
+        "runMode": "auto",
+        "min": 0.01,
+        "max": 1,
+        "tick": 18,
+        "c1x": 0.17106,
+        "c1y": 0.49026,
+        "c1z": 0,
+        "c2x": -0.771523,
+        "c2y": -0.116883,
+        "c2z": 0,
+        "reversedOnDisable": false
+      },
+      "viewPath": [
+        0
+      ]
+    },
+    {
+      "id": "tier2",
+      "name": "电弧 3",
+      "bindMode": "point",
+      "point": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "dataType": "particle_shape",
+      "shapeChildren": [
+        {
+          "id": "core2",
+          "name": "主弧",
+          "type": "single",
+          "bindMode": "builder",
+          "builderState": {
+            "root": {
+              "id": "root",
+              "kind": "ROOT",
+              "children": [
+                {
+                  "id": "n112",
+                  "kind": "add_line",
+                  "label": "刻线",
+                  "params": {
+                    "sx": 0.15,
+                    "sy": 0.99,
+                    "sz": -0.08,
+                    "ex": 0.07,
+                    "ey": 0.87,
+                    "ez": -0.02,
+                    "count": 11
+                  },
+                  "children": [],
+                  "terms": []
+                },
+                {
+                  "id": "n113",
+                  "kind": "add_line",
+                  "label": "刻线",
+                  "params": {
+                    "sx": 0.07,
+                    "sy": 0.87,
+                    "sz": -0.02,
+                    "ex": 0.22,
+                    "ey": 0.79,
+                    "ez": -0.04,
+                    "count": 12
+                  },
+                  "children": [],
+                  "terms": []
+                }
+              ]
+            },
+            "guides": []
+          },
+          "effectClass": "ControlableElectricSparkEffect",
+          "particleInit": [
+            {
+              "target": "color",
+              "expr": "Vector3f(0.91f, 0.98f, 1f)",
+              "id": "4365ef80ede5981a",
+              "exprPreset": "",
+              "codegenExpr": "",
+              "codegenExprPreset": ""
+            },
+            {
+              "target": "size",
+              "expr": "0.092",
+              "id": "cee31d4465e6f81a",
+              "exprPreset": "",
+              "codegenExpr": "",
+              "codegenExprPreset": ""
+            }
+          ],
+          "point": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "translation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "axisPreset": "RelativeLocation.yAxis()",
+          "axisExpr": "RelativeLocation.yAxis()",
+          "axisManualCtor": "RelativeLocation",
+          "axisManualX": 0,
+          "axisManualY": 1,
+          "axisManualZ": 0,
+          "displayActions": [],
+          "tickActions": [],
+          "angleOffsetEnabled": false,
+          "angleOffsetCount": 1,
+          "angleOffsetGlowTick": 20,
+          "angleOffsetEase": "outCubic",
+          "angleOffsetEaseOvershoot": 1.70158,
+          "angleOffsetEasePeriod": 2.0943951023931953,
+          "angleOffsetEaseDecay": 10,
+          "angleOffsetEaseShift": 0.75,
+          "angleOffsetEaseN1": 7.5625,
+          "angleOffsetEaseD1": 2.75,
+          "angleOffsetEaseBezierStartX": 0.17106,
+          "angleOffsetEaseBezierStartY": 0.49026,
+          "angleOffsetEaseBezierEndX": -0.771523,
+          "angleOffsetEaseBezierEndY": -0.116883,
+          "angleOffsetReverseOnDisable": false,
+          "angleOffsetAngleMode": "numeric",
+          "angleOffsetAngleValue": 360,
+          "angleOffsetAngleUnit": "deg",
+          "angleOffsetAngleExpr": "PI * 2",
+          "angleOffsetAnglePreset": "PI * 2",
+          "scale": {
+            "type": "none",
+            "runMode": "auto",
+            "min": 0.01,
+            "max": 1,
+            "tick": 18,
+            "c1x": 0.17106,
+            "c1y": 0.49026,
+            "c1z": 0,
+            "c2x": -0.771523,
+            "c2y": -0.116883,
+            "c2z": 0,
+            "reversedOnDisable": false
+          },
+          "growthAnimates": [],
+          "useTexture": true,
+          "useCParticle": false,
+          "cparticleRenderLayer": "ADDITION_BLEND_TRANSLUCENT",
+          "randomAgePreTick": false,
+          "cparticleAlpha": {
+            "fadeIn": {
+              "enabled": false,
+              "durationTicks": 10,
+              "fromAlpha": 0,
+              "toAlpha": 1
+            },
+            "fadeOut": {
+              "enabled": false,
+              "durationTicks": 10,
+              "fromAlpha": 1,
+              "toAlpha": 0
+            }
+          },
+          "controllerVars": [],
+          "controllerActions": [],
+          "children": []
+        }
+      ],
+      "folded": false,
+      "previewVisible": true,
+      "previewSolo": false,
+      "sectionCollapse": {
+        "base": false,
+        "source": false,
+        "single_particle_init": false,
+        "single_controller_init": false,
+        "shape_base": false,
+        "shape_child_params": false,
+        "shape_axis": false,
+        "shape_display": false,
+        "shape_scale": false,
+        "shape_controller": false,
+        "growth": false
+      },
+      "translation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "builderState": {
+        "root": {
+          "id": "root",
+          "kind": "ROOT",
+          "children": []
+        },
+        "guides": []
+      },
+      "builderKotlinOverride": "",
+      "particleBackend": "single",
+      "globalCParticleAuto": false,
+      "useCParticle": false,
+      "singleEffectClass": "ControlableEndRodEffect",
+      "singleUseTexture": true,
+      "cparticleRenderLayer": "ADDITION_BLEND_TRANSLUCENT",
+      "randomAgePreTick": false,
+      "cparticleAlpha": {
+        "fadeIn": {
+          "enabled": false,
+          "durationTicks": 10,
+          "fromAlpha": 0,
+          "toAlpha": 1
+        },
+        "fadeOut": {
+          "enabled": false,
+          "durationTicks": 10,
+          "fromAlpha": 1,
+          "toAlpha": 0
+        }
+      },
+      "particleInit": [],
+      "controllerVars": [],
+      "controllerActions": [],
+      "controllerTickScript": "",
+      "controllerInitScript": "",
+      "rotateToWithAngle": false,
+      "rotateToUsePreset": false,
+      "rotateToPreset": "RelativeLocation.yAxis()",
+      "rotateToExpr": "RelativeLocation.yAxis()",
+      "rotateToManualCtor": "RelativeLocation",
+      "rotateToManualX": 0,
+      "rotateToManualY": 1,
+      "rotateToManualZ": 0,
+      "rotateAngleMode": "numeric",
+      "rotateAngleValue": 0.05,
+      "rotateAngleUnit": "rad",
+      "rotateAngleExpr": "speed / 180 * PI",
+      "rotateAnglePreset": "speed / 180 * PI",
+      "angleOffsetEnabled": false,
+      "angleOffsetCount": 1,
+      "angleOffsetGlowTick": 20,
+      "angleOffsetEase": "outCubic",
+      "angleOffsetEaseOvershoot": 1.70158,
+      "angleOffsetEasePeriod": 2.0943951023931953,
+      "angleOffsetEaseDecay": 10,
+      "angleOffsetEaseShift": 0.75,
+      "angleOffsetEaseN1": 7.5625,
+      "angleOffsetEaseD1": 2.75,
+      "angleOffsetEaseBezierStartX": 0.17106,
+      "angleOffsetEaseBezierStartY": 0.49026,
+      "angleOffsetEaseBezierEndX": -0.771523,
+      "angleOffsetEaseBezierEndY": -0.116883,
+      "angleOffsetReverseOnDisable": false,
+      "angleOffsetAngleMode": "numeric",
+      "angleOffsetAngleValue": 360,
+      "angleOffsetAngleUnit": "deg",
+      "angleOffsetAngleExpr": "PI * 2",
+      "angleOffsetAnglePreset": "PI * 2",
+      "growthAnimates": [],
+      "sequencedAnimates": [],
+      "shapeAxisPreset": "RelativeLocation.yAxis()",
+      "shapeAxisExpr": "RelativeLocation.yAxis()",
+      "shapeAxisManualCtor": "RelativeLocation",
+      "shapeAxisManualX": 0,
+      "shapeAxisManualY": 1,
+      "shapeAxisManualZ": 0,
+      "shapeDisplayActions": [],
+      "shapeTickActions": [],
+      "shapeScale": {
+        "type": "none",
+        "runMode": "auto",
+        "min": 0.01,
+        "max": 1,
+        "tick": 18,
+        "c1x": 0.17106,
+        "c1y": 0.49026,
+        "c1z": 0,
+        "c2x": -0.771523,
+        "c2y": -0.116883,
+        "c2z": 0,
+        "reversedOnDisable": false
+      },
+      "viewPath": []
+    },
+    {
+      "id": "tier3",
+      "name": "电弧 4",
+      "bindMode": "point",
+      "point": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "dataType": "particle_shape",
+      "shapeChildren": [
+        {
+          "id": "core3",
+          "name": "主弧",
+          "type": "single",
+          "bindMode": "builder",
+          "builderState": {
+            "root": {
+              "id": "root",
+              "kind": "ROOT",
+              "children": [
+                {
+                  "id": "n114",
+                  "kind": "add_line",
+                  "label": "刻线",
+                  "params": {
+                    "sx": 0.22,
+                    "sy": 0.79,
+                    "sz": -0.04,
+                    "ex": -0.15,
+                    "ey": 0.66,
+                    "ez": 0.08,
+                    "count": 28
+                  },
+                  "children": [],
+                  "terms": []
+                },
+                {
+                  "id": "n115",
+                  "kind": "add_line",
+                  "label": "刻线",
+                  "params": {
+                    "sx": -0.15,
+                    "sy": 0.66,
+                    "sz": 0.08,
+                    "ex": -0.05,
+                    "ey": 0.6,
+                    "ez": 0.05,
+                    "count": 9
+                  },
+                  "children": [],
+                  "terms": []
+                },
+                {
+                  "id": "n116",
+                  "kind": "add_line",
+                  "label": "刻线",
+                  "params": {
+                    "sx": -0.05,
+                    "sy": 0.6,
+                    "sz": 0.05,
+                    "ex": -0.21,
+                    "ey": 0.49,
+                    "ez": 0.03,
+                    "count": 14
+                  },
+                  "children": [],
+                  "terms": []
+                }
+              ]
+            },
+            "guides": []
+          },
+          "effectClass": "ControlableElectricSparkEffect",
+          "particleInit": [
+            {
+              "target": "color",
+              "expr": "Vector3f(0.91f, 0.98f, 1f)",
+              "id": "4befb9fa028ed1a2",
+              "exprPreset": "",
+              "codegenExpr": "",
+              "codegenExprPreset": ""
+            },
+            {
+              "target": "size",
+              "expr": "0.092",
+              "id": "1339c3efad04981a",
+              "exprPreset": "",
+              "codegenExpr": "",
+              "codegenExprPreset": ""
+            }
+          ],
+          "point": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "translation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "axisPreset": "RelativeLocation.yAxis()",
+          "axisExpr": "RelativeLocation.yAxis()",
+          "axisManualCtor": "RelativeLocation",
+          "axisManualX": 0,
+          "axisManualY": 1,
+          "axisManualZ": 0,
+          "displayActions": [],
+          "tickActions": [],
+          "angleOffsetEnabled": false,
+          "angleOffsetCount": 1,
+          "angleOffsetGlowTick": 20,
+          "angleOffsetEase": "outCubic",
+          "angleOffsetEaseOvershoot": 1.70158,
+          "angleOffsetEasePeriod": 2.0943951023931953,
+          "angleOffsetEaseDecay": 10,
+          "angleOffsetEaseShift": 0.75,
+          "angleOffsetEaseN1": 7.5625,
+          "angleOffsetEaseD1": 2.75,
+          "angleOffsetEaseBezierStartX": 0.17106,
+          "angleOffsetEaseBezierStartY": 0.49026,
+          "angleOffsetEaseBezierEndX": -0.771523,
+          "angleOffsetEaseBezierEndY": -0.116883,
+          "angleOffsetReverseOnDisable": false,
+          "angleOffsetAngleMode": "numeric",
+          "angleOffsetAngleValue": 360,
+          "angleOffsetAngleUnit": "deg",
+          "angleOffsetAngleExpr": "PI * 2",
+          "angleOffsetAnglePreset": "PI * 2",
+          "scale": {
+            "type": "none",
+            "runMode": "auto",
+            "min": 0.01,
+            "max": 1,
+            "tick": 18,
+            "c1x": 0.17106,
+            "c1y": 0.49026,
+            "c1z": 0,
+            "c2x": -0.771523,
+            "c2y": -0.116883,
+            "c2z": 0,
+            "reversedOnDisable": false
+          },
+          "growthAnimates": [],
+          "useTexture": true,
+          "useCParticle": false,
+          "cparticleRenderLayer": "ADDITION_BLEND_TRANSLUCENT",
+          "randomAgePreTick": false,
+          "cparticleAlpha": {
+            "fadeIn": {
+              "enabled": false,
+              "durationTicks": 10,
+              "fromAlpha": 0,
+              "toAlpha": 1
+            },
+            "fadeOut": {
+              "enabled": false,
+              "durationTicks": 10,
+              "fromAlpha": 1,
+              "toAlpha": 0
+            }
+          },
+          "controllerVars": [],
+          "controllerActions": [],
+          "children": []
+        },
+        {
+          "id": "fork3",
+          "name": "分叉",
+          "type": "single",
+          "bindMode": "builder",
+          "builderState": {
+            "root": {
+              "id": "root",
+              "kind": "ROOT",
+              "children": [
+                {
+                  "id": "n103",
+                  "kind": "add_line",
+                  "label": "刻线",
+                  "params": {
+                    "sx": 0.22,
+                    "sy": 0.79,
+                    "sz": -0.04,
+                    "ex": 0.34,
+                    "ey": 0.71,
+                    "ez": -0.13,
+                    "count": 7
+                  },
+                  "children": [],
+                  "terms": []
+                },
+                {
+                  "id": "n104",
+                  "kind": "add_line",
+                  "label": "刻线",
+                  "params": {
+                    "sx": 0.34,
+                    "sy": 0.71,
+                    "sz": -0.13,
+                    "ex": 0.31,
+                    "ey": 0.65,
+                    "ez": -0.1,
+                    "count": 3
+                  },
+                  "children": [],
+                  "terms": []
+                },
+                {
+                  "id": "n105",
+                  "kind": "add_line",
+                  "label": "刻线",
+                  "params": {
+                    "sx": 0.31,
+                    "sy": 0.65,
+                    "sz": -0.1,
+                    "ex": 0.47,
+                    "ey": 0.58,
+                    "ez": -0.12,
+                    "count": 8
+                  },
+                  "children": [],
+                  "terms": []
+                }
+              ]
+            },
+            "guides": []
+          },
+          "effectClass": "ControlableWhiteAshEffect",
+          "particleInit": [
+            {
+              "target": "color",
+              "expr": "Vector3f(0.64f, 0.92f, 1f)",
+              "id": "c448b948794361a2",
+              "exprPreset": "",
+              "codegenExpr": "",
+              "codegenExprPreset": ""
+            },
+            {
+              "target": "size",
+              "expr": "0.06",
+              "id": "a94465402bbe681a",
+              "exprPreset": "",
+              "codegenExpr": "",
+              "codegenExprPreset": ""
+            }
+          ],
+          "point": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "translation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "axisPreset": "RelativeLocation.yAxis()",
+          "axisExpr": "RelativeLocation.yAxis()",
+          "axisManualCtor": "RelativeLocation",
+          "axisManualX": 0,
+          "axisManualY": 1,
+          "axisManualZ": 0,
+          "displayActions": [],
+          "tickActions": [],
+          "angleOffsetEnabled": false,
+          "angleOffsetCount": 1,
+          "angleOffsetGlowTick": 20,
+          "angleOffsetEase": "outCubic",
+          "angleOffsetEaseOvershoot": 1.70158,
+          "angleOffsetEasePeriod": 2.0943951023931953,
+          "angleOffsetEaseDecay": 10,
+          "angleOffsetEaseShift": 0.75,
+          "angleOffsetEaseN1": 7.5625,
+          "angleOffsetEaseD1": 2.75,
+          "angleOffsetEaseBezierStartX": 0.17106,
+          "angleOffsetEaseBezierStartY": 0.49026,
+          "angleOffsetEaseBezierEndX": -0.771523,
+          "angleOffsetEaseBezierEndY": -0.116883,
+          "angleOffsetReverseOnDisable": false,
+          "angleOffsetAngleMode": "numeric",
+          "angleOffsetAngleValue": 360,
+          "angleOffsetAngleUnit": "deg",
+          "angleOffsetAngleExpr": "PI * 2",
+          "angleOffsetAnglePreset": "PI * 2",
+          "scale": {
+            "type": "none",
+            "runMode": "auto",
+            "min": 0.01,
+            "max": 1,
+            "tick": 18,
+            "c1x": 0.17106,
+            "c1y": 0.49026,
+            "c1z": 0,
+            "c2x": -0.771523,
+            "c2y": -0.116883,
+            "c2z": 0,
+            "reversedOnDisable": false
+          },
+          "growthAnimates": [],
+          "useTexture": true,
+          "useCParticle": false,
+          "cparticleRenderLayer": "ADDITION_BLEND_TRANSLUCENT",
+          "randomAgePreTick": false,
+          "cparticleAlpha": {
+            "fadeIn": {
+              "enabled": false,
+              "durationTicks": 10,
+              "fromAlpha": 0,
+              "toAlpha": 1
+            },
+            "fadeOut": {
+              "enabled": false,
+              "durationTicks": 10,
+              "fromAlpha": 1,
+              "toAlpha": 0
+            }
+          },
+          "controllerVars": [],
+          "controllerActions": [],
+          "children": []
+        }
+      ],
+      "folded": false,
+      "previewVisible": true,
+      "previewSolo": false,
+      "sectionCollapse": {
+        "base": false,
+        "source": false,
+        "single_particle_init": false,
+        "single_controller_init": false,
+        "shape_base": false,
+        "shape_child_params": false,
+        "shape_axis": false,
+        "shape_display": false,
+        "shape_scale": false,
+        "shape_controller": false,
+        "growth": false
+      },
+      "translation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "builderState": {
+        "root": {
+          "id": "root",
+          "kind": "ROOT",
+          "children": []
+        },
+        "guides": []
+      },
+      "builderKotlinOverride": "",
+      "particleBackend": "single",
+      "globalCParticleAuto": false,
+      "useCParticle": false,
+      "singleEffectClass": "ControlableEndRodEffect",
+      "singleUseTexture": true,
+      "cparticleRenderLayer": "ADDITION_BLEND_TRANSLUCENT",
+      "randomAgePreTick": false,
+      "cparticleAlpha": {
+        "fadeIn": {
+          "enabled": false,
+          "durationTicks": 10,
+          "fromAlpha": 0,
+          "toAlpha": 1
+        },
+        "fadeOut": {
+          "enabled": false,
+          "durationTicks": 10,
+          "fromAlpha": 1,
+          "toAlpha": 0
+        }
+      },
+      "particleInit": [],
+      "controllerVars": [],
+      "controllerActions": [],
+      "controllerTickScript": "",
+      "controllerInitScript": "",
+      "rotateToWithAngle": false,
+      "rotateToUsePreset": false,
+      "rotateToPreset": "RelativeLocation.yAxis()",
+      "rotateToExpr": "RelativeLocation.yAxis()",
+      "rotateToManualCtor": "RelativeLocation",
+      "rotateToManualX": 0,
+      "rotateToManualY": 1,
+      "rotateToManualZ": 0,
+      "rotateAngleMode": "numeric",
+      "rotateAngleValue": 0.05,
+      "rotateAngleUnit": "rad",
+      "rotateAngleExpr": "speed / 180 * PI",
+      "rotateAnglePreset": "speed / 180 * PI",
+      "angleOffsetEnabled": false,
+      "angleOffsetCount": 1,
+      "angleOffsetGlowTick": 20,
+      "angleOffsetEase": "outCubic",
+      "angleOffsetEaseOvershoot": 1.70158,
+      "angleOffsetEasePeriod": 2.0943951023931953,
+      "angleOffsetEaseDecay": 10,
+      "angleOffsetEaseShift": 0.75,
+      "angleOffsetEaseN1": 7.5625,
+      "angleOffsetEaseD1": 2.75,
+      "angleOffsetEaseBezierStartX": 0.17106,
+      "angleOffsetEaseBezierStartY": 0.49026,
+      "angleOffsetEaseBezierEndX": -0.771523,
+      "angleOffsetEaseBezierEndY": -0.116883,
+      "angleOffsetReverseOnDisable": false,
+      "angleOffsetAngleMode": "numeric",
+      "angleOffsetAngleValue": 360,
+      "angleOffsetAngleUnit": "deg",
+      "angleOffsetAngleExpr": "PI * 2",
+      "angleOffsetAnglePreset": "PI * 2",
+      "growthAnimates": [],
+      "sequencedAnimates": [],
+      "shapeAxisPreset": "RelativeLocation.yAxis()",
+      "shapeAxisExpr": "RelativeLocation.yAxis()",
+      "shapeAxisManualCtor": "RelativeLocation",
+      "shapeAxisManualX": 0,
+      "shapeAxisManualY": 1,
+      "shapeAxisManualZ": 0,
+      "shapeDisplayActions": [],
+      "shapeTickActions": [],
+      "shapeScale": {
+        "type": "none",
+        "runMode": "auto",
+        "min": 0.01,
+        "max": 1,
+        "tick": 18,
+        "c1x": 0.17106,
+        "c1y": 0.49026,
+        "c1z": 0,
+        "c2x": -0.771523,
+        "c2y": -0.116883,
+        "c2z": 0,
+        "reversedOnDisable": false
+      },
+      "viewPath": []
+    },
+    {
+      "id": "tier4",
+      "name": "电弧 5",
+      "bindMode": "point",
+      "point": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "dataType": "particle_shape",
+      "shapeChildren": [
+        {
+          "id": "core4",
+          "name": "主弧",
+          "type": "single",
+          "bindMode": "builder",
+          "builderState": {
+            "root": {
+              "id": "root",
+              "kind": "ROOT",
+              "children": [
+                {
+                  "id": "n117",
+                  "kind": "add_line",
+                  "label": "刻线",
+                  "params": {
+                    "sx": -0.21,
+                    "sy": 0.49,
+                    "sz": 0.03,
+                    "ex": 0.12,
+                    "ey": 0.33,
+                    "ez": -0.09,
+                    "count": 26
+                  },
+                  "children": [],
+                  "terms": []
+                },
+                {
+                  "id": "n118",
+                  "kind": "add_line",
+                  "label": "刻线",
+                  "params": {
+                    "sx": 0.12,
+                    "sy": 0.33,
+                    "sz": -0.09,
+                    "ex": 0.025,
+                    "ey": 0.26,
+                    "ez": -0.04,
+                    "count": 9
+                  },
+                  "children": [],
+                  "terms": []
+                }
+              ]
+            },
+            "guides": []
+          },
+          "effectClass": "ControlableElectricSparkEffect",
+          "particleInit": [
+            {
+              "target": "color",
+              "expr": "Vector3f(0.91f, 0.98f, 1f)",
+              "id": "813fced0029b41a2",
+              "exprPreset": "",
+              "codegenExpr": "",
+              "codegenExprPreset": ""
+            },
+            {
+              "target": "size",
+              "expr": "0.092",
+              "id": "37e5eb030560281a",
+              "exprPreset": "",
+              "codegenExpr": "",
+              "codegenExprPreset": ""
+            }
+          ],
+          "point": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "translation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "axisPreset": "RelativeLocation.yAxis()",
+          "axisExpr": "RelativeLocation.yAxis()",
+          "axisManualCtor": "RelativeLocation",
+          "axisManualX": 0,
+          "axisManualY": 1,
+          "axisManualZ": 0,
+          "displayActions": [],
+          "tickActions": [],
+          "angleOffsetEnabled": false,
+          "angleOffsetCount": 1,
+          "angleOffsetGlowTick": 20,
+          "angleOffsetEase": "outCubic",
+          "angleOffsetEaseOvershoot": 1.70158,
+          "angleOffsetEasePeriod": 2.0943951023931953,
+          "angleOffsetEaseDecay": 10,
+          "angleOffsetEaseShift": 0.75,
+          "angleOffsetEaseN1": 7.5625,
+          "angleOffsetEaseD1": 2.75,
+          "angleOffsetEaseBezierStartX": 0.17106,
+          "angleOffsetEaseBezierStartY": 0.49026,
+          "angleOffsetEaseBezierEndX": -0.771523,
+          "angleOffsetEaseBezierEndY": -0.116883,
+          "angleOffsetReverseOnDisable": false,
+          "angleOffsetAngleMode": "numeric",
+          "angleOffsetAngleValue": 360,
+          "angleOffsetAngleUnit": "deg",
+          "angleOffsetAngleExpr": "PI * 2",
+          "angleOffsetAnglePreset": "PI * 2",
+          "scale": {
+            "type": "none",
+            "runMode": "auto",
+            "min": 0.01,
+            "max": 1,
+            "tick": 18,
+            "c1x": 0.17106,
+            "c1y": 0.49026,
+            "c1z": 0,
+            "c2x": -0.771523,
+            "c2y": -0.116883,
+            "c2z": 0,
+            "reversedOnDisable": false
+          },
+          "growthAnimates": [],
+          "useTexture": true,
+          "useCParticle": false,
+          "cparticleRenderLayer": "ADDITION_BLEND_TRANSLUCENT",
+          "randomAgePreTick": false,
+          "cparticleAlpha": {
+            "fadeIn": {
+              "enabled": false,
+              "durationTicks": 10,
+              "fromAlpha": 0,
+              "toAlpha": 1
+            },
+            "fadeOut": {
+              "enabled": false,
+              "durationTicks": 10,
+              "fromAlpha": 1,
+              "toAlpha": 0
+            }
+          },
+          "controllerVars": [],
+          "controllerActions": [],
+          "children": []
+        },
+        {
+          "id": "fork4",
+          "name": "分叉",
+          "type": "single",
+          "bindMode": "builder",
+          "builderState": {
+            "root": {
+              "id": "root",
+              "kind": "ROOT",
+              "children": [
+                {
+                  "id": "n106",
+                  "kind": "add_line",
+                  "label": "刻线",
+                  "params": {
+                    "sx": -0.21,
+                    "sy": 0.49,
+                    "sz": 0.03,
+                    "ex": -0.36,
+                    "ey": 0.37,
+                    "ez": 0.12,
+                    "count": 9
+                  },
+                  "children": [],
+                  "terms": []
+                },
+                {
+                  "id": "n107",
+                  "kind": "add_line",
+                  "label": "刻线",
+                  "params": {
+                    "sx": -0.36,
+                    "sy": 0.37,
+                    "sz": 0.12,
+                    "ex": -0.45,
+                    "ey": 0.35,
+                    "ez": 0.18,
+                    "count": 5
+                  },
+                  "children": [],
+                  "terms": []
+                }
+              ]
+            },
+            "guides": []
+          },
+          "effectClass": "ControlableWhiteAshEffect",
+          "particleInit": [
+            {
+              "target": "color",
+              "expr": "Vector3f(0.64f, 0.92f, 1f)",
+              "id": "dea54649ab4961a2",
+              "exprPreset": "",
+              "codegenExpr": "",
+              "codegenExprPreset": ""
+            },
+            {
+              "target": "size",
+              "expr": "0.06",
+              "id": "2842bed25642681a",
+              "exprPreset": "",
+              "codegenExpr": "",
+              "codegenExprPreset": ""
+            }
+          ],
+          "point": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "translation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "axisPreset": "RelativeLocation.yAxis()",
+          "axisExpr": "RelativeLocation.yAxis()",
+          "axisManualCtor": "RelativeLocation",
+          "axisManualX": 0,
+          "axisManualY": 1,
+          "axisManualZ": 0,
+          "displayActions": [],
+          "tickActions": [],
+          "angleOffsetEnabled": false,
+          "angleOffsetCount": 1,
+          "angleOffsetGlowTick": 20,
+          "angleOffsetEase": "outCubic",
+          "angleOffsetEaseOvershoot": 1.70158,
+          "angleOffsetEasePeriod": 2.0943951023931953,
+          "angleOffsetEaseDecay": 10,
+          "angleOffsetEaseShift": 0.75,
+          "angleOffsetEaseN1": 7.5625,
+          "angleOffsetEaseD1": 2.75,
+          "angleOffsetEaseBezierStartX": 0.17106,
+          "angleOffsetEaseBezierStartY": 0.49026,
+          "angleOffsetEaseBezierEndX": -0.771523,
+          "angleOffsetEaseBezierEndY": -0.116883,
+          "angleOffsetReverseOnDisable": false,
+          "angleOffsetAngleMode": "numeric",
+          "angleOffsetAngleValue": 360,
+          "angleOffsetAngleUnit": "deg",
+          "angleOffsetAngleExpr": "PI * 2",
+          "angleOffsetAnglePreset": "PI * 2",
+          "scale": {
+            "type": "none",
+            "runMode": "auto",
+            "min": 0.01,
+            "max": 1,
+            "tick": 18,
+            "c1x": 0.17106,
+            "c1y": 0.49026,
+            "c1z": 0,
+            "c2x": -0.771523,
+            "c2y": -0.116883,
+            "c2z": 0,
+            "reversedOnDisable": false
+          },
+          "growthAnimates": [],
+          "useTexture": true,
+          "useCParticle": false,
+          "cparticleRenderLayer": "ADDITION_BLEND_TRANSLUCENT",
+          "randomAgePreTick": false,
+          "cparticleAlpha": {
+            "fadeIn": {
+              "enabled": false,
+              "durationTicks": 10,
+              "fromAlpha": 0,
+              "toAlpha": 1
+            },
+            "fadeOut": {
+              "enabled": false,
+              "durationTicks": 10,
+              "fromAlpha": 1,
+              "toAlpha": 0
+            }
+          },
+          "controllerVars": [],
+          "controllerActions": [],
+          "children": []
+        }
+      ],
+      "folded": false,
+      "previewVisible": true,
+      "previewSolo": false,
+      "sectionCollapse": {
+        "base": false,
+        "source": false,
+        "single_particle_init": false,
+        "single_controller_init": false,
+        "shape_base": false,
+        "shape_child_params": false,
+        "shape_axis": false,
+        "shape_display": false,
+        "shape_scale": false,
+        "shape_controller": false,
+        "growth": false
+      },
+      "translation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "builderState": {
+        "root": {
+          "id": "root",
+          "kind": "ROOT",
+          "children": []
+        },
+        "guides": []
+      },
+      "builderKotlinOverride": "",
+      "particleBackend": "single",
+      "globalCParticleAuto": false,
+      "useCParticle": false,
+      "singleEffectClass": "ControlableEndRodEffect",
+      "singleUseTexture": true,
+      "cparticleRenderLayer": "ADDITION_BLEND_TRANSLUCENT",
+      "randomAgePreTick": false,
+      "cparticleAlpha": {
+        "fadeIn": {
+          "enabled": false,
+          "durationTicks": 10,
+          "fromAlpha": 0,
+          "toAlpha": 1
+        },
+        "fadeOut": {
+          "enabled": false,
+          "durationTicks": 10,
+          "fromAlpha": 1,
+          "toAlpha": 0
+        }
+      },
+      "particleInit": [],
+      "controllerVars": [],
+      "controllerActions": [],
+      "controllerTickScript": "",
+      "controllerInitScript": "",
+      "rotateToWithAngle": false,
+      "rotateToUsePreset": false,
+      "rotateToPreset": "RelativeLocation.yAxis()",
+      "rotateToExpr": "RelativeLocation.yAxis()",
+      "rotateToManualCtor": "RelativeLocation",
+      "rotateToManualX": 0,
+      "rotateToManualY": 1,
+      "rotateToManualZ": 0,
+      "rotateAngleMode": "numeric",
+      "rotateAngleValue": 0.05,
+      "rotateAngleUnit": "rad",
+      "rotateAngleExpr": "speed / 180 * PI",
+      "rotateAnglePreset": "speed / 180 * PI",
+      "angleOffsetEnabled": false,
+      "angleOffsetCount": 1,
+      "angleOffsetGlowTick": 20,
+      "angleOffsetEase": "outCubic",
+      "angleOffsetEaseOvershoot": 1.70158,
+      "angleOffsetEasePeriod": 2.0943951023931953,
+      "angleOffsetEaseDecay": 10,
+      "angleOffsetEaseShift": 0.75,
+      "angleOffsetEaseN1": 7.5625,
+      "angleOffsetEaseD1": 2.75,
+      "angleOffsetEaseBezierStartX": 0.17106,
+      "angleOffsetEaseBezierStartY": 0.49026,
+      "angleOffsetEaseBezierEndX": -0.771523,
+      "angleOffsetEaseBezierEndY": -0.116883,
+      "angleOffsetReverseOnDisable": false,
+      "angleOffsetAngleMode": "numeric",
+      "angleOffsetAngleValue": 360,
+      "angleOffsetAngleUnit": "deg",
+      "angleOffsetAngleExpr": "PI * 2",
+      "angleOffsetAnglePreset": "PI * 2",
+      "growthAnimates": [],
+      "sequencedAnimates": [],
+      "shapeAxisPreset": "RelativeLocation.yAxis()",
+      "shapeAxisExpr": "RelativeLocation.yAxis()",
+      "shapeAxisManualCtor": "RelativeLocation",
+      "shapeAxisManualX": 0,
+      "shapeAxisManualY": 1,
+      "shapeAxisManualZ": 0,
+      "shapeDisplayActions": [],
+      "shapeTickActions": [],
+      "shapeScale": {
+        "type": "none",
+        "runMode": "auto",
+        "min": 0.01,
+        "max": 1,
+        "tick": 18,
+        "c1x": 0.17106,
+        "c1y": 0.49026,
+        "c1z": 0,
+        "c2x": -0.771523,
+        "c2y": -0.116883,
+        "c2z": 0,
+        "reversedOnDisable": false
+      },
+      "viewPath": []
+    },
+    {
+      "id": "tier5",
+      "name": "电弧 6",
+      "bindMode": "point",
+      "point": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "dataType": "particle_shape",
+      "shapeChildren": [
+        {
+          "id": "core5",
+          "name": "主弧",
+          "type": "single",
+          "bindMode": "builder",
+          "builderState": {
+            "root": {
+              "id": "root",
+              "kind": "ROOT",
+              "children": [
+                {
+                  "id": "n119",
+                  "kind": "add_line",
+                  "label": "刻线",
+                  "params": {
+                    "sx": 0.025,
+                    "sy": 0.26,
+                    "sz": -0.04,
+                    "ex": 0.1,
+                    "ey": 0.19,
+                    "ez": -0.03,
+                    "count": 7
+                  },
+                  "children": [],
+                  "terms": []
+                },
+                {
+                  "id": "n120",
+                  "kind": "add_line",
+                  "label": "刻线",
+                  "params": {
+                    "sx": 0.1,
+                    "sy": 0.19,
+                    "sz": -0.03,
+                    "ex": 0,
+                    "ey": 0,
+                    "ez": 0,
+                    "count": 15
+                  },
+                  "children": [],
+                  "terms": []
+                }
+              ]
+            },
+            "guides": []
+          },
+          "effectClass": "ControlableElectricSparkEffect",
+          "particleInit": [
+            {
+              "target": "color",
+              "expr": "Vector3f(0.91f, 0.98f, 1f)",
+              "id": "754b3640be13681a",
+              "exprPreset": "",
+              "codegenExpr": "",
+              "codegenExprPreset": ""
+            },
+            {
+              "target": "size",
+              "expr": "0.092",
+              "id": "a1dbc1d07da3581a",
+              "exprPreset": "",
+              "codegenExpr": "",
+              "codegenExprPreset": ""
+            }
+          ],
+          "point": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "translation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "axisPreset": "RelativeLocation.yAxis()",
+          "axisExpr": "RelativeLocation.yAxis()",
+          "axisManualCtor": "RelativeLocation",
+          "axisManualX": 0,
+          "axisManualY": 1,
+          "axisManualZ": 0,
+          "displayActions": [],
+          "tickActions": [],
+          "angleOffsetEnabled": false,
+          "angleOffsetCount": 1,
+          "angleOffsetGlowTick": 20,
+          "angleOffsetEase": "outCubic",
+          "angleOffsetEaseOvershoot": 1.70158,
+          "angleOffsetEasePeriod": 2.0943951023931953,
+          "angleOffsetEaseDecay": 10,
+          "angleOffsetEaseShift": 0.75,
+          "angleOffsetEaseN1": 7.5625,
+          "angleOffsetEaseD1": 2.75,
+          "angleOffsetEaseBezierStartX": 0.17106,
+          "angleOffsetEaseBezierStartY": 0.49026,
+          "angleOffsetEaseBezierEndX": -0.771523,
+          "angleOffsetEaseBezierEndY": -0.116883,
+          "angleOffsetReverseOnDisable": false,
+          "angleOffsetAngleMode": "numeric",
+          "angleOffsetAngleValue": 360,
+          "angleOffsetAngleUnit": "deg",
+          "angleOffsetAngleExpr": "PI * 2",
+          "angleOffsetAnglePreset": "PI * 2",
+          "scale": {
+            "type": "none",
+            "runMode": "auto",
+            "min": 0.01,
+            "max": 1,
+            "tick": 18,
+            "c1x": 0.17106,
+            "c1y": 0.49026,
+            "c1z": 0,
+            "c2x": -0.771523,
+            "c2y": -0.116883,
+            "c2z": 0,
+            "reversedOnDisable": false
+          },
+          "growthAnimates": [],
+          "useTexture": true,
+          "useCParticle": false,
+          "cparticleRenderLayer": "ADDITION_BLEND_TRANSLUCENT",
+          "randomAgePreTick": false,
+          "cparticleAlpha": {
+            "fadeIn": {
+              "enabled": false,
+              "durationTicks": 10,
+              "fromAlpha": 0,
+              "toAlpha": 1
+            },
+            "fadeOut": {
+              "enabled": false,
+              "durationTicks": 10,
+              "fromAlpha": 1,
+              "toAlpha": 0
+            }
+          },
+          "controllerVars": [],
+          "controllerActions": [],
+          "children": []
+        }
+      ],
+      "folded": false,
+      "previewVisible": true,
+      "previewSolo": false,
+      "sectionCollapse": {
+        "base": false,
+        "source": false,
+        "single_particle_init": false,
+        "single_controller_init": false,
+        "shape_base": false,
+        "shape_child_params": false,
+        "shape_axis": false,
+        "shape_display": false,
+        "shape_scale": false,
+        "shape_controller": false,
+        "growth": false
+      },
+      "translation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "builderState": {
+        "root": {
+          "id": "root",
+          "kind": "ROOT",
+          "children": []
+        },
+        "guides": []
+      },
+      "builderKotlinOverride": "",
+      "particleBackend": "single",
+      "globalCParticleAuto": false,
+      "useCParticle": false,
+      "singleEffectClass": "ControlableEndRodEffect",
+      "singleUseTexture": true,
+      "cparticleRenderLayer": "ADDITION_BLEND_TRANSLUCENT",
+      "randomAgePreTick": false,
+      "cparticleAlpha": {
+        "fadeIn": {
+          "enabled": false,
+          "durationTicks": 10,
+          "fromAlpha": 0,
+          "toAlpha": 1
+        },
+        "fadeOut": {
+          "enabled": false,
+          "durationTicks": 10,
+          "fromAlpha": 1,
+          "toAlpha": 0
+        }
+      },
+      "particleInit": [],
+      "controllerVars": [],
+      "controllerActions": [],
+      "controllerTickScript": "",
+      "controllerInitScript": "",
+      "rotateToWithAngle": false,
+      "rotateToUsePreset": false,
+      "rotateToPreset": "RelativeLocation.yAxis()",
+      "rotateToExpr": "RelativeLocation.yAxis()",
+      "rotateToManualCtor": "RelativeLocation",
+      "rotateToManualX": 0,
+      "rotateToManualY": 1,
+      "rotateToManualZ": 0,
+      "rotateAngleMode": "numeric",
+      "rotateAngleValue": 0.05,
+      "rotateAngleUnit": "rad",
+      "rotateAngleExpr": "speed / 180 * PI",
+      "rotateAnglePreset": "speed / 180 * PI",
+      "angleOffsetEnabled": false,
+      "angleOffsetCount": 1,
+      "angleOffsetGlowTick": 20,
+      "angleOffsetEase": "outCubic",
+      "angleOffsetEaseOvershoot": 1.70158,
+      "angleOffsetEasePeriod": 2.0943951023931953,
+      "angleOffsetEaseDecay": 10,
+      "angleOffsetEaseShift": 0.75,
+      "angleOffsetEaseN1": 7.5625,
+      "angleOffsetEaseD1": 2.75,
+      "angleOffsetEaseBezierStartX": 0.17106,
+      "angleOffsetEaseBezierStartY": 0.49026,
+      "angleOffsetEaseBezierEndX": -0.771523,
+      "angleOffsetEaseBezierEndY": -0.116883,
+      "angleOffsetReverseOnDisable": false,
+      "angleOffsetAngleMode": "numeric",
+      "angleOffsetAngleValue": 360,
+      "angleOffsetAngleUnit": "deg",
+      "angleOffsetAngleExpr": "PI * 2",
+      "angleOffsetAnglePreset": "PI * 2",
+      "growthAnimates": [],
+      "sequencedAnimates": [],
+      "shapeAxisPreset": "RelativeLocation.yAxis()",
+      "shapeAxisExpr": "RelativeLocation.yAxis()",
+      "shapeAxisManualCtor": "RelativeLocation",
+      "shapeAxisManualX": 0,
+      "shapeAxisManualY": 1,
+      "shapeAxisManualZ": 0,
+      "shapeDisplayActions": [],
+      "shapeTickActions": [],
+      "shapeScale": {
+        "type": "none",
+        "runMode": "auto",
+        "min": 0.01,
+        "max": 1,
+        "tick": 18,
+        "c1x": 0.17106,
+        "c1y": 0.49026,
+        "c1z": 0,
+        "c2x": -0.771523,
+        "c2y": -0.116883,
+        "c2z": 0,
+        "reversedOnDisable": false
+      },
+      "viewPath": []
+    }
+  ],
+  "globalVars": [
+    {
+      "id": "leader-step",
+      "name": "leaderStep",
+      "type": "Int",
+      "value": "1",
+      "mutable": true,
+      "codec": false
+    }
+  ],
+  "compositionAnimates": [
+    {
+      "id": "draw0",
+      "count": 1,
+      "condition": "true"
+    },
+    {
+      "id": "draw1",
+      "count": 1,
+      "condition": "leaderStep >= 2"
+    },
+    {
+      "id": "draw2",
+      "count": 1,
+      "condition": "leaderStep >= 3"
+    },
+    {
+      "id": "draw3",
+      "count": 1,
+      "condition": "leaderStep >= 4"
+    },
+    {
+      "id": "draw4",
+      "count": 1,
+      "condition": "leaderStep >= 5"
+    },
+    {
+      "id": "draw5",
+      "count": 1,
+      "condition": "leaderStep >= 6"
+    }
+  ],
+  "previewPlayTicks": 10,
+  "globalConsts": [],
+  "displayActions": [],
+  "tickActions": [],
+  "enableRemoveStatusOverride": false,
+  "useCParticle": false,
+  "disabledInterval": 0,
+  "compositionAxisPreset": "RelativeLocation.yAxis()",
+  "compositionAxisExpr": "RelativeLocation.yAxis()",
+  "compositionAxisManualCtor": "RelativeLocation",
+  "compositionAxisManualX": 0,
+  "compositionAxisManualY": 1,
+  "compositionAxisManualZ": 0,
+  "projectAlpha": {
+    "type": "none",
+    "runMode": "auto",
+    "min": 0,
+    "max": 1,
+    "tick": 20,
+    "startMax": false,
+    "decreaseOnDisable": false
+  },
+  "projectScale": {
+    "type": "none",
+    "runMode": "auto",
+    "min": 0.01,
+    "max": 1,
+    "tick": 18,
+    "c1x": 0.17106,
+    "c1y": 0.49026,
+    "c1z": 0,
+    "c2x": -0.771523,
+    "c2y": -0.116883,
+    "c2z": 0,
+    "reversedOnDisable": false
+  }
+}

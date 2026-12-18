@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { mergeCompletionGroups } from '../src/modules/composition/editor/code_editor.ts';
+import { installCodeCompileMethods } from '../src/modules/composition/editor/code_compile_mixin.ts';
 import { installExpressionEditorMethods } from '../src/modules/composition/editor/expression_editor_mixin.ts';
 import { createExpressionRuntime } from '../src/modules/composition/editor/expression_runtime.ts';
 import { getCompositionKotlinTarget } from '../src/modules/composition/editor/kotlin_mapping.ts';
+import { installPreviewRuntimeMethods } from '../src/modules/composition/editor/preview_runtime_mixin.ts';
 import {
   isCompositionCardUsingCParticle,
   isCompositionLeafParticleType
@@ -12,6 +14,8 @@ import {
 
 class FakeCompositionBuilderApp {}
 
+installPreviewRuntimeMethods(FakeCompositionBuilderApp, { int: Math.trunc, U: {} });
+installCodeCompileMethods(FakeCompositionBuilderApp);
 installExpressionEditorMethods(FakeCompositionBuilderApp, {
   int: (value) => Math.trunc(Number(value) || 0),
   esc: String,
@@ -19,7 +23,8 @@ installExpressionEditorMethods(FakeCompositionBuilderApp, {
   getCompositionKotlinTarget,
   sanitizeKotlinClassName: (value) => String(value || 'NewComposition'),
   transpileKotlinThisQualifierToJs: String,
-  findFirstUnknownJsIdentifier: () => '',
+  findFirstUnknownJsIdentifier: (source, allowed) =>
+    (source.match(/\b(?:shapeRel\d+|shapeOrder\d+|rel|order)\b/g) || []).find(name => !allowed.has(name)) || '',
   JS_LINT_GLOBALS: new Set(['Math', 'Random', 'currentAge', 'lifetime', 'lifeTime', 'maxAge']),
   InlineCodeEditor: class {},
   mergeCompletionGroups,
@@ -200,6 +205,84 @@ test('Composition single-card CParticle controller uses GPU completion rules', (
     assert.ok(labels.has('teleportTo(pos)'));
     assert.equal(labels.has('currentAge'), false);
     assert.equal(labels.has('particle.particleAlpha = 1.0'), false);
+  } finally {
+    if (PreviousTextarea === undefined) delete globalThis.HTMLTextAreaElement;
+    else globalThis.HTMLTextAreaElement = PreviousTextarea;
+  }
+});
+
+test('nested Composition display and single-action scopes use their exact tree path', () => {
+  const PreviousTextarea = globalThis.HTMLTextAreaElement;
+  globalThis.HTMLTextAreaElement = class FakeTextarea {
+    constructor(dataset) {
+      this.dataset = { cardId: 'card-1', codeEditor: 'js', ...dataset };
+    }
+  };
+  try {
+    const app = createApp('mojmap');
+    delete app.getCodeEditorScopeInfo;
+    delete app.isGrowthApiAllowedForCodeEditor;
+    delete app.resolveCodeEditorControllerVars;
+    Object.assign(app.state.cards[0], {
+      dataType: 'particle_shape',
+      viewPath: [0, 0],
+      shapeChildren: [{
+        type: 'particle_shape',
+        children: [{
+          id: 'plain-shape',
+          type: 'particle_shape',
+          displayActions: [{ type: 'expression', expression: 'rotateToPoint(shapeRel2)' }]
+        }]
+      }, {
+        type: 'sequenced_shape',
+        children: [{
+          id: 'sequenced-child',
+          type: 'sequenced_shape',
+          displayActions: [{ type: 'expression', expression: 'rotateAsAxis(order)' }],
+          children: [{
+            id: 'leaf',
+            type: 'single',
+            controllerVars: [{ name: 'localSpeed', type: 'Float' }],
+            controllerActions: [{ type: 'tick_js', script: 'particleAlpha = order / 2' }]
+          }]
+        }]
+      }]
+    });
+    const display = path => new globalThis.HTMLTextAreaElement({
+      treePath: path, treeNodeDisplayField: 'expression', treeNodeDisplayIdx: '0'
+    });
+    const plain = display('[0,0]');
+    const sequenced = display('[1,0]');
+    const leaf = new globalThis.HTMLTextAreaElement({
+      treePath: '[1,0,0]', treeNodeCactField: 'script', treeNodeCactIdx: '0'
+    });
+    const scopeLabels = target => app.getCodeEditorCompletions(target).map(item => item.label);
+    for (const name of ['rel', 'shapeRel1', 'shapeRel2']) assert.ok(scopeLabels(plain).includes(name));
+    for (const name of ['shapeRel0', 'shapeRel3', 'shapeOrder1', 'shapeOrder2', 'order']) {
+      assert.ok(!scopeLabels(plain).includes(name));
+      assert.equal(app.validateCodeEditorSource(plain, `rotateAsAxis(${name})`).valid, false);
+    }
+    assert.ok(scopeLabels(sequenced).includes('shapeOrder2'));
+    assert.ok(scopeLabels(sequenced).includes('order'));
+    assert.ok(scopeLabels(sequenced).includes('addSingle()'));
+    assert.equal(app.validateCodeEditorSource(sequenced, 'rotateAsAxis(order + shapeOrder2)').valid, true);
+    assert.deepEqual(app.resolveCodeEditorCompileBinding(sequenced), {
+      kind: 'display_expression',
+      compileKey: app.makePreviewDisplayActionCompileKey('shape_level_display', 'sequenced-child', 2, 0),
+      source: 'rotateAsAxis(order)'
+    });
+    assert.notEqual(app.resolveCodeEditorCompileBinding(plain).compileKey, app.resolveCodeEditorCompileBinding(sequenced).compileKey);
+    for (const name of ['shapeRel3', 'shapeOrder2', 'shapeOrder3', 'localSpeed']) assert.ok(scopeLabels(leaf).includes(name));
+    assert.ok(!scopeLabels(leaf).includes('addSingle()'));
+    assert.match(app.buildCodeEditorApiDts(leaf), /declare const shapeRel3: RelativeLocationValue;/);
+    assert.match(app.buildCodeEditorApiDts(leaf), /declare const shapeOrder2: number;/);
+    assert.match(app.buildCodeEditorApiDts(leaf), /declare const order: number;/);
+    assert.match(app.buildCodeEditorApiDts(leaf), /declare let localSpeed: number;/);
+    assert.doesNotMatch(app.buildCodeEditorApiDts(leaf), /declare (?:let|const) shapeRel0:/);
+    assert.doesNotMatch(app.buildCodeEditorApiDts(plain), /declare (?:let|const) order:/);
+    app.state.compositionType = 'sequenced';
+    assert.ok(scopeLabels(plain).includes('order'));
+    assert.ok(!scopeLabels(plain).includes('shapeOrder1'));
   } finally {
     if (PreviousTextarea === undefined) delete globalThis.HTMLTextAreaElement;
     else globalThis.HTMLTextAreaElement = PreviousTextarea;

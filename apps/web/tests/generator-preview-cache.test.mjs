@@ -5,6 +5,7 @@ import test from 'node:test';
 import { createGeneratorProject } from '../src/modules/generator/defaults.js';
 import { sampleLifecycleCurve } from '../src/modules/generator/curves.js';
 import { setCParticleTexturePreview } from '../src/modules/generator/cparticle-forces.js';
+import { getBallSurfaceLocations, getCubeSolidLocations } from '../src/modules/pointsbuilder/geometry.js';
 import {
   createGeneratorPreviewRuntime,
   resolveRelativeParticleRotation
@@ -161,6 +162,24 @@ test('spawn-inward preview moves particles toward the emitter origin', () => {
   const distance = Math.hypot(point.x - 3, point.y - 4, point.z - 5);
 
   assert.ok(Math.abs(distance - 1) < 1e-9);
+});
+
+test('Emitter preview uses the same point lists as PointsBuilder and does not fill an empty shape', () => {
+  const { project, card } = createFixture(4);
+  card.emitter.offset = { x: 1, y: 2, z: 3 };
+  card.particle.speedMin = card.particle.speedMax = 0;
+  card.physics.gravity = 0;
+  const verify = (type, expected) => {
+    const runtime = createGeneratorPreviewRuntime();
+    card.emitter.type = type;
+    runtime.step(project, 1);
+    assert.deepEqual(runtime.snapshot(project).map(({ x, y, z }) => [x, y, z]),
+      expected.map(({ x, y, z }) => [x + 1, y + 2, z + 3]));
+  };
+  verify('sphere_surface', getBallSurfaceLocations(card.emitter.sphereSurface.r, 4));
+  verify('box', getCubeSolidLocations(card.emitter.box.x, card.emitter.box.y, card.emitter.box.z, 4));
+  card.emitter.builderState.state.root.children = [];
+  verify('points_builder', []);
 });
 
 test('relative particle rotation maps local up to arbitrary spatial directions', () => {
@@ -862,6 +881,36 @@ test('generator resolves a PointsBuilder shape once per emitter tick', () => {
 
   assert.equal(runtime.getParticleCount(), 250);
   assert.equal(signatureReads, 1);
+});
+
+test('generator regenerates unseeded PointsBuilder points per emission and preserves seed zero', () => {
+  for (const seedEnabled of [false, true]) {
+    const { project, card } = createFixture(3);
+    card.emitter.type = 'points_builder';
+    card.particle.velocity = { x: 0, y: 0, z: 0 };
+    card.particle.velocityRandom = { x: 0, y: 0, z: 0 };
+    card.emitter.builderState.state.root.children = [
+      { id: 'point', kind: 'add_point', params: { x: 0, y: 0, z: 0 } },
+      { id: 'noise', kind: 'apply_noise_offset', params: { noiseX: 1, noiseY: 1, noiseZ: 1, seedEnabled, seed: 0 } }
+    ];
+    const runtime = createGeneratorPreviewRuntime();
+    const emitBatch = () => {
+      runtime.clearParticles();
+      runtime.step(project, 1);
+      const batch = runtime.snapshotRenderData(project);
+      assert.equal(batch.count, 3);
+      const positions = Array.from(batch.positions.slice(0, batch.count * 3));
+      const firstPoint = positions.slice(0, 3);
+      assert.deepEqual(positions, [...firstPoint, ...firstPoint, ...firstPoint]);
+      return firstPoint;
+    };
+    const first = emitBatch();
+    const second = emitBatch();
+    if (seedEnabled) assert.deepEqual(second, first);
+    else assert.notDeepEqual(second, first);
+    runtime.reset();
+    assert.deepEqual(emitBatch(), first);
+  }
 });
 
 test('generator re-arms once emission after switching modes', () => {

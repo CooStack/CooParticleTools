@@ -116,7 +116,7 @@ test('Composition narrow layout keeps the page and editor column scrollable', as
   assert.match(styles, /@container \(max-width:\s*920px\)[\s\S]*?\.preview-editor-root\s*{[^}]*overflow-y:\s*auto/s);
 });
 
-test('Composition project and card settings use mutually exclusive editor tabs', async () => {
+test('Composition project settings, card settings and root behavior use separate editor tabs', async () => {
   const [page, source, styles] = await Promise.all([
     readFile(compositionPageUrl, 'utf8'),
     readFile(compositionMainUrl, 'utf8'),
@@ -125,14 +125,17 @@ test('Composition project and card settings use mutually exclusive editor tabs',
 
   assert.match(page, /class="preview-editor-tabs" role="tablist"/);
   assert.match(page, /id="btnProjectEditorTab"[\s\S]*?>[\s\S]*?项目设置/);
-  assert.match(page, /id="btnCardEditorTab"[\s\S]*?>[\s\S]*?卡片设置/);
+  assert.match(page, /id="btnCardEditorTab"[^>]*>\s*<span>属性<\/span>/);
   assert.match(page, /id="projectSection" class="project-section preview-editor-view hidden"/);
   assert.match(page, /id="cardsRoot" class="cards composition-card-editor-root preview-editor-root preview-editor-view"/);
   assert.doesNotMatch(page, /preview-project-drawer|projectEditorDrawer/);
   assert.match(source, /setEditorWorkspaceView\(view\)/);
-  assert.match(source, /projectSection\?\.classList\.toggle\("hidden", !showProject\)/);
-  assert.match(source, /cardsRoot\?\.classList\.toggle\("hidden", showProject\)/);
-  assert.match(styles, /\.preview-editor-tabs\s*{[^}]*grid-template-columns:\s*repeat\(2, minmax\(0, 1fr\)\)/s);
+  assert.match(page, /id="btnCompositionBehaviorTab"[^>]*aria-controls="compositionBehaviorSection"/);
+  assert.match(source, /\["project", this\.dom\.btnProjectEditorTab, this\.dom\.projectSection\]/);
+  assert.match(source, /\["cards", this\.dom\.btnCardEditorTab, this\.dom\.cardsRoot\]/);
+  assert.match(source, /\["behavior", this\.dom\.btnCompositionBehaviorTab, this\.dom\.compositionBehaviorSection\]/);
+  assert.match(source, /panel\?\.classList\.toggle\("hidden", hidden\)/);
+  assert.match(styles, /\.preview-editor-tabs\s*{[^}]*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\)/s);
 });
 
 test('Composition toolbar omits duplicate actions and keeps code actions on the code page', async () => {

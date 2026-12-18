@@ -2,11 +2,11 @@ import { createApp } from 'vue';
 import App from './App.vue';
 import router from './router/index.js';
 import { installElectronShellBridge } from './services/shell/electron-shell.js';
-import { applyAppTheme, hydrateAppTheme } from './modules/theme/app-theme.js';
+import { applyAppTheme, hydrateAppTheme, watchAppTheme } from './modules/theme/app-theme.js';
+import { hydratePreviewColors } from './modules/theme/preview-colors.js';
 import {
   applyGlassSurface,
   hydrateGlassSurface,
-  installGlassReveal,
   watchGlassSurface
 } from './modules/theme/glass-surface.js';
 import { installShellCustomSelects } from './modules/theme/custom-select.js';
@@ -21,23 +21,23 @@ import './assets/styles/layout.css';
 // to happen because the renderer's origin changes every launch (random backend
 // port), which empties localStorage.
 applyAppTheme();
-void hydrateAppTheme();
+watchAppTheme(applyAppTheme);
+const appThemeReady = hydrateAppTheme();
 void hydrateCurrentBackupEnabled();
 void hydrateAutoSaveIntervals();
 
-// Same two steps for the glass material's blur / frost, then the pointer rim
-// light. watchGlassSurface also carries changes made inside a builder iframe
+// Same two steps for the acrylic material's blur and opacity. The watcher also
+// carries changes made inside a builder iframe
 // through to the durable store — the iframes have no Electron bridge of their
 // own, so the shell is what makes those survive a restart.
 applyGlassSurface();
 void hydrateGlassSurface();
 watchGlassSurface();
-installGlassReveal();
 
 installElectronShellBridge(router);
 
 async function mountApp() {
-  await hydrateDockingWorkspaces();
+  await Promise.all([appThemeReady, hydratePreviewColors(), hydrateDockingWorkspaces()]);
   createApp(App).use(router).mount('#app');
   // The observer keeps newly-rendered tab/editor fields in the same theme.
   installShellCustomSelects();

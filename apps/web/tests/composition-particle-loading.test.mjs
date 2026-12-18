@@ -48,6 +48,24 @@ test('Composition particle metadata can load without eagerly decoding every text
   }
 });
 
+test('a detached canvas ends atlas loading without retrying on the next sync', async () => {
+  const previousDocument = globalThis.document;
+  let attempts = 0;
+  globalThis.document = { createElement: () => ({ getContext: () => { attempts++; return null; } }) };
+  try {
+    const { ensureParticleAtlas } = await import('../src/modules/preview/particles/particle_data_loader.ts');
+    const entry = { textures: ['one.png'], frames: 1, atlasReady: false };
+    await ensureParticleAtlas(entry);
+    await ensureParticleAtlas(entry);
+    assert.equal(attempts, 1);
+    assert.equal(entry.atlasReady, true);
+    assert.equal(entry.textureLoadOk, false);
+    assert.equal(entry.failedFrames, 1);
+  } finally {
+    globalThis.document = previousDocument;
+  }
+});
+
 test('Composition preview syncs texture uniforms when the shader is first compiled', () => {
   const source = readFileSync(
     new URL('../src/modules/composition/editor/main.ts', import.meta.url),

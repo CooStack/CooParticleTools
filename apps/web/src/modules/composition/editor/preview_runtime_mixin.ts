@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { computeAngleAnimatorAngle } from "./preview_angle_animator.ts";
 import { translatedPoint } from "./translation.ts";
 import { compileTickActions, runTickActions } from "../../tick-actions.ts";
+import { compileShapeTickActions } from "./shape_tick_flow.ts";
+import { trackPreviewRandom } from "../../preview/random-context.js";
 
 export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
     const {
@@ -170,7 +172,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         return false;
     }
 
-    buildPreviewNow() {
+    buildPreviewNow(frameOnly = false) {
         this.clearPreviewRenderCache("rebuildPreview");
         this.previewCycleCache = null;
         this.previewExprCountCache.clear();
@@ -186,6 +188,9 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         }
         this.previewRuntimeGlobals = null;
         this.previewRuntimeAppliedTick = -1;
+        this.previewShapeTickPrograms = new WeakMap();
+        this.previewShapeTickInstances = new Map();
+        this.previewShapeTickProjectHistory = null;
         this.compilePreviewScriptsFromState({ force: false });
         const points = [];
         const owners = [];
@@ -279,6 +284,8 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                         levelOffsetRefs.push(tupleLevels.map((it) => int(it?.offsetIndex ?? 0)));
                         levelMetas.push(tupleLevels.map((it) => ({
                             node: it?.node || null,
+                            order: it?.order,
+                            path: it?.path,
                             sharedNode: it?.sharedNode || null,
                             sharedMode: String(it?.sharedMode || ""),
                             sharedOffsetIndex: int(it?.sharedOffsetIndex ?? 0),
@@ -293,12 +300,18 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                 }
             }
         };
+        this.previewUsesUnseededBuilderPoints = false;
+        const evaluatePreviewShape = (evaluate) => {
+            const { value, usedRandom } = trackPreviewRandom(evaluate);
+            if (usedRandom) this.previewUsesUnseededBuilderPoints = true;
+            return value;
+        };
         for (const card of this.state.cards) {
             const basePoints = [];
             if (card.bindMode === "point") {
                 basePoints.push(U.v(card.point.x, card.point.y, card.point.z));
             } else {
-                const built = this.evaluateBuilderPoints(card.builderState);
+                const built = evaluatePreviewShape(() => this.evaluateBuilderPoints(card.builderState));
                 for (const p of (built.points || [])) {
                     basePoints.push(U.v(p.x, p.y, p.z));
                 }
@@ -311,7 +324,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
             const rootEntryCount = basePoints.length * repeatCount;
 
             if (!isLeafParticleType(card.dataType)) {
-                const locals = this.buildShapeLocalTuplesForPreview(card);
+                const locals = evaluatePreviewShape(() => this.buildShapeLocalTuplesForPreview(card));
                 if (locals.length) {
                     appendShapePoints(card, basePoints, locals, rootStart);
                     rootVirtualTotal += rootEntryCount;
@@ -381,6 +394,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         this.previewLeafVisualSources = leafVisualSources;
         this.rebuildPreviewRuntimeIndex();
         this.previewAnimStart = performance.now();
+        if (frameOnly) return;
         this.updatePreviewGeometry(points, owners);
         this.primePreviewRenderCacheFirstFrame();
         this.beginPreviewRenderCacheBuffering();
@@ -722,7 +736,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                 if (!Array.isArray(children)) return;
                 for (const child of children) {
                     if (!child) continue;
-                    eatDisplayActions(child.displayActions || [], "shape_level_display", card.id, depth);
+                    eatDisplayActions(child.displayActions || [], "shape_level_display", child.id, depth);
                     eatControllerActions(child.id, child.controllerActions || []);
                     if (Array.isArray(child.children) && child.children.length) {
                         eatTreeChildren(child.children, depth + 1);
@@ -845,7 +859,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         const birthTick = num(this.previewGpuTransformStartTicks?.[pointIndex] || 0);
         const parts = [owner, int(this.previewRootOffsetIndex?.[pointIndex] || 0), `b:${birthTick}`];
         if (dependencies.rel) parts.push(`a:${int(this.previewAnchorRef?.[pointIndex] || 0)}`);
-        if (dependencies.order) parts.push(`o:${int(this.previewOwnerLocalIndex?.[pointIndex] || 0)}`);
+        if (dependencies.order) parts.push(`o:${int(this.previewRootVirtualIndex?.[pointIndex] || 0)}`);
         if (dependencies.index) parts.push(`i:${int(this.previewLocalRef?.[pointIndex] || 0)}`);
         return parts.join("|");
     }
@@ -881,23 +895,8 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
             : this.buildPreviewRuntimeGlobals(elapsedTick, elapsedTick, 0);
         const localOrder = int(this.previewOwnerLocalIndex?.[pointIndex] ?? pointIndex);
         const localRef = int(this.previewLocalRef?.[pointIndex] ?? localOrder);
-        const levelBases = Array.isArray(this.previewLevelBases?.[pointIndex])
-            ? this.previewLevelBases[pointIndex]
-            : [];
-        const levelRefs = Array.isArray(this.previewLevelRefs?.[pointIndex])
-            ? this.previewLevelRefs[pointIndex]
-            : [];
-        const shapeScope = {
-            order: localOrder,
-            shapeRels: levelBases,
-            shapeOrders: levelRefs
-        };
-        if (compositionRel
-            && Number.isFinite(Number(compositionRel.x))
-            && Number.isFinite(Number(compositionRel.y))
-            && Number.isFinite(Number(compositionRel.z))) {
-            shapeScope.rel = compositionRel;
-        }
+        const shapeScope = this.resolvePreviewNestedScope(pointIndex, 0, null);
+        shapeScope.rel = compositionRel;
         const offsetAngle = this.resolvePreviewAngleOffsetRotation(
             angleOffset,
             rootOffsetIndex,
@@ -1020,7 +1019,6 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         const anchorRef = int(this.previewAnchorRef?.[pointIndex] || 0);
         const localBase = this.previewLocalBase?.[pointIndex] || U.v(0, 0, 0);
         const localRef = int(this.previewLocalRef?.[pointIndex] || 0);
-        const localIndex = int(this.previewOwnerLocalIndex?.[pointIndex] || 0);
         const rootOffsetIndex = int(this.previewRootOffsetIndex?.[pointIndex] || 0);
         const anchor = this.resolvePreviewGpuAnchorPoint(anchorBase, elapsedTick, cycleCfg, anchorRef);
         if (!card || isLeafParticleType(String(card.dataType || "single"))) return anchor;
@@ -1071,8 +1069,6 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
             ? this.previewLevelMetas[pointIndex]
             : [];
         const runtimeLevels = cached.shapeRuntimeLevels;
-        const transformedLevelRels = [];
-        const transformedLevelOrders = [];
         let cascadeLevelRuntimes = [];
         const localSum = U.v(0, 0, 0);
         for (let levelIndex = 0; levelIndex < levelBaseList.length; levelIndex++) {
@@ -1092,7 +1088,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                 ? this.resolvePreviewTupleLevelRuntime(
                     card,
                     cached,
-                    { node: sharedNode, depth: int(levelMeta?.depth || 0) },
+                    { ...levelMeta, node: sharedNode },
                     elapsedTick,
                     elapsedTick,
                     false,
@@ -1151,12 +1147,13 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                         {
                             runtimeVars: cached.runtimeVars,
                             persistExpressionVars: false,
-                            shapeScope: {
-                                rel: U.v(-num(anchor.x), -num(anchor.y), -num(anchor.z)),
-                                order: localIndex,
-                                shapeRels: transformedLevelRels,
-                                shapeOrders: transformedLevelOrders
-                            }
+                            shapeScope: this.resolvePreviewNestedScope(
+                                pointIndex,
+                                runtime.scopeLevel,
+                                options.rootReceiver === true ? anchor : U.v(anchor.x + localSum.x + levelPoint.x,
+                                    anchor.y + localSum.y + levelPoint.y,
+                                    anchor.z + localSum.z + levelPoint.z)
+                            )
                         }
                     );
                 }
@@ -1167,7 +1164,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                     skipAngleOffset: descriptor.skipAngleOffset
                 }, descriptor.pointRef);
             }
-            if (cardRootRuntime) applyLevelRuntime(cardRootRuntime, rootOffsetIndex, { mode: "full" });
+            if (cardRootRuntime) applyLevelRuntime(cardRootRuntime, rootOffsetIndex, { mode: "full", rootReceiver: true });
             if (sharedRuntime) applyLevelRuntime(sharedRuntime, sharedOffsetRef, { mode: sharedMode || "full" });
             const sharedTargetsCurrentNode = !!(sharedNode && levelMeta?.node && sharedNode === levelMeta.node);
             const needCurrentRuntime = !!currentRuntime
@@ -1196,8 +1193,6 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                     pointRef: levelPointRef
                 });
             }
-            transformedLevelRels[levelIndex] = levelPoint;
-            transformedLevelOrders[levelIndex] = levelPointRef;
             localSum.x += num(levelPoint.x);
             localSum.y += num(levelPoint.y);
             localSum.z += num(levelPoint.z);
@@ -1486,7 +1481,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         }
         const children = Array.isArray(card.shapeChildren) ? card.shapeChildren : [];
         if (!children.length) return reject("没有粒子子节点");
-        const validateNode = (node, inheritedGpu = false) => {
+        const validateNode = (node, path, inheritedGpu = false) => {
             if (!sourceCompatible(node)) return false;
             const nodeType = String(node?.type || "single");
             const nodeOwnGpu = !isLeafParticleType(nodeType)
@@ -1500,13 +1495,19 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                 }
                 return true;
             }
+            if (this.getPreviewShapeTickProgram(card, node.tickActions, path).length) {
+                return reject("存在子组合每 Tick 动作");
+            }
             const nested = Array.isArray(node?.children) ? node.children : [];
             if (!nested.length) return reject("嵌套 Composition 没有粒子子节点");
-            return nested.every((child) => validateNode(child, nodeGpu));
+            return nested.every((child, index) => validateNode(child, [...path, index], nodeGpu));
         };
         const rootGpu = isCParticleCard(card);
         if (!rootGpu && isLeafParticleType(compositionType)) return reject("不是 GPU 粒子卡片");
-        if (!children.every((child) => validateNode(child, rootGpu))) return false;
+        if (this.getPreviewShapeTickProgram(card, card.shapeTickActions, []).length) {
+            return reject("存在子组合每 Tick 动作");
+        }
+        if (!children.every((child, index) => validateNode(child, [index], rootGpu))) return false;
         return true;
     }
 
@@ -1518,7 +1519,11 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         this.previewGpuParticleFallbackReason = "";
         const count = Math.max(0, int(this.previewBasePoints?.length || 0));
         if (!count || !this.pointsGeom) return reject("没有可渲染点");
-        if (this.state.tickActions?.length) return reject("每 Tick 动作会更新项目变量");
+        const flow = this.state.tickActions;
+        if (flow?.length && (flow[0].kind !== "entry"
+            || (flow[0].next && !flow.some(action => action.id === flow[0].next && action.kind === "end")))) {
+            return reject("每 Tick 动作会更新项目变量");
+        }
         const globalActions = Array.isArray(this.state?.displayActions) ? this.state.displayActions : [];
         for (const rawAction of globalActions) {
             const action = normalizeDisplayAction(rawAction);
@@ -2208,6 +2213,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                 visual = this.resolveCardPreviewVisual(owner, {
                     visualSource: pointVisualSource,
                     pointIndex: localIndex,
+                    previewPointIndex: i,
                     position: p,
                     runtimeVars: initialRuntimeGlobals,
                     elapsedTick: 0,
@@ -3073,6 +3079,8 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                     keepInitializedLifetime: initializedLifetimeFlags[i] === 1,
                     controllerState: controllerStates[i],
                     pointIndex: localIndex,
+                    previewPointIndex: i,
+                    position: this.previewBasePoints?.[i],
                     visualSource: pointVisualSource
                 });
                 if (needsCurrentAge && visual?.__manualCurrentAge === true && Number.isFinite(Number(visual.__resolvedCurrentAge))) {
@@ -3876,6 +3884,21 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         return true;
     }
 
+    blendPreviewGeometry(previous, current, fraction) {
+        const positions = this.pointsGeom.getAttribute("position");
+        const sizes = this.pointsGeom.getAttribute("aSize");
+        for (let i = 0; i < current.pointCount; i++) {
+            // A newly visible leaf has no previous on-screen transform.
+            if (!previous.visibleMask[i] || !current.visibleMask[i]) continue;
+            sizes.array[i] = previous.sizes[i] + (current.sizes[i] - previous.sizes[i]) * fraction;
+            for (let j = i * 3; j < i * 3 + 3; j++) {
+                positions.array[j] = previous.positions[j] + (current.positions[j] - previous.positions[j]) * fraction;
+            }
+        }
+        positions.needsUpdate = true;
+        sizes.needsUpdate = true;
+    }
+
     updatePreviewAnimation() {
         if (this.moveDraft) return;
         if (this.previewBuildInProgress) return;
@@ -3931,9 +3954,17 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
             tickStep: frameTime.tickStep,
             renderFrame: frameTime.renderFrame
         });
+        const blendSample = (current) => {
+            if (!frameKey || !current || !frameTime.renderFrame || this.previewPaused) return;
+            const previousAge = (frameTime.renderFrame - 1) / frameTime.subframes;
+            const previousKey = this.makePreviewFrameCacheKey({ totalCount, cycleCfg, cycleIndex, globalCycleAge: previousAge });
+            const previous = this.getPreviewCachedFrame(previousKey, { cycleCfg });
+            if (previous) this.blendPreviewGeometry(previous, current, clamp((globalCycleAge - frameTime.globalCycleAge) * frameTime.subframes, 0, 1));
+        };
         if (!frameKey) {
             this.previewLastAppliedFrameKey = "";
         } else if (frameKey === this.previewLastAppliedFrameKey) {
+            blendSample(this.getPreviewCachedFrame(frameKey, { cycleCfg }));
             return;
         }
         const cachedFrame = this.getPreviewCachedFrame(frameKey, { cycleCfg });
@@ -3949,14 +3980,15 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
             restoreRuntimeState: false
         })) {
             this.previewLastAppliedFrameKey = frameKey;
+            blendSample(cachedFrame);
             return;
         }
         const frame = this.computePreviewFrame({
             now,
             totalCount,
-            elapsedTick: frameTime.elapsedTick,
+            elapsedTick: frameKey ? frameTime.elapsedTick : elapsedTick,
             cycleCfg,
-            globalCycleAge: frameTime.globalCycleAge,
+            globalCycleAge: frameKey ? frameTime.globalCycleAge : globalCycleAge,
             cycleIndex: frameTime.cycleIndex,
             outputToGeometry: !frameKey
         });
@@ -3969,6 +4001,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         if (frameKey && applied) {
             this.previewLastAppliedFrameKey = frameKey;
             this.storePreviewCachedFrame(frameKey, frame, { cycleCfg });
+            blendSample(frame);
             if (frame.visible > 0) {
                 this.schedulePreviewRenderCacheBuilds({
                     totalCount,
@@ -3981,7 +4014,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
     }
 
     computePreviewFrame(context = {}) {
-        if (!this.pointsGeom || !this.previewBasePoints.length) return null;
+        if ((!this.pointsGeom && !context.frameOnly) || !this.previewBasePoints.length) return null;
         const now = Number.isFinite(Number(context.now)) ? num(context.now) : performance.now();
         const totalCount = Math.max(0, int(context.totalCount || this.previewBasePoints.length || 0));
         if (!totalCount) return null;
@@ -4084,6 +4117,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
             this.previewRuntimeGlobals = this.buildPreviewRuntimeGlobals(0, 0, 0);
             this.previewRuntimeAppliedTick = -1;
             this.previewRuntimeCycleIndex = cycleIndex;
+            this.previewShapeTickInstances = new Map();
             persistentControllerStates.fill(null);
             if (shouldResetParticleInitState) {
                 persistentCurrentAges.fill(0);
@@ -4096,6 +4130,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         }
         this.previewCanResumeRuntimeState = true;
         const frameRuntimeGlobals = this.previewRuntimeGlobals;
+        if (context.instanceWrites) Object.assign(frameRuntimeGlobals, context.instanceWrites);
         for (let t = this.previewRuntimeAppliedTick + 1; t <= tickStep; t++) {
             const tickStatus = this.syncPreviewStatusWithCycle(frameRuntimeGlobals, cycleCfg, t, t);
             if (projectAlphaAuto) {
@@ -4491,10 +4526,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                     runtimeVars: frameRuntimeGlobals,
                     persistExpressionVars: false
                 });
-                if (frameRuntimeGlobals.__tickFlowQuaternion) {
-                    const [x, y, z, w] = frameRuntimeGlobals.__tickFlowQuaternion;
-                    anchor = new THREE.Vector3(anchor.x, anchor.y, anchor.z).applyQuaternion(new THREE.Quaternion(x, y, z, w));
-                }
+                anchor = this.applyPreviewTickRotationToPoint(anchor, frameRuntimeGlobals, globalCycleAge - tickStep);
                 anchorsByBirth[anchorRef] = anchor;
             }
             let px = anchor.x;
@@ -4508,13 +4540,13 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                 const ownerCard = this.getCardById(owner);
                 const tupleHasPointDependentExpression = !!(ownerCard && levelMetaList.length && levelMetaList.some((meta) => {
                     const runtime = this.resolvePreviewTupleLevelRuntime(ownerCard, cached, meta, cached.elapsedTick, cached.age, skipExprPerPoint, frameRuntimeGlobals, globalAxis);
-                    if (runtime?.hasPointDependentExpression) return true;
+                    if (runtime?.hasPointDependentExpression || runtime?.tickActions?.length) return true;
                     const sharedNode = meta?.sharedNode || null;
                     if (!sharedNode || sharedNode === meta?.node) return false;
                     const sharedRuntime = this.resolvePreviewTupleLevelRuntime(
                         ownerCard,
                         cached,
-                        { node: sharedNode, depth: int(meta?.depth || 0) },
+                        { ...meta, node: sharedNode },
                         cached.elapsedTick,
                         cached.age,
                         skipExprPerPoint,
@@ -4523,7 +4555,8 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                     );
                     return !!sharedRuntime?.hasPointDependentExpression;
                 }));
-                const localCacheable = !cached.cardRuntimeHasPointDependentExpression && !tupleHasPointDependentExpression;
+                const localCacheable = !cached.cardRuntimeHasPointDependentExpression && !tupleHasPointDependentExpression
+                    && !cached.shapeRuntimeLevels?.[0]?.tickActions?.length;
                 let localsByBirth = groupId >= 0 ? localCache[groupId] : null;
                 if (!localsByBirth) {
                     localsByBirth = [];
@@ -4542,9 +4575,10 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                         : [];
                     const runtimeLevels = Array.isArray(cached.shapeRuntimeLevels) ? cached.shapeRuntimeLevels : [];
                     let localSum = U.v(0, 0, 0);
-                    const transformedLevelRels = [];
-                    const transformedLevelOrders = [];
                     let cascadeLevelRuntimes = [];
+                    let shapeFlowReceiver = runtimeLevels[0]?.tickActions?.length
+                        ? { runtime: runtimeLevels[0], position: anchor }
+                        : null;
                     for (let lvIdx = 0; lvIdx < levelBaseList.length; lvIdx++) {
                         const activeCascadeLevelRuntimes = cascadeLevelRuntimes;
                         cascadeLevelRuntimes = [];
@@ -4562,7 +4596,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                             ? this.resolvePreviewTupleLevelRuntime(
                                 ownerCard,
                                 cached,
-                                { node: sharedNode, depth: int(lvMeta?.depth || 0) },
+                                { ...lvMeta, node: sharedNode },
                                 cached.elapsedTick,
                                 cached.age,
                                 skipExprPerPoint,
@@ -4605,12 +4639,13 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                                 }
                             }
                             if (mode !== "angleOnly" && runtime.actions && runtime.actions.length) {
-                                const shapeScope = {
-                                    rel: U.v(-num(anchor.x), -num(anchor.y), -num(anchor.z)),
-                                    order: int(localIndex),
-                                    shapeRels: transformedLevelRels,
-                                    shapeOrders: transformedLevelOrders
-                                };
+                                const shapeScope = this.resolvePreviewNestedScope(
+                                    i,
+                                    runtime.scopeLevel,
+                                    opts.rootReceiver === true ? anchor : U.v(anchor.x + localSum.x + lvPoint.x,
+                                        anchor.y + localSum.y + lvPoint.y,
+                                        anchor.z + localSum.z + lvPoint.z)
+                                );
                                 lvPoint = this.applyRuntimeActionsToPoint(
                                     lvPoint,
                                     runtime.actions,
@@ -4634,7 +4669,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                             }, desc.pointRef);
                         }
                         if (cardRootRuntime) {
-                            applyLevelRuntime(cardRootRuntime, rootOffsetIndex, { mode: "full" });
+                            applyLevelRuntime(cardRootRuntime, rootOffsetIndex, { mode: "full", rootReceiver: true });
                         }
                         if (sharedRuntime) {
                             applyLevelRuntime(sharedRuntime, sharedOffsetRef, { mode: sharedMode || "full" });
@@ -4665,11 +4700,17 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                                 pointRef: lvPointRef
                             });
                         }
-                        transformedLevelRels[lvIdx] = lvPoint;
-                        transformedLevelOrders[lvIdx] = lvPointRef;
+                        if (shapeFlowReceiver) {
+                            lvPoint = this.applyPreviewShapeTickTransform(lvPoint, shapeFlowReceiver.runtime,
+                                shapeFlowReceiver.position, i, cached.elapsedTick, frameRuntimeGlobals, globalAxis,
+                                { cycleCfg, tickStep, actions: runtimeActions });
+                        }
                         localSum.x += num(lvPoint.x);
                         localSum.y += num(lvPoint.y);
                         localSum.z += num(lvPoint.z);
+                        shapeFlowReceiver = currentRuntime?.tickActions?.length
+                            ? { runtime: currentRuntime, position: U.v(anchor.x + localSum.x, anchor.y + localSum.y, anchor.z + localSum.z) }
+                            : null;
                     }
                     local = localSum;
                     if (localCacheable) localsByBirth[localCacheRef] = local;
@@ -4747,6 +4788,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                             keepInitializedLifetime: hadInitializedLifetime,
                             controllerState: persistedControllerState,
                             pointIndex: localIndex,
+                            previewPointIndex: i,
                             visualSource: pointVisualSource
                         });
                         byLocal[localIndex] = pointVisual;
@@ -4770,6 +4812,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                             keepInitializedLifetime: hadInitializedLifetime,
                             controllerState: persistedControllerState,
                             pointIndex: 0,
+                            previewPointIndex: i,
                             visualSource: pointVisualSource
                         });
                         bySource.set(sourceCacheKey, pointVisual);
@@ -4789,6 +4832,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                         keepInitializedLifetime: hadInitializedLifetime,
                         controllerState: persistedControllerState,
                         pointIndex: 0,
+                        previewPointIndex: i,
                         visualSource: pointVisualSource
                     });
                     if (groupId >= 0) ownerVisualCache[groupId] = pointVisual;
@@ -5194,10 +5238,14 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                     if (!this._particleAtlasLoads.has(cfg.effectClass)) {
                         const pending = Promise.resolve(ensureParticleAtlas(cfg.effectClass));
                         this._particleAtlasLoads.set(cfg.effectClass, pending);
-                        pending.finally(() => {
+                        pending.then(() => {
                             if (this._particleAtlasLoads?.get(cfg.effectClass) !== pending) return;
                             this._particleAtlasLoads.delete(cfg.effectClass);
-                            this.syncTextureUniforms();
+                            if (pData.atlasReady) this.syncTextureUniforms();
+                        }, (error) => {
+                            if (this._particleAtlasLoads?.get(cfg.effectClass) !== pending) return;
+                            this._particleAtlasLoads.delete(cfg.effectClass);
+                            console.warn("Particle atlas load failed:", cfg.effectClass, error);
                         });
                     }
                 }
@@ -5534,7 +5582,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         }
         const expressionCount = this.computeExpressionVisibleCount(level?.actions, safeCount, growthAge, {
             scopeLevel: int(level?.scopeLevel || 0),
-            allowOrder: this.state.compositionType === "sequenced",
+            allowOrder: this.state.compositionType === "sequenced" || !!level?.ancestorSequencedDepths?.length,
             sequencedDepths: Array.isArray(level?.ancestorSequencedDepths) ? level.ancestorSequencedDepths : []
         });
         if (Number.isFinite(expressionCount)) {
@@ -5567,7 +5615,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                 }
                 const exprCount = this.computeExpressionVisibleCount(lv.actions, ownerCount, growthAge, {
                     scopeLevel: int(lv.scopeLevel || 0),
-                    allowOrder: this.state.compositionType === "sequenced",
+                    allowOrder: this.state.compositionType === "sequenced" || !!lv.ancestorSequencedDepths?.length,
                     sequencedDepths: Array.isArray(lv.ancestorSequencedDepths) ? lv.ancestorSequencedDepths : []
                 });
                 if (Number.isFinite(exprCount)) {
@@ -5886,7 +5934,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
             const vars = this.createRuntimeExpressionScope(elapsedTick, ageTick, pointIndex, runtimeVars, true);
             vars.rel = U.v(0, 0, 0);
             if (allowOrder) vars.order = 0;
-            for (let d = 0; d < scopeLevel; d++) {
+            for (let d = 1; d <= scopeLevel; d++) {
                 vars[`shapeRel${d}`] = U.v(0, 0, 0);
                 if (sequencedDepths.has(d)) vars[`shapeOrder${d}`] = 0;
             }
@@ -6029,7 +6077,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                     const vars = this.createRuntimeExpressionScope(t, t, 0, thisAt, true);
                     vars.rel = U.v(0, 0, 0);
                     if (allowOrder) vars.order = 0;
-                    for (let d = 0; d < scopeLevel; d++) {
+                    for (let d = 1; d <= scopeLevel; d++) {
                         vars[`shapeRel${d}`] = U.v(0, 0, 0);
                         if (sequencedDepths.has(d)) vars[`shapeOrder${d}`] = 0;
                     }
@@ -6090,9 +6138,9 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         const growTick = Math.min(tickMax, Math.max(0, age));
         let curveTick = growTick;
         if (cfg.reversedOnDisable && inFade) {
-            const fadeSpan = Math.max(0, num(cycle.fade || 0));
-            const fadeProgress = fadeSpan > 1e-6 ? clamp(fadeAge / fadeSpan, 0, 1) : 1;
-            curveTick = tickMax * (1 - fadeProgress);
+            // CPAPI reverses the helper's current tick, even if growth was interrupted.
+            const reached = clamp(age - fadeAge, 0, tickMax);
+            curveTick = Math.max(0, reached - fadeAge);
         }
         return this.evalScaleCurve(cfg, curveTick, tickMax);
     }
@@ -6457,6 +6505,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         return (Array.isArray(levelsBase) ? levelsBase : []).map((lv) => ({
             vec: U.v(num(lv?.vec?.x), num(lv?.vec?.y), num(lv?.vec?.z)),
             ref: int(lv?.ref || 0),
+            order: lv?.order,
             path: Array.isArray(lv?.path) ? lv.path.slice() : [],
             offsetIndex: int(lv?.offsetIndex ?? 0),
             node: lv?.node || null,
@@ -6481,11 +6530,14 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         const childList = Array.isArray(children) ? children : [];
         if (!childList.length) return [];
         let allTuples = [];
+        let nextOrder = 0;
+        const sequenced = (parentLevels.at(-1)?.node?.type ?? rootCard?.dataType) === "sequenced_shape";
         for (let childIndex = 0; childIndex < childList.length; childIndex++) {
             const child = childList[childIndex];
             const childTuples = this._buildTreeNodeTuplesForPreview(child, parentSum, parentLevels, rootCard, {
                 inheritedCParticlePolicy,
-                nodePath: parentPath.concat(childIndex)
+                nodePath: parentPath.concat(childIndex),
+                ...(sequenced ? { orderStart: nextOrder, reserveOrder: count => { nextOrder += count; } } : {})
             });
             allTuples = allTuples.concat(childTuples);
         }
@@ -6512,10 +6564,12 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         if (!src.length) return [];
         const offsetCfg = suppressOwnAngleOffset ? null : this.resolvePreviewAngleOffsetConfig(node);
         const repeatCount = offsetCfg ? Math.max(1, int(offsetCfg.count || 1)) : 1;
+        options?.reserveOrder?.(src.length * repeatCount);
         const leafTextureCfg = this.resolvePreviewTextureConfigForShapeLeaf(node, rootCard, cparticlePolicy);
         const buildLevelEntry = (sv, ref, ownOffsetIndex, depth, path = nodePath) => ({
             vec: U.clone(sv),
             ref: int(ref || 0),
+            order: options?.orderStart === undefined ? undefined : options.orderStart + ownOffsetIndex * src.length + ref,
             path: Array.isArray(path) ? path.slice() : [],
             offsetIndex: int(ownOffsetIndex ?? 0),
             node,
@@ -6584,21 +6638,114 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         return "single";
     }
 
-    getShapeScopeInfoByRuntimeLevel(card, runtimeLevel = 0) {
-        const level = Math.max(0, int(runtimeLevel));
-        const maxShapeDepth = Math.max(-1, level - 1);
+    getShapeScopeInfoByRuntimeLevel(card, runtimeLevel = 0, path = []) {
+        const maxShapeDepth = Math.max(0, int(runtimeLevel));
         const sequencedDepths = [];
-        for (let d = 0; d <= maxShapeDepth; d++) {
-            if (this.getShapeCompositionTypeAtDepth(card, d) === "sequenced_shape") {
-                sequencedDepths.push(d);
-            }
+        let parent = card;
+        for (let d = 1; d <= maxShapeDepth && parent; d++) {
+            if ((parent.dataType || parent.type) === "sequenced_shape") sequencedDepths.push(d);
+            const children = d === 1 ? parent.shapeChildren : parent.children;
+            parent = children?.[path[d - 1] ?? 0];
         }
         return {
             allowRel: true,
-            allowOrder: this.state.compositionType === "sequenced",
+            allowOrder: sequencedDepths.length > 0 || this.state.compositionType === "sequenced",
             maxShapeDepth,
             sequencedDepths
         };
+    }
+
+    resolvePreviewNestedScope(pointIndex, depth, position) {
+        const rels = this.previewLevelBases?.[pointIndex] || [];
+        const metas = this.previewLevelMetas?.[pointIndex] || [];
+        let order = this.state.compositionType === "sequenced"
+            ? (this.previewRootVirtualIndex?.[pointIndex] ?? pointIndex)
+            : undefined;
+        const shapeRels = [];
+        const shapeOrders = [];
+        for (let i = 0; i < Math.min(depth, rels.length); i++) {
+            shapeRels.push(rels[i]);
+            const levelOrder = metas[i]?.order;
+            shapeOrders.push(levelOrder);
+            if (Number.isFinite(levelOrder)) order = levelOrder;
+        }
+        return {
+            rel: position ? U.v(-num(position.x) || 0, -num(position.y) || 0, -num(position.z) || 0) : null,
+            order,
+            shapeRels,
+            shapeOrders
+        };
+    }
+
+    applyPreviewNestedScope(vars, scope) {
+        if (!scope) return;
+        const asRelativeLocation = v => this.exprRuntime.createRuntimeVector(v, 0, 0, "RelativeLocation");
+        if (scope.rel) vars.rel = asRelativeLocation(scope.rel);
+        if (Number.isFinite(scope.order)) vars.order = int(scope.order);
+        for (let i = 0; i < (scope.shapeRels?.length || 0); i++) {
+            const rel = scope.shapeRels[i];
+            if (rel) vars[`shapeRel${i + 1}`] = asRelativeLocation(rel);
+            if (Number.isFinite(scope.shapeOrders?.[i])) vars[`shapeOrder${i + 1}`] = int(scope.shapeOrders[i]);
+        }
+    }
+
+    getPreviewShapeTickProgram(card, actions, path) {
+        if (!actions?.length) return [];
+        this.previewShapeTickPrograms ||= new WeakMap();
+        if (!this.previewShapeTickPrograms.has(actions)) {
+            const scope = this.getShapeScopeInfoByRuntimeLevel(card, path.length, path);
+            const program = compileShapeTickActions(actions, this.state, scope);
+            this.previewShapeTickPrograms.set(actions, program.errors.length ? [] : program.actions);
+        }
+        return this.previewShapeTickPrograms.get(actions);
+    }
+
+    getPreviewShapeTickProjectValues(tick, context) {
+        if (!this.previewShapeTickProjectHistory) {
+            this.previewShapeTickProjectHistory = { ticks: [], values: this.buildPreviewRuntimeGlobals(0, 0, 0) };
+        }
+        const { ticks, values } = this.previewShapeTickProjectHistory;
+        for (let t = ticks.length; t <= tick; t++) {
+            this.syncPreviewStatusWithCycle(values, context.cycleCfg, t, t);
+            this.applyExpressionGlobalsOnce(context.actions, t, t, values);
+            ticks.push(this.clonePreviewRuntimeGlobals(values));
+        }
+        return ticks[tick];
+    }
+
+    applyPreviewShapeTickTransform(point, runtime, position, pointIndex, elapsedTick, runtimeVars, fallbackAxis, projectTick = null) {
+        const tick = Math.max(0, Math.floor(elapsedTick));
+        const depth = runtime.scopeLevel;
+        let key = `${this.previewRootVirtualIndex?.[pointIndex] ?? pointIndex}`;
+        for (let level = 0; level < depth; level++) {
+            const meta = this.previewLevelMetas?.[pointIndex]?.[level];
+            key += `/${meta?.path?.at(-1) ?? meta?.node?.id}:${this.previewLevelRefs?.[pointIndex]?.[level]}:${this.previewLevelOffsetRefs?.[pointIndex]?.[level]}`;
+        }
+        this.previewShapeTickInstances ||= new Map();
+        let instance = this.previewShapeTickInstances.get(key);
+        if (!instance || tick < instance.tick || instance.actions !== runtime.tickActions) {
+            instance = { tick: -1, actions: runtime.tickActions, rotation: {} };
+            this.previewShapeTickInstances.set(key, instance);
+        }
+        if (tick > instance.tick) {
+            const scope = {};
+            this.applyPreviewNestedScope(scope, this.resolvePreviewNestedScope(pointIndex, depth, position));
+            const axis = runtime.axis || fallbackAxis;
+            const hasDynamicGlobals = (this.state.globalVars || []).some(item => item.mutable !== false)
+                && (projectTick?.actions?.__tickActions?.length || projectTick?.actions?.__hasExpression);
+            const birthTick = hasDynamicGlobals ? Math.max(0, projectTick.tickStep - tick) : 0;
+            for (let t = instance.tick + 1; t <= tick; t++) {
+                const globals = hasDynamicGlobals && t < tick
+                    ? this.getPreviewShapeTickProjectValues(birthTick + t, projectTick)
+                    : runtimeVars;
+                instance.rotation.__tickFlowPreviousQuaternion = instance.rotation.__tickFlowQuaternion;
+                runTickActions(runtime.tickActions, t, { ...globals, ...scope }, action => {
+                    this.applyPreviewTickRotation(instance.rotation, axis, action);
+                });
+            }
+            instance.tick = tick;
+        }
+        return this.applyPreviewTickRotationToPoint(point, instance.rotation, elapsedTick - tick);
     }
 
     getShapeRuntimeLevelsForPreview(card, elapsedTick, skipExpression = false) {
@@ -6621,6 +6768,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
             scale: normalizeScaleHelperConfig(card.shapeScale, { type: "none" }),
             angleOffset: this.resolvePreviewCardAngleOffsetConfig(card),
             actions: rootActions,
+            tickActions: this.getPreviewShapeTickProgram(card, card.shapeTickActions, []),
             hasExpression: !!rootActions.__hasExpression,
             hasPointDependentExpression: this.isPreviewActionsPointDependent(rootActions)
         });
@@ -6628,14 +6776,15 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         return levels;
     }
 
-    buildPreviewRuntimeLevelForNode(card, node, depth, elapsedTick, skipExpression) {
+    buildPreviewRuntimeLevelForNode(card, node, depth, elapsedTick, skipExpression, path = []) {
         if (!card || !node) return null;
         if (isLeafParticleType(String(node.type || "single"))) return null;
-        const scope = this.getShapeScopeInfoByRuntimeLevel(card, depth);
+        const scope = this.getShapeScopeInfoByRuntimeLevel(card, depth, path);
         const actions = this.buildPreviewRuntimeActions(elapsedTick, node.displayActions || [], {
             skipExpression,
             scope: "shape_level_display",
             cardId: card.id,
+            sourceId: node.id,
             scopeLevel: depth
         });
         const suppressOwnAngleOffset = false;
@@ -6649,6 +6798,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
             scale: normalizeScaleHelperConfig(node.scale, { type: "none" }),
             angleOffset: suppressOwnAngleOffset ? null : this.resolvePreviewAngleOffsetConfig(node),
             actions,
+            tickActions: this.getPreviewShapeTickProgram(card, node.tickActions, path),
             hasExpression: !!actions.__hasExpression,
             hasPointDependentExpression: this.isPreviewActionsPointDependent(actions)
         };
@@ -6661,10 +6811,10 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         }
         const depth = Math.max(1, int(levelMeta.depth || 0));
         const nodeId = String(levelMeta.node?.id || "").trim();
-        const cacheKey = `${depth}:${nodeId || "no-id"}`;
+        const cacheKey = `${depth}:${levelMeta.path?.join(".") || ""}:${nodeId || "no-id"}`;
         let runtime = cached.__tupleLevelRuntimeCache.get(cacheKey);
         if (runtime === undefined) {
-            runtime = this.buildPreviewRuntimeLevelForNode(card, levelMeta.node, depth, elapsedTick, skipExpression) || null;
+            runtime = this.buildPreviewRuntimeLevelForNode(card, levelMeta.node, depth, elapsedTick, skipExpression, levelMeta.path) || null;
             cached.__tupleLevelRuntimeCache.set(cacheKey, runtime);
         }
         if (runtime && (runtime.hasExpression || !runtime.__globalsApplied)) {
@@ -6674,14 +6824,14 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         return runtime;
     }
 
-    _collectTreeNodeRuntimeLevels(card, children, levels, depth, elapsedTick, skipExpression) {
+    _collectTreeNodeRuntimeLevels(card, children, levels, depth, elapsedTick, skipExpression, path = [0]) {
         if (!children || !children.length) return;
         const node = children[0];
         if (!node) return;
         if (isLeafParticleType(String(node.type || "single"))) return;
-        const runtimeLevel = this.buildPreviewRuntimeLevelForNode(card, node, depth, elapsedTick, skipExpression);
+        const runtimeLevel = this.buildPreviewRuntimeLevelForNode(card, node, depth, elapsedTick, skipExpression, path);
         if (runtimeLevel) levels.push(runtimeLevel);
-        this._collectTreeNodeRuntimeLevels(card, node.children || [], levels, depth + 1, elapsedTick, skipExpression);
+        this._collectTreeNodeRuntimeLevels(card, node.children || [], levels, depth + 1, elapsedTick, skipExpression, [...path, 0]);
     }
 
     resolvePreviewAngleOffsetConfig(raw) {
@@ -6777,6 +6927,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
 
     isPreviewActionsPointDependent(actions = []) {
         for (const act of (Array.isArray(actions) ? actions : [])) {
+            if (act?.scopedDirection || act?.scopedAngle) return true;
             if (act?.type !== "expression") continue;
             const src = String(act.expressionRaw || act.expression || "").trim();
             if (!src) continue;
@@ -6999,6 +7150,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
             if (CONTROLLER_SCOPE_RESERVED.has(k)) continue;
             vars[k] = v;
         }
+        this.applyPreviewNestedScope(vars, opts.shapeScope);
         const particle = Object.create(this.controllerParticleProto);
         particle._ctx = runtimeCtx;
         vars.particle = particle;
@@ -7011,7 +7163,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         if (typeof fn === "function") {
             const noop = () => {};
             try {
-                fn(vars, U.v(0, 0, 0), particle, noop, noop, noop, noop, noop, noop, thisAtVars);
+                fn(vars, vars.rel || U.v(0, 0, 0), particle, noop, noop, noop, noop, noop, noop, thisAtVars);
             } catch {
             }
         }
@@ -7279,6 +7431,11 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         let randomizedCurrentAge = false;
         let particleLifetimeInitialized = false;
         const evalRuntimeVars = runtimeVars ? Object.create(runtimeVars) : {};
+        const nestedDepth = this.previewLevelMetas?.[opts.previewPointIndex]?.length || 0;
+        const resolveShapeScope = position => Number.isFinite(opts.previewPointIndex)
+            ? this.resolvePreviewNestedScope(opts.previewPointIndex, nestedDepth, position)
+            : null;
+        this.applyPreviewNestedScope(evalRuntimeVars, resolveShapeScope(opts.position));
         evalRuntimeVars.currentAge = resolvedCurrentAge;
         evalRuntimeVars.lifetime = Number.isFinite(Number(opts.lifetime))
             ? Math.max(1, int(opts.lifetime))
@@ -7353,7 +7510,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
             if (!name) continue;
             controllerVarNames.push(name);
             if (Object.prototype.hasOwnProperty.call(controllerState, name)) continue;
-            controllerState[name] = this.resolvePreviewControllerVarInitialValue(def, runtimeVars, {
+            controllerState[name] = this.resolvePreviewControllerVarInitialValue(def, evalRuntimeVars, {
                 elapsedTick,
                 ageTick,
                 pointIndex,
@@ -7373,6 +7530,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                 controllerState,
                 controllerVarNames,
                 position: visual.__resolvedPosition || opts.position,
+                shapeScope: resolveShapeScope(visual.__resolvedPosition || opts.position),
                 compileKey: String(actionEntry.compileKey || "")
             });
             if (visual.__controllerState && typeof visual.__controllerState === "object") {
@@ -7476,7 +7634,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
 
     buildPreviewRuntimeActions(elapsedTick, rawActions = null, opts = {}) {
         const skipExpression = !!opts.skipExpression;
-        const cardId = String(opts.cardId || "");
+        const sourceId = String(opts.sourceId || opts.cardId || "");
         const scope = String(opts.scope || "display");
         const scopeLevel = Number.isFinite(Number(opts.scopeLevel))
             ? int(opts.scopeLevel)
@@ -7484,25 +7642,23 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         const out = [];
         let hasExpression = false;
         let hasNonExpression = false;
+        const readsNestedScope = (expr) => scopeLevel >= 0 && /\b(?:rel|order|shapeRel\d+|shapeOrder\d+)\b/.test(String(expr || ""));
         const source = Array.isArray(rawActions) ? rawActions : (this.state.displayActions || []);
         for (let actionIdx = 0; actionIdx < source.length; actionIdx++) {
             const action = source[actionIdx];
             const a = normalizeDisplayAction(action);
-            if (a.type === "rotateToPoint") {
-                out.push({ type: a.type, to: this.resolveRelativeDirection(a.toExpr || a.toPreset) });
-                hasNonExpression = true;
-                continue;
-            }
-            if (a.type === "rotateAsAxis") {
-                const anglePerTick = this.resolveActionAnglePerTick(a, elapsedTick, elapsedTick, 0);
-                out.push({ type: a.type, anglePerTick });
-                hasNonExpression = true;
-                continue;
-            }
-            if (a.type === "rotateToWithAngle") {
-                const to = this.resolveRelativeDirection(a.toExpr || a.toPreset);
-                const anglePerTick = this.resolveActionAnglePerTick(a, elapsedTick, elapsedTick, 0);
-                out.push({ type: a.type, to, anglePerTick });
+            if (["rotateToPoint", "rotateAsAxis", "rotateToWithAngle"].includes(a.type)) {
+                const nativeAction = { type: a.type };
+                if (a.type !== "rotateAsAxis") {
+                    const direction = a.toExpr || a.toPreset;
+                    if (readsNestedScope(direction)) nativeAction.scopedDirection = direction;
+                    else nativeAction.to = this.resolveRelativeDirection(direction);
+                }
+                if (a.type !== "rotateToPoint") {
+                    if (a.angleMode === "expr" && readsNestedScope(a.angleExpr)) nativeAction.scopedAngle = a.angleExpr;
+                    else nativeAction.anglePerTick = this.resolveActionAnglePerTick(a, elapsedTick, elapsedTick, 0);
+                }
+                out.push(nativeAction);
                 hasNonExpression = true;
                 continue;
             }
@@ -7510,7 +7666,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                 if (skipExpression) continue;
                 const srcRaw = String(a.expression || "").trim();
                 const src = transpileKotlinThisQualifierToJs(srcRaw);
-                const compileKey = this.makePreviewDisplayActionCompileKey(scope, cardId, scopeLevel, actionIdx);
+                const compileKey = this.makePreviewDisplayActionCompileKey(scope, sourceId, scopeLevel, actionIdx);
                 const folded = this.tryFoldSimpleExpressionAction(srcRaw, elapsedTick, { compileKey });
                 if (folded) {
                     if (folded.type === "conditional_native") {
@@ -7925,8 +8081,19 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
             ? startAxis
             : this.parseJsVec(startAxis || this.resolveCompositionAxisDirection());
         const accum = Math.max(0, num(elapsedTick));
+        const env = { elapsedTick, ageTick, pointIndex, thisAtVars: runtimeVars };
+        let scopedVars;
+        const getScopedVars = () => {
+            if (scopedVars) return scopedVars;
+            scopedVars = { ...runtimeVars };
+            this.applyPreviewNestedScope(scopedVars, shapeScope);
+            return scopedVars;
+        };
         const resolveNativeActionDirection = (nativeAction) => {
             if (!nativeAction || typeof nativeAction !== "object") return null;
+            if (nativeAction.scopedDirection) {
+                return this.parseVecLikeValueWithRuntime(nativeAction.scopedDirection, getScopedVars(), env);
+            }
             const direct = (nativeAction.to && typeof nativeAction.to === "object"
                 && Number.isFinite(nativeAction.to.x)
                 && Number.isFinite(nativeAction.to.y)
@@ -7963,6 +8130,9 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
             nativeAction.__cpbDirCache = { x: num(parsed.x), y: num(parsed.y), z: num(parsed.z) };
             return nativeAction.__cpbDirCache;
         };
+        const resolveNativeActionAngle = (action) => action.scopedAngle
+            ? this.evaluateNumericExpressionWithRuntime(action.scopedAngle, getScopedVars(), env)
+            : num(action.anglePerTick ?? action.angle ?? 0);
         const applyNativeAction = (nativeAction) => {
             if (!nativeAction || typeof nativeAction !== "object") return false;
             if (nativeAction.type === "growth_add") {
@@ -7976,7 +8146,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                 return true;
             }
             if (nativeAction.type === "rotateAsAxis") {
-                const perTick = num(nativeAction.anglePerTick ?? nativeAction.angle ?? 0);
+                const perTick = resolveNativeActionAngle(nativeAction);
                 const angle = ((perTick * accum) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
                 p = this.rotateAroundUnitAxis(p, axis, angle);
                 return true;
@@ -7985,7 +8155,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
                 const dir = resolveNativeActionDirection(nativeAction);
                 if (!dir) return true;
                 p = this.rotatePointToDirection(p, dir, axis);
-                const perTick = num(nativeAction.anglePerTick ?? nativeAction.angle ?? 0);
+                const perTick = resolveNativeActionAngle(nativeAction);
                 const angle = ((perTick * accum) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
                 p = this.rotateAroundUnitAxis(p, dir, angle);
                 axis = U.clone(dir);
@@ -8024,21 +8194,7 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
             }
             const vars = this.createRuntimeExpressionScope(elapsedTick, ageTick, pointIndex, runtimeVars, true);
             vars.thisAt = runtimeVars || {};
-            if (shapeScope) {
-                if (shapeScope.rel && Number.isFinite(shapeScope.rel.x) && Number.isFinite(shapeScope.rel.y) && Number.isFinite(shapeScope.rel.z)) {
-                    vars.rel = this.exprRuntime.createRuntimeVector(shapeScope.rel, 0, 0, "RelativeLocation");
-                }
-                if (Number.isFinite(Number(shapeScope.order))) vars.order = int(shapeScope.order);
-                const rels = Array.isArray(shapeScope.shapeRels) ? shapeScope.shapeRels : [];
-                const orders = Array.isArray(shapeScope.shapeOrders) ? shapeScope.shapeOrders : [];
-                for (let i = 0; i < rels.length; i++) {
-                    const rv = rels[i];
-                    if (rv && Number.isFinite(rv.x) && Number.isFinite(rv.y) && Number.isFinite(rv.z)) {
-                        vars[`shapeRel${i}`] = this.exprRuntime.createRuntimeVector(rv, 0, 0, "RelativeLocation");
-                    }
-                    if (Number.isFinite(Number(orders[i]))) vars[`shapeOrder${i}`] = int(orders[i]);
-                }
-            }
+            this.applyPreviewNestedScope(vars, shapeScope);
             try {
                 return !!fn(vars);
             } catch {
@@ -8375,34 +8531,55 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
             axis = res?.axis || axis;
         }
         if (actions.__tickActions) {
+            runtimeVars.__tickFlowPreviousQuaternion = runtimeVars.__tickFlowQuaternion;
             runTickActions(actions.__tickActions, Math.floor(elapsedTick), runtimeVars, action => {
                 if (action.kind === "composeReveal") {
                     runtimeVars.__tickFlowVisible = Math.min(2147483647, (runtimeVars.__tickFlowVisible || 0) + Math.max(0, int(action.amount)));
-                } else if (action.kind === "composeRotate" || action.kind === "composeFace" || action.kind === "composeFaceSpin") {
-                    const q = new THREE.Quaternion().fromArray(runtimeVars.__tickFlowQuaternion || [0, 0, 0, 1]);
-                    const current = new THREE.Vector3(axis.x, axis.y, axis.z);
-                    if (runtimeVars.__tickFlowAxis) current.fromArray(runtimeVars.__tickFlowAxis);
-                    current.normalize();
-                    const direction = action.kind === "composeRotate" ? current
-                        : new THREE.Vector3(action.vector.x, action.vector.y, action.vector.z).normalize();
-                    if (!direction.lengthSq() || !Number.isFinite(action.amount)) return;
-                    if (action.kind !== "composeFace") q.premultiply(new THREE.Quaternion().setFromAxisAngle(current, action.amount * (Math.PI / 180)));
-                    if (action.kind !== "composeRotate") {
-                        // Match the API's yaw/pitch frames rather than a shortest-arc rotation.
-                        const frame = ({ x, y, z }) => new THREE.Quaternion()
-                            .setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(-x, z))
-                            .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.atan2(y, Math.hypot(x, z))));
-                        if (current.dot(direction) < 1 - 1e-15) q.premultiply(frame(direction).multiply(frame(current).invert()));
-                        runtimeVars.__tickFlowAxis = direction.toArray();
-                    }
-                    runtimeVars.__tickFlowQuaternion = q.normalize().toArray();
-                }
+                } else this.applyPreviewTickRotation(runtimeVars, axis, action);
             });
         }
         const projectAlphaCfg = normalizeAlphaHelperConfig(this.state?.projectAlpha, { type: "none" });
         if (String(projectAlphaCfg.runMode || "auto") === "manual") {
             this.updateCParticleAlphaTransitionPreview(runtimeVars, elapsedTick);
         }
+    }
+
+    applyPreviewTickRotation(state, axis, action) {
+        if (action.kind !== "composeRotate" && action.kind !== "composeFace" && action.kind !== "composeFaceSpin") return;
+        const q = new THREE.Quaternion().fromArray(state.__tickFlowQuaternion || [0, 0, 0, 1]);
+        const current = new THREE.Vector3(axis.x, axis.y, axis.z);
+        if (state.__tickFlowAxis) current.fromArray(state.__tickFlowAxis);
+        current.normalize();
+        const direction = action.kind === "composeRotate" ? current
+            : new THREE.Vector3(action.vector.x, action.vector.y, action.vector.z).normalize();
+        if (!direction.lengthSq() || !Number.isFinite(action.amount)) return;
+        if (action.kind !== "composeFace") {
+            const radians = action.kind === "composeRotate" ? action.amount : action.amount * (Math.PI / 180);
+            q.premultiply(new THREE.Quaternion().setFromAxisAngle(current, radians));
+        }
+        if (action.kind !== "composeRotate") {
+            // Match the API's yaw/pitch frames rather than a shortest-arc rotation.
+            const frame = ({ x, y, z }) => new THREE.Quaternion()
+                .setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(-x, z))
+                .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.atan2(y, Math.hypot(x, z))));
+            if (current.dot(direction) < 1 - 1e-15) q.premultiply(frame(direction).multiply(frame(current).invert()));
+            state.__tickFlowAxis = direction.toArray();
+        }
+        state.__tickFlowQuaternion = q.normalize().toArray();
+    }
+
+    applyPreviewTickRotationToPoint(point, state, partialTick) {
+        const current = state.__tickFlowQuaternion;
+        if (!current) return point;
+        const previous = state.__tickFlowPreviousQuaternion;
+        const start = new THREE.Vector3(point.x, point.y, point.z);
+        const rotation = new THREE.Quaternion();
+        if (current === previous) return start.applyQuaternion(rotation.fromArray(current));
+        if (previous) start.applyQuaternion(rotation.fromArray(previous));
+        if (partialTick <= 0) return start;
+        // CParticle interpolates between the two transformed positions.
+        const end = new THREE.Vector3(point.x, point.y, point.z).applyQuaternion(rotation.fromArray(current));
+        return start.lerp(end, partialTick);
     }
 
     rotatePointToDirection(point, toDir, fromAxis = null) {
@@ -8512,30 +8689,9 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
         };
         const vars = this.createRuntimeExpressionScope(elapsedTick, ageTick, pointIndex, runtimeVars, true);
         const shapeScope = (opts.shapeScope && typeof opts.shapeScope === "object") ? opts.shapeScope : null;
-        const relPoint = (shapeScope && shapeScope.rel && typeof shapeScope.rel === "object"
-            && Number.isFinite(Number(shapeScope.rel.x))
-            && Number.isFinite(Number(shapeScope.rel.y))
-            && Number.isFinite(Number(shapeScope.rel.z)))
-            ? shapeScope.rel
-            : U.v(num(point?.x), num(point?.y), num(point?.z));
-        const orderValue = (shapeScope && Number.isFinite(Number(shapeScope.order)))
-            ? int(shapeScope.order)
-            : int(pointIndex || 0);
-        vars.rel = this.exprRuntime.createRuntimeVector(relPoint, 0, 0, "RelativeLocation");
-        vars.order = orderValue;
-        if (shapeScope) {
-            const rels = Array.isArray(shapeScope.shapeRels) ? shapeScope.shapeRels : [];
-            const orders = Array.isArray(shapeScope.shapeOrders) ? shapeScope.shapeOrders : [];
-            for (let i = 0; i < rels.length; i++) {
-                const rv = rels[i];
-                if (rv && Number.isFinite(rv.x) && Number.isFinite(rv.y) && Number.isFinite(rv.z)) {
-                    vars[`shapeRel${i}`] = this.exprRuntime.createRuntimeVector(rv, 0, 0, "RelativeLocation");
-                }
-                if (Number.isFinite(Number(orders[i]))) {
-                    vars[`shapeOrder${i}`] = int(orders[i]);
-                }
-            }
-        }
+        vars.rel = this.exprRuntime.createRuntimeVector(point, 0, 0, "RelativeLocation");
+        if (!shapeScope) vars.order = int(pointIndex || 0);
+        this.applyPreviewNestedScope(vars, shapeScope);
         const projectScaleCfg = normalizeScaleHelperConfig(this.state?.projectScale, { type: "none" });
         const projectScaleManual = projectScaleCfg.type !== "none"
             && String(projectScaleCfg.runMode || "auto") === "manual";

@@ -1,4 +1,5 @@
 <template>
+  <Transition name="ui-overlay" @before-leave="el => el.inert = true">
   <div v-if="open" class="app-preferences-backdrop" @click.self="$emit('close')">
     <section ref="dialogRef" class="panel app-preferences-modal" role="dialog" aria-modal="true" aria-labelledby="app-preferences-title" tabindex="-1">
       <header class="panel-head">
@@ -37,6 +38,7 @@
       </div>
     </section>
   </div>
+  </Transition>
 </template>
 
 <script setup>

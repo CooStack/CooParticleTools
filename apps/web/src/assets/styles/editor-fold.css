@@ -1,0 +1,14 @@
+.editor-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  min-width: 0;
+}
+.editor-fold--closed {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.editor-fold > .editor-fold__clip {
+  min-height: 0;
+  min-width: 0;
+  overflow: clip;
+}

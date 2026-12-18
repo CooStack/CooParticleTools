@@ -7,6 +7,8 @@ import { createExpressionRuntime } from '../src/modules/composition/editor/expre
 import { normalizeAlphaHelperConfig } from '../src/modules/composition/editor/alpha_helper_utils.ts';
 import { normalizeScaleHelperConfig } from '../src/modules/composition/editor/scale_helper_utils.ts';
 import { translatedPoint } from '../src/modules/composition/editor/translation.ts';
+import { installUtilsGlobal } from '../src/modules/editor-host/utils-global.ts';
+import { trackPreviewRandom } from '../src/modules/preview/random-context.js';
 
 const source = readFileSync(
   new URL('../src/modules/composition/editor/preview_runtime_mixin.ts', import.meta.url),
@@ -19,14 +21,10 @@ const executableSource = stripTypeScriptTypes(source)
   .replace('export function installPreviewRuntimeMethods', 'function installPreviewRuntimeMethods');
 const installPreviewRuntimeMethods = new Function(
   'translatedPoint',
+  'trackPreviewRandom',
   `${executableSource}\nreturn installPreviewRuntimeMethods;`
-)(translatedPoint);
-const utilsSource = readFileSync(
-  new URL('../src/modules/editor-host/utils.global.ts', import.meta.url),
-  'utf8'
-);
-new Function(stripTypeScriptTypes(utilsSource))();
-const U = globalThis.Utils;
+)(translatedPoint, trackPreviewRandom);
+const U = installUtilsGlobal();
 const workerSource = readFileSync(
   new URL('../src/modules/composition/editor/preview_render_cache_worker.ts', import.meta.url),
   'utf8'

@@ -7,7 +7,7 @@ import { COLLISION_SNAP_DEFAULTS, normalizePreviewCollisionBlock } from './previ
 import { normalizeSharedGpuSpace } from './shared-gpu-space.js';
 import { normalizeTickActions } from '../tick-actions.ts';
 import { createPointsBuilderProject, normalizePointsBuilderProject } from '../pointsbuilder/defaults.js';
-import { THEME_OPTIONS, normalizeThemeId } from '../theme/options.js';
+import { DEFAULT_THEME_ID, THEME_OPTIONS, normalizeThemeId } from '../theme/options.js';
 import {
   GENERATOR_VALUE_TYPES,
   getGeneratorTypeDefault,
@@ -699,7 +699,7 @@ export function createGeneratorProject(overrides = {}) {
       pathShiftSnapStep: 0.01,
       pointSize: 0.08,
       particleRenderScale: 1,
-      theme: 'dark-1',
+      theme: DEFAULT_THEME_ID,
       hotkeys: { ...GENERATOR_HOTKEY_DEFAULTS },
       leftPanelWidth: 340,
       rightPanelWidth: 480
@@ -726,7 +726,7 @@ export function normalizeGeneratorProject(raw = {}) {
       pathShiftSnapStep: 0.01,
       pointSize: 0.08,
       particleRenderScale: 1,
-      theme: 'dark-1',
+      theme: DEFAULT_THEME_ID,
       hotkeys: { ...GENERATOR_HOTKEY_DEFAULTS },
       leftPanelWidth: 340,
       rightPanelWidth: 480,

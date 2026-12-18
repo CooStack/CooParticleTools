@@ -1,5 +1,6 @@
 <template>
   <AppShell>
+    <button v-if="animationReturn" class="animation-return" @click="returnToAnimation">返回 Animation · {{ animationReturn.name }}</button>
     <ParticleWorkspace v-if="workspaceMode" ref="particleWorkspace" :opened-workspace="openedWorkspace"
       :opening-workspace="openingWorkspace" @open-workspace="openWorkspace"><RouterView /></ParticleWorkspace>
     <RouterView v-else />
@@ -40,6 +41,24 @@ const preferencesOpen = ref(false);
 const route = useRoute();
 const router = useRouter();
 const shell = getElectronShell();
+const animationReturn = computed(() => {
+  if (!['generator','composition'].includes(route.name)) return null;
+  const back = JSON.parse(sessionStorage.getItem('cpa:return') || 'null');
+  if (!back || route.name !== back.type) return null;
+  return (back.assetRecord && back.assetRecord === route.query.projectId)
+    || (back.assetFile && back.assetFile === workspaceProjectFromRoute(route)?.filePath)
+    || (back.sourceRoute && back.sourceRoute === route.fullPath) ? back : null;
+});
+async function returnToAnimation() {
+  const target = animationReturn.value;
+  if (!target) return;
+  try {
+    const result = await dispatchProjectCloseRequest({ action: 'save' });
+    if (result?.ok === false) throw new Error(result.message || '素材未保存');
+    const failure = await router.push(target.route);
+    if (!failure) sessionStorage.removeItem('cpa:return');
+  } catch (e) { window.alert(e.message); }
+}
 const particleWorkspace = ref(null);
 const openedWorkspace = ref(null);
 const openingWorkspace = ref(false);
@@ -131,3 +150,6 @@ onBeforeUnmount(() => {
   disposeAutoSaveIntervalsWatch();
 });
 </script>
+<style scoped>
+.animation-return{position:fixed;right:12px;bottom:9px;z-index:40;border:1px solid var(--line2);border-radius:var(--radius3);padding:5px 10px;background:var(--panel);color:var(--text);cursor:pointer}
+</style>

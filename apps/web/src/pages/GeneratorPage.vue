@@ -2,39 +2,34 @@
   <div
     v-if="projectReady"
     class="generator-page"
-    :class="{ 'generator-page--skybox-off': project.settings.showSkybox === false, 'generator-page--paths': pathWorkspace, 'generator-page--death-workspace': deathWorkspace }"
+    :data-skybox-off="project.settings.showSkybox === false || undefined"
+    :data-path-workspace="pathWorkspace || undefined"
     :data-theme="appTheme"
     :data-managed-workspace="managedWorkspace || undefined"
   >
-    <header class="generator-topbar workspace-editor-toolbar" :class="{ 'generator-topbar--death': deathWorkspace }">
+    <header class="generator-topbar workspace-editor-toolbar">
       <div class="generator-brand workspace-editor-identity">
-        <RouterLink v-if="!managedWorkspace" class="btn small" :to="{ name: 'workbench' }">项目</RouterLink>
+        <RouterLink v-if="!managedWorkspace" class="btn small icon-tool" :to="{ name: 'workbench' }" aria-label="返回项目" title="返回项目"><SharedIcon name="folder-open" /></RouterLink>
         <div>
-          <div v-if="!managedWorkspace" class="generator-context-label">{{ deathWorkspace ? '死亡事件工作区' : '粒子发射器工作区' }}</div>
-          <h1 class="workspace-editor-title">{{ deathWorkspace ? '粒子死亡与重生' : '粒子发射器' }}</h1>
-          <template v-if="!managedWorkspace">
-            <p v-if="deathWorkspace">配置 ParticleDeathCommand 的死亡原因、阶段和后继粒子；预览仍使用当前项目。</p>
-            <p v-else>生成 Kotlin：<code>class {{ project.kotlin.className }}(pos: {{ project.kotlin.mapping === 'yarn' ? 'Vec3d' : 'Vec3' }}, world: {{ project.kotlin.mapping === 'yarn' ? 'World' : 'Level' }}?) : {{ project.sharedGpuSpace.enabled ? 'AutoTransformableCParticleEmitter' : project.kotlin.baseClass }}(pos, world)</code></p>
-          </template>
+          <span v-if="!managedWorkspace" class="generator-context-label">发射器工作台</span>
+          <h1 class="workspace-editor-title" :title="project.name">{{ managedWorkspace ? '发射器' : project.name }}</h1>
         </div>
       </div>
+      <nav class="generator-page-modes" aria-label="工作台视图">
+        <button type="button" class="btn small" :class="{ primary: project.pageMode === 'editor' }" :aria-pressed="project.pageMode === 'editor'" @click="project.pageMode = 'editor'"><SharedIcon name="panels-top-left" />编辑</button>
+        <button type="button" class="btn small" :class="{ primary: project.pageMode === 'code' }" :aria-pressed="project.pageMode === 'code'" @click="project.pageMode = 'code'"><SharedIcon name="file-code" />Kotlin</button>
+      </nav>
       <div class="generator-actions workspace-editor-actions">
-        <WorkspaceLayoutControls :path-mode="pathWorkspace" :path-title="pathWorkspaceTitle" :active-tab="project.leftTab" @tab="selectGeneratorTab" />
-        <button class="btn small" :class="{ primary: pathWorkspace }" :aria-pressed="pathWorkspace" @click="selectGeneratorTab(pathWorkspace ? 'emitters' : 'paths')">路径工作区</button>
-        <button class="btn small" :class="{ primary: deathWorkspace }" :aria-pressed="deathWorkspace" @click="selectGeneratorTab('death')">死亡事件</button>
-        <button v-if="deathWorkspace" class="btn small" @click="selectGeneratorTab('emitters')">返回发射器</button>
-        <button class="btn small" :class="{ primary: project.pageMode === 'editor' }" @click="project.pageMode = 'editor'">编辑</button>
-        <button class="btn small" :class="{ primary: project.pageMode === 'code' }" @click="project.pageMode = 'code'">代码</button>
-        <button class="btn small" @click="undoProject">撤销</button>
-        <button class="btn small" @click="redoProject">重做</button>
+        <button type="button" class="btn small icon-tool" aria-label="撤销" title="撤销" @click="undoProject"><SharedIcon name="rotate-ccw" /></button>
+        <button type="button" class="btn small icon-tool" aria-label="重做" title="重做" @click="redoProject"><SharedIcon name="rotate-cw" /></button>
         <button
-          class="btn small"
+          type="button" class="btn small icon-tool" aria-label="设置" :aria-expanded="settingsOpen"
           :class="{ primary: settingsOpen }"
           :title="`设置（${formatHotkey(project.settings.hotkeys?.toggleSettings)}）`"
           @click="toggleGeneratorSettings"
-        >设置</button>
-        <button class="btn small danger" @click="resetProject">重置</button>
+        ><SharedIcon name="settings-2" /></button>
       </div>
+      <WorkspaceLayoutControls ref="layoutControls" :editor-visible="project.pageMode === 'editor'" :inspector-title="inspectorTitle" />
     </header>
 
     <main
@@ -42,14 +37,27 @@
       class="generator-workspace"
       :style="workspaceStyle"
     >
-      <GeneratorDockPane class="generator-dock generator-left" title="对象">
-        <template #actions>
-          <button v-if="!deathWorkspace" class="btn small primary" @click="addEmitter">增加发射器</button>
-          <button v-else class="btn small" @click="selectGeneratorTab('emitters')">查看发射器</button>
-        </template>
-
-        <div v-for="dockTab in leftTabGroups.flatMap(group => group.tabs).filter(tab => tab.id !== 'paths')" :key="dockTab.id" :data-dock-tab="`left-${dockTab.id}`" :data-dock-title="dockTab.label" data-dock-group="objects" class="emitter-dock-tab">
-        <section v-if="dockTab.id === 'emitters'" class="left-block">
+      <GeneratorDockPane class="generator-dock generator-left" title="浏览">
+        <nav class="generator-browser" aria-label="发射器工作区">
+          <div v-for="group in leftTabGroups" :key="group.id" class="generator-browser-group">
+            <h2>{{ group.label }}</h2>
+            <button v-for="tab in group.tabs" :key="tab.id" type="button" class="generator-browser-item"
+              :aria-current="activeWorkspace === tab.id ? 'true' : undefined" @click="selectGeneratorTab(tab.id)">
+              <SharedIcon :name="tab.icon" />
+              <span>{{ tab.label }}</span>
+              <span v-if="workspaceCounts[tab.id] !== undefined" class="generator-browser-count" aria-hidden="true">{{ workspaceCounts[tab.id] }}</span>
+            </button>
+          </div>
+        </nav>
+        <div :key="activeWorkspace" :data-dock-tab="`left-${activeWorkspace}`" class="emitter-dock-tab generator-browser-context">
+        <section v-if="['emitters', 'paths'].includes(activeWorkspace)" class="emitter-objects" aria-labelledby="emitter-objects-title">
+          <header class="emitter-objects-header">
+            <div class="emitter-objects-title">
+              <h2 id="emitter-objects-title">对象</h2>
+              <span class="generator-browser-count">{{ project.emitters.length }}</span>
+            </div>
+            <button v-if="!pathWorkspace" type="button" class="btn small icon-tool" title="增加发射器" aria-label="增加发射器" @click="addEmitter"><SharedIcon name="plus" /></button>
+          </header>
           <div class="emitter-list">
             <article
               v-for="(card, index) in project.emitters"
@@ -59,23 +67,23 @@
               @click="selectPathEmitter(card.id)"
             >
               <div class="card-main">
-                <button class="icon-btn emitter-toggle" @click.stop="card.enabled = !card.enabled">{{ card.enabled ? '●' : '○' }}</button>
+                <button type="button" class="icon-btn emitter-toggle" :aria-label="`启用 ${card.name}`" :title="card.enabled ? '停用发射器' : '启用发射器'" :aria-pressed="card.enabled" @click.stop="card.enabled = !card.enabled"><SharedIcon :name="card.enabled ? 'circle-dot' : 'square'" /></button>
                 <div>
-                  <input v-model="card.name" class="plain-input" aria-label="发射器名称" @click="selectPathEmitter(card.id)" />
+                  <input v-model="card.name" class="plain-input" aria-label="发射器名称" :title="card.name" @focus="card.id !== project.selectedEmitterId && selectPathEmitter(card.id)" @click.stop />
                   <div class="sub emitter-card-meta">
                     <span>{{ emitterTypeLabel(card.emitter.type) }}</span>
                     <span v-if="usesGpu(card)" class="chip">GPU</span>
                     <span v-if="!usesGpu(card) && duplicateEmitterSignCount(card)" class="duplicate-sign-badge">sign 重复</span>
                   </div>
                 </div>
-              </div>
-              <div class="row-actions">
                 <button class="icon-btn emitter-solo" :class="{ primary: soloEmitterId === card.id }" :aria-pressed="soloEmitterId === card.id"
                   :aria-label="`仅预览此发射器：${card.name}`" title="仅预览此发射器" @click.stop="soloEmitter(card)"><SharedIcon name="circle-dot" /></button>
-                <button class="icon-btn" :disabled="index === 0" @click.stop="moveEmitter(index, -1)">↑</button>
-                <button class="icon-btn" :disabled="index === project.emitters.length - 1" @click.stop="moveEmitter(index, 1)">↓</button>
-                <button class="icon-btn" @click.stop="cloneEmitter(card)">⧉</button>
-                <button class="icon-btn" :disabled="project.emitters.length <= 1" @click.stop="removeEmitter(card.id)">×</button>
+              </div>
+              <div v-if="!pathWorkspace && card.id === project.selectedEmitterId" class="row-actions">
+                <button class="icon-btn emitter-move-up" aria-label="上移" title="上移" :disabled="index === 0" @click.stop="moveEmitter(index, -1)"><SharedIcon name="chevron-right" /></button>
+                <button class="icon-btn emitter-move-down" aria-label="下移" title="下移" :disabled="index === project.emitters.length - 1" @click.stop="moveEmitter(index, 1)"><SharedIcon name="chevron-right" /></button>
+                <button class="icon-btn" aria-label="复制发射器" title="复制发射器" @click.stop="cloneEmitter(card)"><SharedIcon name="copy" /></button>
+                <button class="icon-btn" aria-label="删除发射器" title="删除发射器" :disabled="project.emitters.length <= 1" @click.stop="removeEmitter(card.id)"><SharedIcon name="trash" /></button>
               </div>
             </article>
             <section v-if="pathWorkspace && selectedEmitter" class="path-tree" tabindex="0" aria-label="路径锚点" @keydown="anchorShortcut">
@@ -92,7 +100,7 @@
         </section>
 
         <section
-          v-else-if="dockTab.id === 'queues'"
+          v-else-if="activeWorkspace === 'queues'"
           class="left-block path-command-panel"
           :class="{ 'path-command-panel-disabled': selectedPathTargetsAll }"
           :inert="selectedPathTargetsAll || undefined"
@@ -105,20 +113,21 @@
           <div v-if="selectedEmitter?.path.enabled" class="compatibility-note" role="status">
             {{ selectedPathTargetsAll ? '路径作用于所有粒子，原处理力配置已保留。' : '路径仅停用目标 Sign 的冲突命令，其他粒子的处理力仍可编辑。' }}
           </div>
-          <article
+          <button
             v-for="queue in project.commandQueues"
             :key="queue.id"
-            class="queue-card"
+            type="button" class="queue-card tree-path-row"
             :class="{ selected: queue.id === project.selectedQueueId }"
-            @click="project.selectedQueueId = queue.id"
+            :aria-pressed="queue.id === project.selectedQueueId"
+            @click="project.selectedQueueId = queue.id; layoutControls?.inspect()"
           >
-            <input v-model="queue.name" class="plain-input" @click.stop />
-            <div class="sub">标记：{{ queue.signs.length ? queue.signs.join(', ') : '全部' }}</div>
-          </article>
+            <strong>{{ queue.name }}</strong>
+            <span class="sub">标记：{{ queue.signs.length ? queue.signs.join(', ') : '全部' }}</span>
+          </button>
         </section>
 
         <section
-          v-else-if="dockTab.id === 'force_commands'"
+          v-else-if="activeWorkspace === 'force_commands'"
           class="left-block path-command-panel"
           :class="{ 'path-command-panel-disabled': selectedPathTargetsAll }"
           :inert="selectedPathTargetsAll || undefined"
@@ -132,12 +141,11 @@
             {{ selectedPathTargetsAll ? '路径作用于所有粒子，原处理力配置已保留。' : '路径仅停用目标 Sign 的冲突命令，其他粒子的处理力仍可编辑。' }}
           </div>
           <div class="sub">{{ enabledCParticleForceCount }} / {{ cparticleForceLimit }}</div>
-          <div class="compatibility-note">为 CParticle GPU compute 定义粒子处理力与 Selector。</div>
           <div v-if="!project.forceCommands.length" class="empty-state">当前没有 GPU 粒子处理力。</div>
-          <button v-for="command in project.forceCommands" :key="command.id" class="tree-path-row" :class="{ 'tree-point-row--active': activeForceCommandId === command.id }" @click="selectedForceCommandId = command.id">{{ command.label || command.force.type }}</button>
+          <button v-for="command in project.forceCommands" :key="command.id" type="button" class="tree-path-row" :aria-pressed="activeForceCommandId === command.id" :class="{ 'tree-point-row--active': activeForceCommandId === command.id }" @click="selectedForceCommandId = command.id; layoutControls?.inspect()">{{ command.label || command.force.type }}</button>
         </section>
 
-        <section v-else-if="dockTab.id === 'resources'" class="left-block">
+        <section v-else-if="activeWorkspace === 'resources'" class="left-block">
           <div class="panel-title-row compact">
             <span class="block-title">Force 资源声明</span>
             <button class="btn small" type="button" @click="addForceResourceFromSidebar">增加资源</button>
@@ -149,7 +157,7 @@
           <div v-if="!project.forceResources.length" class="empty-state">暂无 Force 资源。</div>
         </section>
 
-        <section v-else-if="dockTab.id === 'cparticle_masks'" class="left-block">
+        <section v-else-if="activeWorkspace === 'cparticle_masks'" class="left-block">
           <div class="panel-title-row compact">
             <span class="block-title">CParticle 标记与掩码</span>
             <div class="inline-actions">
@@ -164,22 +172,8 @@
           <div class="sub">commandMask：{{ project.commandMasks.length }}</div>
         </section>
 
-        <section v-else-if="dockTab.id === 'project'" class="left-block">
-          <div class="block-title">项目设置</div>
-          <div class="sub">{{ project.kotlin.className }}</div>
-        </section>
-
-        <section v-else-if="dockTab.id === 'tick'" class="left-block">
-          <div class="block-title">每 Tick 表达式</div>
-          <div class="sub">项目 / doTick</div>
-        </section>
-
-        <section v-else-if="dockTab.id === 'death'" class="left-block death-event-tree">
-          <div class="death-event-tree__heading">
-            <span class="workspace-kicker">LIFECYCLE EVENT</span>
-            <strong>死亡事件</strong>
-          </div>
-          <div class="sub">ParticleDeathCommand · 不与发射阶段混用</div>
+        <section v-else-if="activeWorkspace === 'death'" class="left-block death-event-tree">
+          <strong>重生阶段</strong>
           <article class="death-event-node death-event-node--root">
             <strong>根粒子</strong>
             <span class="sub">respawnCount = 0</span>
@@ -266,14 +260,21 @@
       <div class="panel-resizer panel-resizer--width" role="separator" tabindex="0" aria-label="调整编辑区宽度" aria-orientation="vertical"
         @pointerdown="startPanelResize('width', $event)" @keydown="resizePanelWithKey('width', $event)"></div>
 
-      <GeneratorDockPane class="generator-dock generator-right" :title="deathWorkspace ? '死亡事件编辑' : '编辑区'">
-        <template #actions>
-          <nav class="view-switch" :class="{ 'death-event-view-switch': deathWorkspace }" :aria-label="deathWorkspace ? '死亡事件视图' : '编辑视图'">
-            <button v-show="!deathWorkspace" class="btn small" :class="{ primary: !pathWorkspace }" @click="selectGeneratorTab('emitters')">发射器</button>
-            <button v-show="!deathWorkspace" class="btn small" :class="{ primary: pathWorkspace && !emitterMotionWorkspace }" @click="openPath(project.selectedEmitterId)">路径</button>
-            <span v-show="deathWorkspace" class="workspace-kicker">阶段与后继</span>
+      <GeneratorDockPane class="generator-dock generator-right" :title="inspectorTitle">
+        <section v-if="pathWorkspace" class="generator-path-window" :aria-label="pathWorkspaceTitle">
+          <nav class="path-workspace-switch" aria-label="路径类型">
+            <button type="button" class="btn small" :class="{ primary: !emitterMotionWorkspace }" :aria-pressed="!emitterMotionWorkspace"
+              @click="switchPathWorkspace(false)">粒子路径</button>
+            <button type="button" class="btn small" :class="{ primary: emitterMotionWorkspace }" :aria-pressed="emitterMotionWorkspace"
+              @click="switchPathWorkspace(true)">发射器运动预览</button>
           </nav>
-        </template>
+          <GeneratorPathInspector v-if="selectedEmitter" :key="`${selectedEmitter.id}:${emitterMotionWorkspace}`"
+            :emitter-motion="emitterMotionWorkspace" :project="project" :card="emitterMotionWorkspace ? motionInspectorCard : selectedEmitter"
+            :selection="pathSelection" :draft="pathDraft" :panel="pathPanel" :add-shortcut="anchorAddShortcut"
+            @add-point="addPathAnchor" @commit="commitPath" @replace="replacePath" @bind="commitPathBinding" @draft="updatePathDraft" @cancel="cancelPathDraft"
+            @select="pathSelection = $event" @preview="pathCandidate = $event" @panel="pathPanel = $event" />
+        </section>
+        <template v-else>
         <p v-if="selectedEmitter?.path.enabled && ['queues', 'force_commands'].includes(project.leftTab)" class="compatibility-note" role="status">{{ selectedPathTargetsAll ? '路径作用于所有粒子，原处理力配置已保留。' : '路径仅停用目标 Sign 的冲突命令，其他粒子的处理力仍可编辑。' }}</p>
         <div class="emitter-inspector-stack" :inert="selectedPathTargetsAll && ['queues', 'force_commands'].includes(project.leftTab)" :class="{ 'path-commands-disabled': selectedPathTargetsAll && ['queues', 'force_commands'].includes(project.leftTab) }">
         <template v-if="project.leftTab === 'queues' && selectedQueue">
@@ -301,23 +302,23 @@
               <div class="grid3">
                 <label class="field"><span>名称</span><input v-model="command.label" class="input" type="text" /></label>
                 <label class="field"><span>执行 Tick</span><NumericInput v-model="command.tick" :min="0" :step="1" integer /></label>
-                <label class="field"><span>类型</span><select v-model="command.type" class="input" @change="syncCommandType(command)"><option v-for="item in commandTypeOptions" :key="item.id" :value="item.id">{{ item.label }}</option></select></label>
+                <label class="field"><span>类型</span><CustomSelect v-model="command.type" class="input" @change="syncCommandType(command)"><option v-for="item in commandTypeOptions" :key="item.id" :value="item.id">{{ item.label }}</option></CustomSelect></label>
               </div>
               <div v-if="commandParamFields(command).length" class="command-param-grid">
                 <label v-for="field in commandParamFields(command)" :key="field.key" class="mini-field">
                   <span>{{ field.label }}</span>
-                  <select v-if="field.type === 'select'" v-model="command.params[field.key]" class="input">
+                  <CustomSelect v-if="field.type === 'select'" v-model="command.params[field.key]" class="input">
                     <option v-for="option in field.options" :key="option.value" :value="option.value">{{ option.label }}</option>
-                  </select>
-                  <select
+                  </CustomSelect>
+                  <CustomSelect
                     v-else-if="field.type === 'boolean'"
                     class="input"
                     :value="String(command.params[field.key])"
-                    @change="command.params[field.key] = $event.target.value === 'true'"
+                    @update:model-value="command.params[field.key] = $event === 'true'"
                   >
                     <option value="true">开启</option>
                     <option value="false">关闭</option>
-                  </select>
+                  </CustomSelect>
                   <NumericInput
                     v-else
                     v-model="command.params[field.key]"
@@ -349,8 +350,8 @@
             <label class="field"><span>类名</span><input v-model="project.kotlin.className" class="input" type="text" /></label>
             <label class="field"><span>包名</span><input v-model="project.kotlin.packageName" class="input" type="text" /></label>
             <label class="field"><span>预览 Tick</span><NumericInput v-model="project.previewTicks" :min="1" :max="2000" :step="1" integer /></label>
-            <label class="field"><span>映射</span><select v-model="project.kotlin.mapping" class="input"><option value="yarn">Yarn (Fabric)</option><option value="mojmap">Mojang / Mojmap</option></select></label>
-            <label class="field"><span>发射器运行模式</span><select v-model="project.rootLifecycle.mode" class="input" @change="restartPreviewAfterRootLifecycleChange"><option value="once">只运行一次</option><option value="interval">持续运行</option><option value="interval_n_tick">按总 Tick 运行</option></select></label>
+            <label class="field"><span>映射</span><CustomSelect v-model="project.kotlin.mapping" class="input"><option value="yarn">Yarn (Fabric)</option><option value="mojmap">Mojang / Mojmap</option></CustomSelect></label>
+            <label class="field"><span>发射器运行模式</span><CustomSelect v-model="project.rootLifecycle.mode" class="input" @change="restartPreviewAfterRootLifecycleChange"><option value="once">只运行一次</option><option value="interval">持续运行</option><option value="interval_n_tick">按总 Tick 运行</option></CustomSelect></label>
             <div class="grid2">
               <label class="field"><span>发射间隔 Tick</span><NumericInput v-model="project.rootLifecycle.intervalTick" :min="1" :step="1" integer /></label>
               <label class="field"><span>运行时长 Tick</span><NumericInput v-model="project.rootLifecycle.maxTick" :min="1" :step="1" integer /></label>
@@ -407,8 +408,8 @@
                 </summary>
                 <div v-if="item.automation.enabled" class="variable-automation-body">
                   <div class="grid2">
-                    <label class="field"><span>自变量</span><select v-model="item.automation.source" class="input"><option value="lifecycle">Emitter 生命周期</option><option value="variable">指定变量</option></select></label>
-                    <label v-if="item.automation.source === 'variable'" class="field"><span>来源变量</span><select v-model="item.automation.sourceVariable" class="input"><option value="">请选择</option><option v-for="source in automationSourceVariables(item)" :key="source.name" :value="source.name">{{ source.name }}</option></select></label>
+                    <label class="field"><span>自变量</span><CustomSelect v-model="item.automation.source" class="input"><option value="lifecycle">Emitter 生命周期</option><option value="variable">指定变量</option></CustomSelect></label>
+                    <label v-if="item.automation.source === 'variable'" class="field"><span>来源变量</span><CustomSelect v-model="item.automation.sourceVariable" class="input"><option value="">请选择</option><option v-for="source in automationSourceVariables(item)" :key="source.name" :value="source.name">{{ source.name }}</option></CustomSelect></label>
                   </div>
                   <div v-if="item.automation.source === 'variable'" class="grid2">
                     <label class="field"><span>来源最小值</span><NumericInput v-model="item.automation.sourceMin" /></label>
@@ -454,35 +455,30 @@
         </template>
 
         </div>
-        <div v-if="selectedEmitter" v-show="!pathWorkspace && project.leftTab === 'emitters'">
+        <div v-if="selectedEmitter && project.leftTab === 'emitters'" class="emitter-detail-islands">
+          <section class="editor-island emitter-detail-heading">
           <div class="panel-title-row">
-            <strong>发射器编辑</strong>
-            <span class="chip">{{ selectedEmitter.name }}</span>
+            <strong class="inspector-emitter-name" :title="selectedEmitter.name">{{ selectedEmitter.name }}</strong>
+            <span class="chip">{{ usesGpu(selectedEmitter) ? 'GPU' : 'CPU' }}</span>
           </div>
           <nav class="inspector-categories" aria-label="发射器属性分类">
-            <button v-for="tab in emitterPanels" :key="tab.id" class="btn small" :class="{ primary: emitterPanel === tab.id }" @click="emitterPanel = tab.id">{{ tab.label }}</button>
+            <button v-for="tab in emitterPanels" :key="tab.id" class="btn small" :class="{ primary: emitterPanel === tab.id }"
+              :aria-pressed="emitterPanel === tab.id" @click="emitterPanel = tab.id">{{ tab.label }}</button>
           </nav>
+          </section>
           <div class="emitter-dock-tab emitter-inspector-stack">
           <section v-if="['shape', 'emission', 'advanced'].includes(emitterPanel)" class="editor-section">
-            <div v-if="emitterPanel === 'shape'" class="grid3 base-param-grid">
+            <div v-if="emitterPanel === 'shape'" class="grid3">
               <label class="field"><span>发射器类型</span><CustomSelect v-model="selectedEmitter.emitter.type" class="input"><option v-for="type in emitterTypes" :key="type.id" :value="type.id">{{ type.label }}</option></CustomSelect></label>
-              <div class="particle-preview-field">
-                <BindableField :card="selectedEmitter" path="render.effectClass" label="Effect" value-type="none" input-type="text" :autocomplete-options="effectAutocompleteOptions" />
-                <button type="button" class="btn particle-preview-more" aria-label="预览 Effect" title="预览 Effect" aria-haspopup="dialog" @click="openParticlePreview('effect', selectedEmitter)"><SharedIcon name="ellipsis" /></button>
-              </div>
-              <div class="particle-preview-field">
-                <BindableField :card="selectedEmitter" path="render.textureSheet" label="RenderType" value-type="string" input-type="text" :autocomplete-options="renderTypeAutocompleteOptions" />
-                <button type="button" class="btn particle-preview-more" aria-label="预览 RenderType" title="预览 RenderType" aria-haspopup="dialog" @click="openParticlePreview('render', selectedEmitter)"><SharedIcon name="ellipsis" /></button>
-              </div>
             </div>
 
             <div v-if="emitterPanel === 'advanced'" class="gpu-parameter-panel">
               <span v-if="project.sharedGpuSpace.enabled" class="chip">纯 GPU · 共享空间</span>
               <label v-else class="check-row gpu-enable-control"><input v-model="selectedEmitter.useGPU" type="checkbox" />使用 CParticle (GPU)</label>
               <div v-if="usesGpu(selectedEmitter)" class="gpu-parameter-options">
-                <label class="field"><span>更新模式</span><select v-model="selectedEmitter.gpu.updateMode" class="input"><option value="static">STATIC</option><option value="dynamic">DYNAMIC</option></select></label>
+                <label class="field"><span>更新模式</span><CustomSelect v-model="selectedEmitter.gpu.updateMode" class="input"><option value="static">STATIC</option><option value="dynamic">DYNAMIC</option></CustomSelect></label>
                 <label class="field"><span>随机种子</span><NumericInput v-model="selectedEmitter.gpu.randomSeed" :step="1" integer placeholder="自动" /></label>
-                <label class="field"><span>sign 逻辑标签</span><select v-model="selectedEmitter.gpu.signRef" class="input"><option value="">未设置</option><option v-for="sign in project.signs" :key="sign.id" :value="sign.id">{{ sign.name }} = {{ sign.value }}</option></select></label>
+                <label class="field"><span>sign 逻辑标签</span><CustomSelect v-model="selectedEmitter.gpu.signRef" class="input"><option value="">未设置</option><option v-for="sign in project.signs" :key="sign.id" :value="sign.id">{{ sign.name }} = {{ sign.value }}</option></CustomSelect></label>
                 <label class="field"><span>metadataFlags</span><NumericInput v-model="selectedEmitter.gpu.metadataFlags" :step="1" integer /></label>
                 <label class="field"><span>charge</span><NumericInput v-model="selectedEmitter.gpu.charge" placeholder="留空 = Float.NaN" /></label>
                 <label class="field"><span>粒子物理半径（Lennard-Jones）</span><NumericInput v-model="selectedEmitter.gpu.radius" :min="0" /></label>
@@ -512,7 +508,7 @@
             <div v-if="emitterPanel === 'emission'" class="grid3">
               <label class="field" title="相对于父发射器生命周期，包含该 Tick"><span>生效起点 Tick（含）</span><NumericInput v-model="selectedEmitter.emission.startTick" :min="0" :step="1" integer @commit="restartPreviewAfterEmissionChange(selectedEmitter)" /></label>
               <label class="field" title="相对于父发射器生命周期，包含该 Tick；-1 表示不限制"><span>生效终点 Tick（-1=不限）</span><NumericInput v-model="selectedEmitter.emission.endTick" :min="-1" :step="1" integer @commit="restartPreviewAfterEmissionChange(selectedEmitter)" /></label>
-              <label class="field"><span>发射模式</span><select v-model="selectedEmitter.emission.mode" class="input" @change="restartPreviewAfterEmissionChange(selectedEmitter)"><option value="continuous">连续 / 每 Tick</option><option value="burst">脉冲 / 按间隔</option><option value="once">单次 / 仅一次</option></select></label>
+              <label class="field"><span>发射模式</span><CustomSelect v-model="selectedEmitter.emission.mode" class="input" @change="restartPreviewAfterEmissionChange(selectedEmitter)"><option value="continuous">连续 / 每 Tick</option><option value="burst">脉冲 / 按间隔</option><option value="once">单次 / 仅一次</option></CustomSelect></label>
               <label v-if="selectedEmitter.emission.mode === 'burst'" class="field"><span>脉冲间隔 Tick</span><NumericInput v-model="selectedEmitter.emission.burstInterval" :min="1" :step="1" integer @commit="restartPreviewAfterEmissionChange(selectedEmitter)" /></label>
             </div>
           </section>
@@ -524,7 +520,15 @@
               <BindableField :card="selectedEmitter" path="particle.lifeMin" label="最短寿命 Tick" value-type="int" min="1" step="1" />
               <BindableField :card="selectedEmitter" path="particle.lifeMax" label="最长寿命 Tick" value-type="int" min="1" step="1" />
             </div>
-            <div v-if="emitterPanel === 'appearance'" class="grid4">
+            <div v-if="emitterPanel === 'appearance'" class="grid3 base-param-grid">
+              <div class="particle-preview-field">
+                <BindableField :card="selectedEmitter" path="render.effectClass" label="Effect" value-type="none" input-type="text" :autocomplete-options="effectAutocompleteOptions" />
+                <button type="button" class="btn particle-preview-more" aria-label="预览 Effect" title="预览 Effect" aria-haspopup="dialog" @click="openParticlePreview('effect', selectedEmitter)"><SharedIcon name="ellipsis" /></button>
+              </div>
+              <div class="particle-preview-field">
+                <BindableField :card="selectedEmitter" path="render.textureSheet" label="RenderType" value-type="string" input-type="text" :autocomplete-options="renderTypeAutocompleteOptions" />
+                <button type="button" class="btn particle-preview-more" aria-label="预览 RenderType" title="预览 RenderType" aria-haspopup="dialog" @click="openParticlePreview('render', selectedEmitter)"><SharedIcon name="ellipsis" /></button>
+              </div>
               <BindableField :card="selectedEmitter" path="particle.visibleRange" label="可见距离" value-type="float" min="1" step="1" />
             </div>
             <div v-if="emitterPanel === 'appearance'" class="grid3">
@@ -547,7 +551,7 @@
             <div v-if="emitterPanel === 'motion'" class="grid3">
               <BindableField :card="selectedEmitter" path="particle.speedMin" label="最小速度" min="0" step="0.01" />
               <BindableField :card="selectedEmitter" path="particle.speedMax" label="最大速度" min="0" step="0.01" />
-              <label class="field"><span>速度模式</span><select v-model="selectedEmitter.particle.velocityMode" class="input"><option value="fixed">固定方向</option><option value="spawn_relative">从发射点向外</option><option value="spawn_inward">从发射点朝内</option></select></label>
+              <label class="field"><span>速度模式</span><CustomSelect v-model="selectedEmitter.particle.velocityMode" class="input"><option value="fixed">固定方向</option><option value="spawn_relative">从发射点向外</option><option value="spawn_inward">从发射点朝内</option></CustomSelect></label>
             </div>
           </section>
 
@@ -555,7 +559,7 @@
             <div class="section-title">物理</div>
             <div class="grid3 physics-grid">
               <BindableField v-if="!usesGpu(selectedEmitter)" :card="selectedEmitter" path="physics.gravity" label="重力强度（0=关闭）" min="0" step="0.01" />
-              <label class="field"><span>{{ usesGpu(selectedEmitter) ? 'GPU 方块碰撞' : '粒子物理碰撞' }}</span><select v-model="selectedEmitter.physics.collision" class="input"><option :value="false">关闭</option><option :value="true">开启</option></select></label>
+              <label class="field"><span>{{ usesGpu(selectedEmitter) ? 'GPU 方块碰撞' : '粒子物理碰撞' }}</span><CustomSelect :model-value="String(selectedEmitter.physics.collision)" class="input" @update:model-value="selectedEmitter.physics.collision = $event === 'true'"><option value="false">关闭</option><option value="true">开启</option></CustomSelect></label>
               <label v-if="!usesGpu(selectedEmitter)" class="field">
                 <span>粒子碰撞目标</span>
                 <input
@@ -569,8 +573,8 @@
               </label>
             </div>
             <div v-if="usesGpu(selectedEmitter)" class="compatibility-note">GPU 碰撞写入 ControlableCParticleData.blockCollision；碰撞目标仅用于 CPU 粒子的 sign 筛选。CParticle 运动使用独立的 Force Commands。</div>
-            <GeneratorCollisionBlocks v-model="project.previewCollisionBlocks" />
           </section>
+          <GeneratorCollisionBlocks v-if="emitterPanel === 'motion'" v-model="project.previewCollisionBlocks" />
 
           <section v-if="emitterPanel === 'appearance'" class="editor-section appearance-pose">
             <div class="section-title">渲染与姿态</div>
@@ -621,29 +625,16 @@
                 <label class="check-row"><input v-model="selectedEmitter.curves.size.syncAxes" type="checkbox" />大小同步</label>
                 <label v-if="!usesGpu(selectedEmitter)" class="check-row"><input v-model="selectedEmitter.curves.rotation.syncAxes" type="checkbox" />旋转同步</label>
               </div>
-              <label class="field"><span>曲线通道</span><select class="input" :value="activeCurveChannel.id" @change="curveChannel = $event.target.value"><option v-for="channel in curveChannels" :key="channel.id" :value="channel.id">{{ channel.title }}</option></select></label>
+              <label class="field"><span>曲线通道</span><CustomSelect class="input" :model-value="activeCurveChannel.id" @update:model-value="curveChannel = $event"><option v-for="channel in curveChannels" :key="channel.id" :value="channel.id">{{ channel.title }}</option></CustomSelect></label>
               <LifecycleCurveEditor :key="`${selectedEmitter.id}/${activeCurveChannel.id}`" v-bind="activeCurveChannel" toggleable />
             </div>
           </section>
           </div>
         </div>
 
-        <div v-else class="empty-state">选择发射器或粒子处理力。</div>
+        <div v-else-if="project.leftTab === 'emitters'" class="empty-state">暂无发射器。</div>
+        </template>
       </GeneratorDockPane>
-      <section class="generator-path-window emitter-dock-tab" :class="{ 'generator-motion-window': emitterMotionWorkspace }"
-        data-dock-tab="emitter-motion" data-dock-title="路径工作区" :aria-label="pathWorkspaceTitle">
-        <nav class="path-workspace-switch" aria-label="路径工作区">
-          <button type="button" class="btn small" :class="{ primary: pathWorkspace && !emitterMotionWorkspace }" :aria-pressed="pathWorkspace && !emitterMotionWorkspace"
-            @click="switchPathWorkspace(false)">粒子路径</button>
-          <button type="button" class="btn small" :class="{ primary: emitterMotionWorkspace }" :aria-pressed="emitterMotionWorkspace"
-            @click="switchPathWorkspace(true)">发射器运动预览</button>
-        </nav>
-        <GeneratorPathInspector v-if="pathWorkspace && selectedEmitter" :key="`${selectedEmitter.id}:${emitterMotionWorkspace}`"
-          :emitter-motion="emitterMotionWorkspace" :project="project" :card="emitterMotionWorkspace ? motionInspectorCard : selectedEmitter"
-          :selection="pathSelection" :draft="pathDraft" :panel="pathPanel" :add-shortcut="anchorAddShortcut"
-          @add-point="addPathAnchor" @commit="commitPath" @replace="replacePath" @bind="commitPathBinding" @draft="updatePathDraft" @cancel="cancelPathDraft"
-          @select="pathSelection = $event" @preview="pathCandidate = $event" @panel="pathPanel = $event" />
-      </section>
     </main>
 
     <section v-show="project.pageMode !== 'editor'" class="generator-code-page">
@@ -667,6 +658,8 @@
       :message="settingsMessage"
       :message-is-error="settingsMessageIsError"
       @close="closeGeneratorSettings"
+      @reset-layout="layoutControls?.requestReset()"
+      @reset-project="requestProjectReset"
       @lifecycle-change="restartPreviewAfterRootLifecycleChange"
       @open-hotkeys="openGeneratorHotkeys"
       @export-settings="exportGeneratorSettings"
@@ -838,6 +831,7 @@ try {
   objectWidth.value = clampNumber(layout.objectWidth, 200, 600, 260);
 } catch { /* 损坏的布局不会影响项目。 */ }
 let tickTimer = 0;
+let disposed = false;
 let panelResize = null;
 let historyTimer = 0;
 let indexedSaveTimer = 0;
@@ -854,7 +848,6 @@ const emitterMotionWorkspace = ref(false);
 const pathWorkspaceTitle = computed(() => !pathWorkspace.value ? '路径工作区' : emitterMotionWorkspace.value ? '发射器运动预览' : '粒子路径');
 const editablePath = computed(() => emitterMotionWorkspace.value ? selectedEmitter.value?.previewMotion : selectedEmitter.value?.path);
 const motionInspectorCard = computed(() => ({ id: selectedEmitter.value.id, name: selectedEmitter.value.name, path: editablePath.value }));
-const deathWorkspace = computed(() => project.value.leftTab === 'death' && !pathWorkspace.value);
 const emitterPanel = ref('emission');
 const selectedForceCommandId = ref('');
 const activeForceCommandId = computed(() => project.value.forceCommands.find((c) => c.id === selectedForceCommandId.value)?.id
@@ -863,6 +856,17 @@ const emitterPanels = [
   { id: 'emission', label: '发射' }, { id: 'shape', label: '形状' }, { id: 'motion', label: '运动' },
   { id: 'appearance', label: '外观' }, { id: 'curves', label: '生命周期' }, { id: 'advanced', label: '高级' }
 ];
+const activeWorkspace = computed(() => pathWorkspace.value ? 'paths' : project.value.leftTab);
+const inspectorTitle = computed(() => activeWorkspace.value === 'emitters' ? '发射器检查器'
+  : pathWorkspace.value ? pathWorkspaceTitle.value
+    : leftTabGroups.flatMap(group => group.tabs).find(tab => tab.id === activeWorkspace.value)?.label || '检查器');
+const workspaceCounts = computed(() => ({
+  emitters: project.value.emitters.length,
+  queues: project.value.commandQueues.length,
+  force_commands: project.value.forceCommands.length,
+  death: project.value.deathRespawn.enabled ? project.value.deathRespawn.stages.length : 0,
+  resources: project.value.forceResources.length,
+}));
 const pathContext = ref(false);
 const pathPanel = ref('path');
 const selectedPathTargetsAll = computed(() => selectedEmitter.value?.path.enabled
@@ -1143,24 +1147,30 @@ function isPathCommandLocked(id) {
 
 const leftTabGroups = [
   {
-    id: 'particle_commands',
-    label: '粒子与命令',
+    id: 'emitters',
+    label: '发射器',
     tabs: [
-      { id: 'emitters', label: '发射器' },
-      { id: 'paths', label: '粒子路径' },
-      { id: 'queues', label: 'CPU 粒子处理力' },
-      { id: 'force_commands', label: 'GPU 粒子处理力' },
-      { id: 'death', label: '死亡事件' }
+      { id: 'emitters', label: '发射器列表', icon: 'circle-dot' },
+      { id: 'paths', label: '路径与运动', icon: 'spline' },
     ]
   },
   {
-    id: 'project_declarations',
-    label: '项目声明与变量',
+    id: 'simulation',
+    label: '模拟',
     tabs: [
-      { id: 'resources', label: '资源声明' },
-      { id: 'cparticle_masks', label: 'CParticle 掩码' },
-      { id: 'tick', label: '每 Tick' },
-      { id: 'project', label: '项目与变量' }
+      { id: 'queues', label: 'CPU 粒子处理力', icon: 'waypoints' },
+      { id: 'force_commands', label: 'GPU 粒子处理力', icon: 'waypoints' },
+      { id: 'death', label: '死亡与重生', icon: 'repeat' }
+    ]
+  },
+  {
+    id: 'project',
+    label: '项目',
+    tabs: [
+      { id: 'project', label: '项目与变量', icon: 'settings-2' },
+      { id: 'tick', label: '每 Tick 行为', icon: 'file-code' },
+      { id: 'resources', label: 'Force 资源', icon: 'folder' },
+      { id: 'cparticle_masks', label: 'CParticle 标记与掩码', icon: 'square' }
     ]
   },
 ];
@@ -1604,10 +1614,12 @@ const MinecraftAutocomplete = defineComponent({
         selectionStart.value = item.value.length;
         selectionEnd.value = item.value.length;
       } else {
+        const value = String(props.modelValue ?? '').trim();
+        const isNumber = value !== '' && Number.isFinite(Number(value));
         const next = applyGeneratorExpressionCompletion(
           props.modelValue,
-          selectionStart.value,
-          selectionEnd.value,
+          isNumber ? 0 : selectionStart.value,
+          isNumber ? String(props.modelValue).length : selectionEnd.value,
           item
         );
         emit('update:modelValue', next.value);
@@ -2001,24 +2013,15 @@ const EmitterSpecificFields = defineComponent({
       const type = props.card.emitter.type;
       if (type === 'points_builder') {
         const pointCount = pointsBuilderCount(props.card);
-        return h('div', { class: 'field-pack builder-link' }, [
-          h('div', { class: 'panel-title-row compact' }, [
-            h('span', { class: 'section-title' }, 'PointsBuilder'),
-            h('span', { class: 'chip' }, `点数：${pointCount}`)
-          ]),
-          h('div', { class: 'kv-list' }, [
-            h('div', { class: 'kv-row display-row' }, [
-              h('div', { class: 'builder-actions' }, [
-                h('button', {
-                  class: 'btn small primary',
-                  type: 'button',
-                  onClick: () => openEmitterPointsBuilder(props.card)
-                }, '编辑 PointsBuilder')
-              ])
-            ]),
-            h('div', { class: 'kv-row display-row' }, [
-              h('div', { class: 'builder-meta' }, `节点 ${pointsBuilderNodeCount(props.card)} / 预览点 ${pointCount}`)
-            ])
+        return h('div', { class: 'field builder-link' }, [
+          h('span', 'PointsBuilder'),
+          h('div', { class: 'builder-actions' }, [
+            h('button', {
+              class: 'btn small primary',
+              type: 'button',
+              onClick: () => openEmitterPointsBuilder(props.card)
+            }, '编辑 PointsBuilder'),
+            h('span', { class: 'sub' }, `节点 ${pointsBuilderNodeCount(props.card)} / 预览点 ${pointCount}`)
           ])
         ]);
       }
@@ -2678,7 +2681,9 @@ onBeforeUnmount(() => { disposeAppThemeWatch(); disposeAppThemeApplied(); });
 
 onMounted(async () => {
   await consumeShellRouteState();
+  if (disposed) return;
   await hydrateCurrentProjectTextures();
+  if (disposed) return;
   previewRuntime.seek(project.value, 0);
   syncPreviewFrame();
   refreshShellCustomSelects();
@@ -2711,6 +2716,7 @@ function startTickTimer() {
 
 onBeforeUnmount(() => {
   projectLoadToken += 1;
+  disposed = true;
   pathViewport?.dispose();
   collisionViewport?.dispose();
   motionViewport?.dispose();
@@ -3486,6 +3492,13 @@ function downloadJsonInBrowser() {
   URL.revokeObjectURL(url);
 }
 
+const layoutControls = ref(null);
+function requestProjectReset() {
+  if (!window.confirm('重置当前发射器项目？现有发射器和项目设置将被默认配置替换。')) return;
+  resetProject();
+  closeGeneratorSettings();
+}
+
 function resetProject() {
   textureHydrationGeneration += 1;
   project.value = createGeneratorProject();
@@ -3552,13 +3565,14 @@ function removeSelectedEmitter() {
 }
 
 function selectGeneratorTab(tabId) {
-  if (tabId === 'paths' || tabId === 'emitter-motion') {
-    project.value.pageMode = 'editor';
-    if (!pathWorkspace.value) switchPathWorkspace(false);
-    return;
+  project.value.pageMode = 'editor';
+  if (tabId === 'paths') {
+    switchPathWorkspace(emitterMotionWorkspace.value);
+  } else if (pathWorkspace.value || project.value.leftTab !== tabId) {
+    closePathWorkspace();
+    project.value.leftTab = tabId;
   }
-  closePathWorkspace();
-  project.value.leftTab = tabId;
+  layoutControls.value?.inspect();
 }
 
 function toggleGeneratorSettings() {
@@ -3649,6 +3663,7 @@ function resetAllHotkeys() {
 }
 
 function handleGeneratorHotkey(event) {
+  if (event.target instanceof Element && event.target.closest('[data-project-workspace-controls]')) return;
   if (particlePreview.value) return;
   if (pathTransaction && event.key === 'Escape') {
     event.preventDefault();
@@ -4071,9 +4086,9 @@ function normalizeVector(vector) {
 }
 
 .generator-page {
-  --generator-page-bg: rgba(2, 8, 23, 0.22);
-  --generator-text: #e2e8f0;
-  --input-bg: rgba(15, 23, 42, 0.7);
+  --generator-page-bg: var(--bg);
+  --generator-text: var(--text);
+  --generator-input-bg: var(--glass-sunken, var(--input-bg));
   height: var(--app-vh);
   min-height: 0;
   display: grid;
@@ -4090,43 +4105,14 @@ function normalizeVector(vector) {
   box-sizing: border-box;
 }
 
-.generator-page[data-theme='light-1'] {
-  --bg-panel: #f7f8fa;
-  --bg-panel-strong: #eef1f4;
-  --bg-soft: #eef2f5;
-  --border: rgba(79, 93, 109, 0.12);
-  --text-soft: rgba(92, 103, 118, 0.64);
-  --brand: #70879b;
-  --brand-2: #a07f52;
-  --scrim: rgba(38, 50, 66, 0.38);
-  --generator-page-bg: #edf1f4;
-  --generator-text: rgba(34, 42, 52, 0.92);
-  --input-bg: rgba(255, 255, 255, 0.85);
-  color-scheme: light;
-}
-
-/*
- * Glass variants: the tokens themselves live in the shared
- * editors/assets/shared/css/glass-theme.css (linked from index.html). These
- * scoped rules only bridge the generator page's own variable names onto them —
- * scoped selectors carry a [data-v-*] attribute and would otherwise outrank the
- * shared sheet, including for the page backdrop.
- */
-.generator-page[data-theme^='glass-'] {
-  --generator-text: var(--text);
-  --generator-page-bg:
-    radial-gradient(1250px 900px at 10% -10%, color-mix(in srgb, var(--glass-hue) 40%, transparent), transparent 60%),
-    radial-gradient(1050px 820px at 90% 2%, color-mix(in srgb, var(--glass-hue-2) 32%, transparent), transparent 58%),
-    radial-gradient(950px 760px at 46% 112%, color-mix(in srgb, var(--glass-hue) 24%, transparent), transparent 62%),
-    var(--glass-base);
+.generator-page:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) {
   --bg-panel: var(--panel);
   --bg-panel-strong: var(--panel2);
   --bg-soft: var(--card2);
   --border: var(--line);
   --text-soft: var(--muted);
   --brand: var(--accent);
-  --brand-2: var(--ok);
-  --input-bg: var(--glass-sunken);
+  --brand-2: var(--accent);
   background-repeat: no-repeat;
 }
 
@@ -4140,9 +4126,9 @@ function normalizeVector(vector) {
   padding: 8px 10px;
   font-size: 13px;
   line-height: 1.25;
-  background: var(--input-bg);
-  border-color: var(--border);
-  color: inherit;
+  background: var(--generator-input-bg);
+  border-color: var(--control-border, var(--line2));
+  color: var(--text);
 }
 
 .generator-page input[type='checkbox'],
@@ -4163,9 +4149,9 @@ function normalizeVector(vector) {
   padding: 8px 10px;
   font-size: 13px;
   line-height: 1.25;
-  background: var(--input-bg);
-  border-color: var(--border);
-  color: inherit;
+  background: var(--generator-input-bg);
+  border-color: var(--control-border, var(--line2));
+  color: var(--text);
 }
 
 .generator-page :deep(.cp-select) {
@@ -4175,7 +4161,7 @@ function normalizeVector(vector) {
 .generator-page :deep(.cp-select-trigger) {
   height: 40px;
   min-height: 40px;
-  border-radius: var(--radius2, 12px);
+  border-radius: var(--radius3);
   font-size: 13px;
 }
 
@@ -4225,8 +4211,7 @@ function normalizeVector(vector) {
   font-size: 18px;
 }
 
-.generator-context-label,
-.workspace-kicker {
+.generator-context-label {
   color: var(--accent);
   font-size: 10px;
   font-weight: 700;
@@ -4237,27 +4222,6 @@ function normalizeVector(vector) {
 
 .generator-context-label {
   margin-bottom: 3px;
-}
-
-.generator-topbar--death {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 12%, transparent);
-}
-
-.generator-page--death-workspace .generator-right {
-  border-inline-start: 2px solid color-mix(in srgb, var(--accent) 55%, var(--border));
-}
-
-.generator-brand p {
-  margin: 3px 0 0;
-  color: var(--text-soft);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-
-.generator-brand code {
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 .generator-actions {
@@ -4461,8 +4425,9 @@ function normalizeVector(vector) {
 }
 
 .left-tabs button.active {
-  border-color: rgba(56, 189, 248, 0.58);
-  background: rgba(56, 189, 248, 0.14);
+  border-color: var(--accent);
+  background: var(--selection-fill, var(--card2));
+  color: var(--accent-text, var(--text));
 }
 
 .emitter-list,
@@ -4575,18 +4540,18 @@ function normalizeVector(vector) {
 
 .compatibility-note {
   padding: 8px 10px;
-  border-left: 3px solid #d6a94b;
+  border-left: 3px solid var(--warning);
   border-radius: var(--radius3, 10px);
-  color: var(--text-soft);
-  background: rgb(214 169 75 / 10%);
+  color: var(--text);
+  background: color-mix(in srgb, var(--warning) 8%, var(--card));
   font-size: 12px;
   line-height: 1.5;
 }
 
 .compatibility-note--error {
-  border-left-color: #dc5f6d;
-  color: #ffb1ba;
-  background: rgb(220 95 109 / 12%);
+  border-left-color: var(--danger-border, var(--danger));
+  color: var(--danger-text, var(--danger));
+  background: var(--danger-wash, var(--card));
 }
 
 .row-actions {
@@ -4677,10 +4642,10 @@ function normalizeVector(vector) {
 }
 
 .duplicate-sign-badge {
-  border: 1px solid rgba(251, 146, 60, 0.72);
+  border: 1px solid var(--warning);
   border-radius: var(--radius3, 10px);
-  background: rgba(251, 146, 60, 0.14);
-  color: #fdba74;
+  background: var(--card);
+  color: var(--warning);
   padding: 1px 4px;
   font-size: 10px;
   font-weight: 700;
@@ -4715,12 +4680,11 @@ function normalizeVector(vector) {
 }
 
 .duplicate-sign-field :deep(.input) {
-  border-color: rgba(251, 146, 60, 0.86);
-  box-shadow: 0 0 0 1px rgba(251, 146, 60, 0.2);
+  border-color: var(--warning);
 }
 
 .duplicate-sign-message {
-  color: #fdba74;
+  color: var(--warning);
   font-size: 11px;
   line-height: 1.3;
 }
@@ -4811,19 +4775,21 @@ function normalizeVector(vector) {
 
 .generator-page :deep(.mc-autocomplete--invalid > .input),
 .generator-page :deep(.mc-autocomplete > .input.invalid) {
-  border-color: rgba(255, 112, 130, 0.92);
-  box-shadow: 0 0 0 1px rgba(255, 112, 130, 0.22);
+  border-color: var(--danger-border, var(--danger));
 }
 
 .generator-page :deep(.binding-validation) {
   margin-top: 4px;
-  color: #ff9da9;
+  color: var(--danger-text, var(--danger));
   font-size: 11px;
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
-:global(.generator-autocomplete-listbox.mc-suggestions) {
+:global(body .generator-autocomplete-listbox.mc-suggestions) {
+  --suggestion-surface: var(--solid, #171d23);
+  --suggestion-text: var(--text, #ecf0f5);
+  --suggestion-detail: color-mix(in srgb, var(--suggestion-text) 60%, var(--muted, #bac3ce));
   position: fixed;
   z-index: 100000;
   max-width: calc(100vw - 16px);
@@ -4831,9 +4797,10 @@ function normalizeVector(vector) {
   overflow-y: auto;
   border: 1px solid var(--line2, rgba(255, 255, 255, 0.14));
   border-radius: var(--radius2, 10px);
-  background: var(--panel, #171d23);
-  color: var(--text, #ecf0f5);
-  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.48);
+  background: var(--suggestion-surface);
+  color: var(--suggestion-text);
+  backdrop-filter: none;
+  box-shadow: var(--elev-2, 0 16px 36px rgba(0, 0, 0, 0.38));
   padding: 3px;
   font-family: inherit;
 }
@@ -4850,7 +4817,7 @@ function normalizeVector(vector) {
   border: 0;
   border-radius: var(--radius3, 10px);
   background: transparent;
-  color: #f8fafc;
+  color: inherit;
   font: inherit;
   font-size: 12px;
   text-align: left;
@@ -4863,8 +4830,8 @@ function normalizeVector(vector) {
 
 :global(.generator-autocomplete-listbox .mc-suggestion.active),
 :global(.generator-autocomplete-listbox .mc-suggestion:hover) {
-  background: rgba(85, 170, 255, 0.42);
-  color: #ffffff;
+  background: color-mix(in srgb, var(--accent, #58acf0) 14%, var(--suggestion-surface));
+  box-shadow: inset 2px 0 var(--accent, #58acf0);
 }
 
 :global(.generator-autocomplete-listbox .mc-suggestion-main),
@@ -4885,38 +4852,14 @@ function normalizeVector(vector) {
 }
 
 :global(.generator-autocomplete-listbox .mc-suggestion-kind) {
-  color: rgba(142, 231, 239, 0.82);
+  color: var(--suggestion-detail);
+  font-weight: 600;
   font-size: 10px;
 }
 
 :global(.generator-autocomplete-listbox .mc-suggestion-label) {
-  color: rgba(226, 232, 240, 0.58);
+  color: var(--suggestion-detail);
   font-size: 11px;
-}
-
-:global(html[data-generator-theme='light-1'] .generator-autocomplete-listbox.mc-suggestions) {
-  border-color: rgba(79, 93, 109, 0.18);
-  background: #fbfcfd;
-  color: rgba(34, 42, 52, 0.92);
-  box-shadow: 0 16px 36px rgba(38, 50, 66, 0.14);
-}
-
-:global(html[data-generator-theme='light-1'] .generator-autocomplete-listbox .mc-suggestion) {
-  color: rgba(34, 42, 52, 0.92);
-}
-
-:global(html[data-generator-theme='light-1'] .generator-autocomplete-listbox .mc-suggestion.active),
-:global(html[data-generator-theme='light-1'] .generator-autocomplete-listbox .mc-suggestion:hover) {
-  background: rgba(112, 135, 155, 0.18);
-  color: rgba(34, 42, 52, 0.92);
-}
-
-:global(html[data-generator-theme='light-1'] .generator-autocomplete-listbox .mc-suggestion-kind) {
-  color: #70879b;
-}
-
-:global(html[data-generator-theme='light-1'] .generator-autocomplete-listbox .mc-suggestion-label) {
-  color: rgba(92, 103, 118, 0.68);
 }
 
 .generator-page :deep(.bindable-vector-row) {
@@ -5159,10 +5102,10 @@ function normalizeVector(vector) {
   width: min(360px, calc(100% - 28px));
   max-height: 35%;
   overflow: auto;
-  border: 1px solid rgba(244, 63, 94, 0.42);
+  border: 1px solid var(--danger-border, var(--danger));
   border-radius: var(--radius2, 12px);
-  background: rgba(69, 10, 10, 0.86);
-  color: #fee2e2;
+  background: var(--danger-wash, var(--solid, var(--card)));
+  color: var(--danger-text, var(--danger));
   padding: 9px 10px;
   font-size: 12px;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.32);
@@ -5185,10 +5128,10 @@ function normalizeVector(vector) {
   width: min(360px, calc(100% - 28px));
   max-height: 35%;
   overflow: auto;
-  border: 1px solid rgba(148, 163, 184, 0.42);
+  border: 1px solid var(--warning);
   border-radius: var(--radius2, 12px);
-  background: rgba(15, 23, 42, 0.86);
-  color: #e2e8f0;
+  background: var(--solid, var(--card));
+  color: var(--text);
   padding: 9px 10px;
   font-size: 12px;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.24);
@@ -5242,53 +5185,12 @@ function normalizeVector(vector) {
   white-space: pre;
 }
 
-.kotlin-output :deep(.tok-kw) {
-  color: #ffc37a;
-}
-
-.kotlin-output :deep(.tok-str) {
-  color: #8fe3c0;
-}
-
-.kotlin-output :deep(.tok-com) {
-  color: #8da0bd;
-}
-
-.kotlin-output :deep(.tok-num) {
-  color: #9ac6ff;
-}
-
-.kotlin-output :deep(.tok-fn) {
-  color: #ff9ccd;
-}
-
-.kotlin-output :deep(.tok-type) {
-  color: #90e1ff;
-}
-
-.generator-page[data-theme='light-1'] .kotlin-output :deep(.tok-kw) {
-  color: #7c6147;
-}
-
-.generator-page[data-theme='light-1'] .kotlin-output :deep(.tok-str) {
-  color: #5f7868;
-}
-
-.generator-page[data-theme='light-1'] .kotlin-output :deep(.tok-com) {
-  color: #7c8793;
-}
-
-.generator-page[data-theme='light-1'] .kotlin-output :deep(.tok-num) {
-  color: #6c7f90;
-}
-
-.generator-page[data-theme='light-1'] .kotlin-output :deep(.tok-fn) {
-  color: #96655d;
-}
-
-.generator-page[data-theme='light-1'] .kotlin-output :deep(.tok-type) {
-  color: #6e817a;
-}
+.kotlin-output :deep(.tok-kw) { color: var(--code-kw, var(--text)); }
+.kotlin-output :deep(.tok-str) { color: var(--code-str, var(--text)); }
+.kotlin-output :deep(.tok-com) { color: var(--code-com, var(--muted)); }
+.kotlin-output :deep(.tok-num) { color: var(--code-num, var(--text)); }
+.kotlin-output :deep(.tok-fn) { color: var(--code-fn, var(--text)); }
+.kotlin-output :deep(.tok-type) { color: var(--code-type, var(--text)); }
 
 .code-textarea {
   min-height: 180px;
@@ -5299,12 +5201,8 @@ function normalizeVector(vector) {
   min-height: 84px;
 }
 
-.danger {
-  color: #fca5a5;
-}
-
 @media (max-width: 1180px) {
-  .generator-page {
+  .generator-page:not(.coo-dock-enabled) {
     height: auto;
     min-height: var(--app-vh);
     grid-template-rows: auto;
@@ -5460,11 +5358,6 @@ function normalizeVector(vector) {
 .panel-resizer--objects { grid-column: 2; grid-row: 1; width: 16px; cursor: col-resize; }
 .panel-resizer--width { grid-column: 4; grid-row: 1; width: 16px; cursor: col-resize; }
 .panel-resizer:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.generator-brand p { display: none; }
-.context-navigation { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; font-size: 12px; }
-.context-navigation .btn { padding: 4px 6px; min-height: 30px; font-size: 12px; white-space: normal; }
-.view-switch { display: inline-flex; align-items: center; gap: 4px; margin-right: auto; }
-.view-switch .btn { min-width: 72px; }
 .preview-title { justify-content: flex-end; }
 .preview-chips { justify-content: flex-end; gap: 6px; flex-wrap: nowrap; }
 .preview-chips .btn { min-height: 32px; white-space: nowrap; }
@@ -5531,6 +5424,14 @@ function normalizeVector(vector) {
 .base-param-grid > .particle-preview-field > :deep(.field.bindable-field) {
   grid-column: 1 / 3;
   grid-template-columns: subgrid;
+}
+
+.emitter-inspector-stack :deep(.builder-link .builder-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--control-gap, 8px);
+  overflow-wrap: anywhere;
 }
 
 .emitter-inspector-stack :deep(.field > input[type='checkbox']),
@@ -5648,9 +5549,25 @@ function normalizeVector(vector) {
   }
 }
 
-.generator-left .emitter-list-card { border: 0; border-radius: var(--radius2); background: transparent; padding: 8px; gap: 4px; }
-.generator-left .emitter-list-card.selected { background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: none; }
-.generator-left .emitter-list { gap: 6px; }
+.generator-left .emitter-list-card {
+  border: 1px solid var(--line);
+  border-radius: var(--radius3);
+  background: var(--panel);
+  padding: var(--editor-island-pad, 10px);
+  gap: var(--control-gap, 8px);
+}
+.generator-left .emitter-list-card:hover { background: var(--card2); }
+.generator-left .emitter-list-card.selected {
+  border-color: color-mix(in srgb, var(--accent) 36%, var(--line));
+  background: color-mix(in srgb, var(--accent) 6%, var(--panel));
+  box-shadow: inset 2px 0 var(--accent);
+}
+.generator-left .emitter-list-card .plain-input:not(:focus) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.generator-left .emitter-list { gap: var(--control-gap, 8px); }
 .generator-left .left-block { padding-top: 6px; gap: 6px; }
 .death-event-tree {
   border-inline-start: 2px solid color-mix(in srgb, var(--accent) 55%, var(--line));
@@ -5674,12 +5591,6 @@ function normalizeVector(vector) {
 .death-event-node .sub {
   margin: 0;
 }
-.death-event-view-switch {
-  align-items: center;
-}
-.death-event-view-switch .workspace-kicker {
-  margin-right: 3px;
-}
 .tree-path-row, .tree-point-row { text-align: left; background: transparent; border: 0; border-radius: var(--radius3); color: var(--text); padding: 5px 8px; min-height: 28px; cursor: pointer; }
 .tree-point-row { display: flex; align-items: center; gap: 8px; min-height: 38px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius2); background: var(--card2); }
 .tree-point-row.selected { border-color: color-mix(in srgb, var(--accent) 60%, var(--line)); }
@@ -5694,7 +5605,7 @@ function normalizeVector(vector) {
 .anchor-list-actions { display: flex; gap: 4px; }
 .anchor-list-actions .icon-tool { width: 28px; height: 28px; min-height: 28px; }
 .preview-warning-overlay,
-.preview-error-overlay { position: static; width: 100%; max-height: 64px; margin: 0; overflow: auto; pointer-events: auto; background: var(--glass-bg, var(--bg-panel)); backdrop-filter: var(--glass-blur, blur(16px)); }
+.preview-error-overlay { position: static; width: 100%; max-height: 64px; margin: 0; overflow: auto; pointer-events: auto; }
 @container (max-width: 650px) {
   .generator-preview :deep(.dock-toolbar) { display: grid; grid-template-columns: max-content minmax(0, 1fr); }
   .generator-preview .preview-title { min-width: 0; }
@@ -5702,7 +5613,7 @@ function normalizeVector(vector) {
 }
 @container (max-width: 530px) {
   .generator-preview :deep(.dock-toolbar) { align-items: start; }
-  .generator-page--paths .generator-preview :deep(.dock-toolbar) { grid-template-columns: minmax(0, 1fr); }
+  .generator-page[data-path-workspace] .generator-preview :deep(.dock-toolbar) { grid-template-columns: minmax(0, 1fr); }
   .generator-preview .preview-chips { min-width: 0; flex-wrap: wrap; justify-content: flex-start; }
   .generator-preview .path-toolbar { flex-wrap: wrap; }
 }
@@ -5715,5 +5626,101 @@ function normalizeVector(vector) {
   .generator-canvas { height: 320px; flex: 0 0 320px; }
   .generator-canvas :deep(.preview-canvas) { height: 100%; min-height: 0; }
   .generator-brand h1 { font-size: 20px; }
+}
+
+.generator-page > .generator-topbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+  align-items: center;
+  gap: var(--control-gap, 8px);
+}
+.generator-topbar .generator-brand { flex-direction: row; align-items: center; }
+.generator-brand .icon-tool { flex: 0 0 32px; }
+.generator-brand h1, .inspector-emitter-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.generator-brand .generator-context-label { color: var(--muted); }
+.generator-page > :deep(.coo-docking-workspace) { height: auto; margin: 0; }
+.generator-page-modes { display: flex; gap: 4px; }
+.generator-page-modes .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.generator-topbar .compact-panel-switch { grid-column: 1 / -1; }
+.coo-dock-content:is(.generator-left, .generator-right) :deep(.dock-toolbar) { display: none; }
+.generator-left :deep(.dock-content) { gap: var(--island-gap, 12px); padding: var(--island-gap, 12px); }
+.generator-browser { display: grid; gap: var(--island-gap, 12px); }
+.generator-browser-group { display: grid; gap: 2px; }
+.generator-browser-group h2 {
+  margin: 0 8px 4px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+.generator-browser-item {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  min-height: 30px;
+  align-items: center;
+  gap: var(--control-gap, 8px);
+  border: 1px solid transparent;
+  border-radius: var(--radius3);
+  background: transparent;
+  color: var(--text);
+  text-align: start;
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 8px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.generator-browser-item :is(.shared-icon, .generator-browser-count) { color: var(--muted); }
+.generator-browser-item:hover { background: var(--hover-veil); }
+.generator-browser-item[aria-current="true"] {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
+  background: color-mix(in srgb, var(--accent) 13%, var(--panel));
+  box-shadow: inset 2px 0 var(--accent);
+}
+.generator-browser-item[aria-current="true"] .shared-icon { color: var(--accent); }
+.generator-browser-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.generator-browser-count { font-variant-numeric: tabular-nums; }
+.generator-browser-context:not(:empty) { border-top: 1px solid var(--line); padding-top: var(--island-gap, 12px); }
+.emitter-objects { display: grid; gap: var(--control-gap, 8px); }
+.emitter-objects-header, .emitter-objects-title { display: flex; align-items: center; gap: var(--control-gap, 8px); }
+.emitter-objects-header {
+  justify-content: space-between;
+  min-height: 32px;
+  padding-inline: var(--control-gap, 8px) 2px;
+}
+.emitter-objects-title h2 { margin: 0; font-size: 13px; font-weight: 650; }
+.emitter-objects-title .generator-browser-count { color: var(--muted); font-size: 12px; }
+.generator-left .emitter-list-card { grid-template-columns: minmax(0, 1fr); }
+.emitter-list-card .card-main { gap: var(--control-gap, 8px); }
+.emitter-list-card .card-main > div { flex: 1; }
+.generator-left .emitter-list-card .row-actions {
+  grid-area: 2 / 1;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.emitter-list-card .icon-btn { display: inline-grid; place-items: center; flex: 0 0 26px; width: 26px; height: 26px; padding: 0; }
+.emitter-move-up .shared-icon { transform: rotate(-90deg); }
+.emitter-move-down .shared-icon { transform: rotate(90deg); }
+.emitter-detail-heading .panel-title-row { flex-wrap: nowrap; }
+.coo-dock-content.generator-preview { min-height: 0; height: 100%; }
+.coo-dock-content.generator-preview :deep(.generator-canvas) { height: 100%; min-height: 0; }
+
+@media (max-width: 560px) {
+  .generator-page { padding: 6px; gap: 6px; }
+  .generator-page > .generator-topbar {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    gap: 6px;
+    padding: 6px;
+  }
+  .generator-page-modes { grid-column: 1 / -1; grid-row: 2; }
+  .generator-topbar .generator-actions { grid-column: 2; grid-row: 1; width: auto; gap: 4px; }
+  .generator-brand h1 { font-size: 14px; }
 }
 </style>

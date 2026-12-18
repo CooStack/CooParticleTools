@@ -1,10 +1,14 @@
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { TreeRow } from '../../modules/composition/tree/model.ts';
 import type { TreeAction } from '../../modules/composition/tree/actions.ts';
 import type { TreeDragView } from '../../modules/composition/tree/drag.ts';
 import TreeIcon from './TreeIcon.vue';
+import '../../assets/styles/editor-fold.css';
 
-defineProps<{ row: TreeRow; drag: TreeDragView }>();
+const props = defineProps<{ row: TreeRow; drag: TreeDragView; projectName?: string }>();
+const primary = computed(() => props.projectName !== undefined);
+const rowTitle = computed(() => primary.value ? `${props.projectName} · 主卡片：${props.row.name}` : props.row.name);
 const emit = defineEmits<{
   action: [action: TreeAction];
   menu: [row: TreeRow, anchor: HTMLElement, children: boolean];
@@ -22,7 +26,7 @@ function menu(event: MouseEvent, row: TreeRow, children: boolean) {
   <div :class="{ 'composition-tree-branch': !row.root }" role="treeitem"
     :aria-selected="row.selected" :aria-expanded="row.root || row.children.length ? !row.collapsed : undefined">
     <div class="composition-tree-row" :data-tree-key="row.key"
-      :class="{ selected: row.selected, 'is-hidden': !row.visible, 'tree-drag-source': drag.source === row.key,
+      :class="{ selected: row.selected, 'is-primary-card': primary, 'is-hidden': !row.visible, 'tree-drag-source': drag.source === row.key,
         'tree-drop-before': drag.target === row.key && !drag.after, 'tree-drop-after': drag.target === row.key && drag.after }"
       @contextmenu.prevent.stop="menu($event, row, false)"
       @keydown="emit('navigate', $event, row)">
@@ -30,15 +34,21 @@ function menu(event: MouseEvent, row: TreeRow, children: boolean) {
         :data-tree-action="row.root ? 'fold-card' : 'fold'" :data-tree-card="row.address.cardId"
         :data-tree-path="row.root ? undefined : row.address.path.join('.')"
         :aria-label="row.root ? '展开或折叠合成' : '展开或折叠'"
+        :aria-expanded="!row.collapsed"
         @click.stop="emit('action', { type: 'fold', address: row.address })"><span></span></button>
       <button type="button" class="composition-tree-pick"
         :class="row.root || row.composition ? 'is-composition' : 'is-particle'"
         :data-act="row.root ? 'select-card' : undefined" :data-card-id="row.root ? row.address.cardId : undefined"
         :data-tree-action="row.root ? undefined : 'select'" :data-tree-card="row.root ? undefined : row.address.cardId"
-        :data-tree-path="row.root ? undefined : row.address.path.join('.')" :title="row.name"
+        :data-tree-path="row.root ? undefined : row.address.path.join('.')" :title="rowTitle"
+        :aria-label="primary ? rowTitle : undefined"
         @click.stop="emit('action', { type: 'select', address: row.address, append: $event.ctrlKey || $event.metaKey, range: $event.shiftKey })">
-        <span class="tree-handle" aria-hidden="true" @pointerdown="emit('drag', $event, row)">≡</span>
-        <span class="tree-node-name">{{ row.name }}</span><span class="tree-type-badge">{{ row.label }}</span>
+        <span class="tree-handle" aria-hidden="true" @pointerdown="emit('drag', $event, row)">
+          <TreeIcon :name="row.label === 'sequenced' ? 'spline' : primary || row.composition ? 'waypoints' : 'circle-dot'" />
+        </span>
+        <span class="tree-node-name">{{ projectName || row.name }}</span>
+        <span v-if="primary && projectName && row.name !== '卡片 1'" class="tree-card-alias">{{ row.name }}</span>
+        <span class="tree-type-badge">{{ primary ? '主卡片' : row.label }}</span>
       </button>
       <span v-if="row.solo" class="tree-solo-mark" title="独显">S</span>
       <div class="composition-tree-actions">
@@ -59,10 +69,12 @@ function menu(event: MouseEvent, row: TreeRow, children: boolean) {
           @click.stop="emit('action', { type: 'delete', address: row.address })"><TreeIcon name="trash" /></button>
       </div>
     </div>
-    <div v-if="row.children.length && !row.collapsed" role="group" class="composition-tree-children">
+    <div v-if="row.children.length" class="editor-fold" :class="{ 'editor-fold--closed': row.collapsed }" :inert="row.collapsed">
+      <div class="editor-fold__clip"><div role="group" class="composition-tree-children">
       <CompositionTreeRow v-for="child in row.children" :key="child.key" :row="child" :drag="drag"
         @action="emit('action', $event)" @menu="(item, anchor, children) => emit('menu', item, anchor, children)"
         @navigate="(event, item) => emit('navigate', event, item)" @drag="(event, item) => emit('drag', event, item)" />
+      </div></div>
     </div>
   </div>
 </template>

@@ -18,6 +18,7 @@ const routes = [
     meta: { title: '项目工作区', fullBleed: true }
   },
   { path: '/home', redirect: '/workbench' },
+  { path: '/animation', name: 'animation', component: () => import('../pages/AnimationPage.vue'), meta: { title: 'Animation', fullBleed: true } },
   { path: '/pointsbuilder', name: 'pointsbuilder', component: EDITOR_PAGE_LOADERS.pointsbuilder, meta: { title: 'Points Builder', fullBleed: true } },
   { path: '/composition', name: 'composition', component: EDITOR_PAGE_LOADERS.composition, meta: { title: 'Composition Builder', fullBleed: true } },
   { path: '/composition-pointsbuilder', name: 'composition-pointsbuilder', component: CompositionPointsBuilderPage, meta: { title: 'Composition Points Builder', fullBleed: true } },

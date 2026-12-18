@@ -63,7 +63,7 @@ body {
  * field entirely and left every builder page looking like a flat panel stack --
  * the Vue shell never loads this file, which is why only the builders showed it.
  */
-body:not([data-theme^="glass-"]) {
+body:not(:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"])) {
     background:
         radial-gradient(1200px 820px at 8% -5%, color-mix(in srgb, var(--accent, #8fa7b8) 14%, transparent), transparent 54%),
         radial-gradient(960px 680px at 100% 0%, color-mix(in srgb, var(--wb-run, #b49363) 10%, transparent), transparent 54%),
@@ -71,7 +71,7 @@ body:not([data-theme^="glass-"]) {
         var(--bg, #0f172a) !important;
 }
 
-body:not([data-theme^="glass-"])::before {
+body:not(:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]))::before {
     content: "";
     position: fixed;
     inset: 0;

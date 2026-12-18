@@ -1,10 +1,10 @@
 <template>
   <div class="particle-project-tree">
-    <div v-if="rows.length" role="tree" aria-label="模块和包" :aria-owns="rootItemIds" @focusout="leaveTree">
+    <div v-if="rows.length" role="tree" aria-label="模块和包" aria-multiselectable="true" :aria-owns="rootItemIds" @focusout="leaveTree">
       <template v-for="(row, index) in rows" :key="row.key">
         <div :id="itemId(index)" :ref="(element) => setRowElement(row.key, element)"
           role="treeitem" class="project-tree-row"
-          :class="[`kind-${row.kind}`, { selected: selectedKey === row.key, 'open-file': row.key === activeKey }]"
+          :class="[`kind-${row.kind}`, { selected: selectedKeys.has(row.key), 'open-file': row.key === activeKey, 'drop-target': dropKey === row.key }]"
           :style="{ '--tree-depth': row.depth }"
           :data-project-type="row.projectType"
           :aria-description="row.projectLabel"
@@ -13,12 +13,15 @@
           :aria-level="row.depth + 1" :aria-posinset="row.position" :aria-setsize="row.setSize"
           :aria-expanded="row.expandable ? row.expanded : undefined"
           :aria-owns="row.expanded ? groupId(index) : undefined"
-          :aria-selected="row.error ? undefined : selectedKey === row.key"
+          :aria-selected="row.error ? undefined : selectedKeys.has(row.key)"
           :aria-current="row.key === activeKey ? 'page' : undefined"
           :aria-disabled="row.error ? true : undefined"
+          :draggable="!!row.filePath && !moveDisabled"
+          @dragstart="startDrag($event, row)" @dragend="clearDrag"
+          @dragover="dragOver($event, row)" @dragleave="leaveDrop($event, row)" @drop="dropProject($event, row)"
           @focus="focusedKey = row.key"
-          @click="focusRow(row); activate(row)"
-          @contextmenu="requestCreate($event, row)"
+          @click="focusRow(row); activate(row, $event)"
+          @contextmenu="requestMenu($event, row)"
           @keydown="handleKeys($event, row)">
           <span class="tree-guides" aria-hidden="true" />
           <span class="tree-disclosure" aria-hidden="true">
@@ -46,9 +49,11 @@ const props = defineProps({
   modules: { type: Array, required: true },
   activePath: { type: String, default: '' },
   workspaceRoot: { type: String, default: '' },
-  revealPackage: { type: Object, default: null }
+  moveDisabled: Boolean,
+  revealPackage: { type: Object, default: null },
+  revealFile: { type: Object, default: null }
 });
-const emit = defineEmits(['open', 'create']);
+const emit = defineEmits(['open', 'context', 'action', 'move', 'select-files']);
 
 const roots = computed(() => buildParticleProjectTree(props.modules));
 const activePathKey = computed(() => particleProjectPathKey(props.activePath));
@@ -71,57 +76,138 @@ const childItemIds = computed(() => {
 });
 const rootItemIds = computed(() => childItemIds.value.get(''));
 const focusedKey = ref('');
-const selectedKey = ref('');
+const selectedKeys = ref(new Set());
+let anchorKey = '';
+let openingKey = '';
+const selectedFiles = computed(() => rows.value.filter(row => row.filePath && selectedKeys.value.has(row.key)));
+watch(selectedFiles, files => emit('select-files', files.map(row => row.filePath)), { immediate: true });
+const dropKey = ref('');
+let draggedRows = [];
+
+function selectOnly(row) {
+  anchorKey = row?.key || '';
+  selectedKeys.value = new Set(row ? [row.key] : []);
+}
+
+function actionRows(row) {
+  if (!selectedKeys.value.has(row.key)) selectOnly(row);
+  return row.filePath ? selectedFiles.value : [row];
+}
+
+function clearDrag() {
+  draggedRows = [];
+  dropKey.value = '';
+}
+
+function startDrag(event, row) {
+  if (!row.filePath || props.moveDisabled) return event.preventDefault();
+  draggedRows = actionRows(row);
+  const asset = draggedRows.length === 1 && /\.(cpe|cpc)$/i.test(row.filePath);
+  event.dataTransfer.effectAllowed = asset ? 'copyMove' : 'move';
+  if(asset)event.dataTransfer.setData('application/x-coo-animation-asset',row.filePath);
+  event.dataTransfer.setData('application/x-coo-project', row.key);
+}
+
+function canDrop(row) {
+  const to = row.createTarget;
+  return !props.moveDisabled && to && draggedRows.some(({ packageTarget: from }) =>
+    from.modulePath !== to.modulePath || from.packageName !== to.packageName);
+}
+
+function dragOver(event, row) {
+  if (!canDrop(row)) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'move';
+  dropKey.value = row.key;
+}
+
+function leaveDrop(event, row) {
+  if (dropKey.value === row.key && !event.currentTarget.contains(event.relatedTarget)) dropKey.value = '';
+}
+
+function dropProject(event, row) {
+  if (canDrop(row)) {
+    event.preventDefault();
+    emit('move', { rows: draggedRows, destination: row });
+  }
+  clearDrag();
+}
 const tabKey = computed(() => {
   const currentRows = rows.value;
   if (currentRows.some(({ key }) => key === focusedKey.value)) return focusedKey.value;
-  if (currentRows.some(({ key }) => key === selectedKey.value)) return selectedKey.value;
-  return currentRows[0]?.key;
+  return (currentRows.find(({ key }) => selectedKeys.value.has(key)) || currentRows[0])?.key;
 });
 const rowElements = new Map();
 
 let previousRoot;
 let revealedFile = '';
 let revealedPackage = null;
-watch(() => [props.workspaceRoot, props.activePath, props.revealPackage, roots.value], () => {
+let revealedRequest = null;
+watch(() => [props.workspaceRoot, props.activePath, props.revealPackage, props.revealFile, roots.value], () => {
   if (previousRoot !== props.workspaceRoot) {
     previousRoot = props.workspaceRoot;
+    clearDrag();
     revealedFile = '';
     revealedPackage = null;
+    revealedRequest = null;
     overrides.value.clear();
     focusedKey.value = '';
-    selectedKey.value = '';
+    openingKey = '';
+    selectOnly(null);
   }
   if (!activePathKey.value) revealedFile = '';
   else if (revealedFile !== activePathKey.value && activeTreePath.value.length) {
-    reveal(activeTreePath.value);
+    if (openingKey !== activeKey.value) reveal(activeTreePath.value);
+    openingKey = '';
     revealedFile = activePathKey.value;
   }
   const request = props.revealPackage;
   if (!request) revealedPackage = null;
   else if (revealedPackage !== request) {
-    const path = findParticleProjectTreePath(roots.value, ({ createTarget }) =>
-      createTarget?.modulePath === request.modulePath && createTarget.packageName === request.packageName);
+    const path = findParticleProjectTreePath(roots.value, ({ createTarget, newPackageTarget }) => {
+      const target = createTarget || newPackageTarget;
+      return target?.modulePath === request.modulePath && target.packageName === request.packageName;
+    });
     if (path.length) {
-      reveal(path);
+      reveal(path, request.focus);
       revealedPackage = request;
       overrides.value.set(path.at(-1).key, true);
     }
   }
-  if (selectedKey.value && !findParticleProjectTreePath(roots.value, (row) => row.key === selectedKey.value).length) {
-    selectedKey.value = '';
+  const fileRequest = props.revealFile;
+  if (fileRequest && revealedRequest !== fileRequest) {
+    const path = findParticleProjectTreePath(roots.value, (row) =>
+      particleProjectPathKey(row.filePath) === particleProjectPathKey(fileRequest.filePath));
+    if (path.length) {
+      revealedRequest = fileRequest;
+      reveal(path, true);
+      if (fileRequest.filePaths) {
+        const keys = new Set(fileRequest.filePaths.map(particleProjectPathKey));
+        selectedKeys.value = new Set(rows.value.filter(row => row.filePath && keys.has(particleProjectPathKey(row.filePath))).map(row => row.key));
+      }
+    }
   }
 }, { immediate: true });
+
+watch(rows, visible => {
+  const keys = new Set(visible.map(row => row.key));
+  for (const key of selectedKeys.value) if (!keys.has(key)) selectedKeys.value.delete(key);
+  if (!keys.has(anchorKey)) anchorKey = '';
+});
 
 function setRowElement(key, element) {
   if (element) rowElements.set(key, element);
   else rowElements.delete(key);
 }
 
-function reveal(path) {
+function reveal(path, focus = false) {
   for (const row of path.slice(0, -1)) overrides.value.set(row.key, true);
-  selectedKey.value = path.at(-1).key;
-  nextTick(() => rowElements.get(selectedKey.value)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+  const row = path.at(-1);
+  selectOnly(row);
+  nextTick(() => {
+    if (focus) focusRow(row);
+    rowElements.get(row.key)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  });
 }
 
 function focusRow(row) {
@@ -134,24 +220,62 @@ function leaveTree(event) {
   if (!event.currentTarget.contains(event.relatedTarget)) focusedKey.value = '';
 }
 
-function activate(row) {
+function activate(row, event) {
   if (row.error) return;
-  selectedKey.value = row.key;
-  if (row.filePath) emit('open', row.filePath);
+  const toggle = event.ctrlKey || event.metaKey;
+  if (row.filePath && (event.shiftKey || toggle)) {
+    const files = rows.value.filter(item => item.filePath);
+    const selected = new Set(toggle ? selectedFiles.value.map(item => item.key) : []);
+    const start = files.findIndex(item => item.key === anchorKey);
+    if (event.shiftKey && start !== -1) {
+      const end = files.findIndex(item => item.key === row.key);
+      for (const item of files.slice(Math.min(start, end), Math.max(start, end) + 1)) selected.add(item.key);
+    } else {
+      anchorKey = row.key;
+      if (!event.shiftKey && selected.has(row.key)) selected.delete(row.key);
+      else selected.add(row.key);
+    }
+    selectedKeys.value = selected;
+    return;
+  }
+  selectOnly(row);
+  if (row.filePath) {
+    openingKey = row.key !== activeKey.value ? row.key : '';
+    emit('open', row.filePath);
+  }
   else if (row.expandable) overrides.value.set(row.key, !row.expanded);
 }
 
-function requestCreate(event, row) {
-  if (!row.createTarget) return;
+function requestMenu(event, row) {
+  if (!(row.createTarget || row.packageTarget || row.newPackageTarget)) return;
   event.preventDefault();
   focusRow(row);
-  selectedKey.value = row.key;
-  emit('create', { event, row: row.createTarget });
+  emit('context', { event, row, rows: actionRows(row) });
 }
 
 function handleKeys(event, row) {
   if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
-    requestCreate(event, row);
+    requestMenu(event, row);
+    return;
+  }
+  const shortcut = (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey;
+  const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
+  const key = event.key.toLowerCase();
+  let action;
+  if (shortcut && key === 'v' && (row.createTarget || row.packageTarget)) action = 'paste';
+  else if (shortcut && key === 'c' && (row.filePath || row.createTarget)) action = 'copy';
+  else if (plain && key === 'delete' && (row.filePath || row.createTarget)) action = 'delete';
+  else if (plain && row.filePath && key === 'f2') action = 'rename';
+  if (action) {
+    event.preventDefault();
+    if (!event.repeat) {
+      // Removing the focused file with Ctrl must not add it back on Delete.
+      const selection = action === 'delete' && row.filePath && row.key === anchorKey && !selectedKeys.value.has(row.key)
+        ? selectedFiles.value : actionRows(row);
+      if (selection.length && (selection.length === 1 || action === 'delete')) {
+        emit('action', { action, row: selection[0], rows: selection });
+      }
+    }
     return;
   }
 
@@ -160,7 +284,7 @@ function handleKeys(event, row) {
   switch (event.key) {
     case 'Enter':
     case ' ':
-      activate(row);
+      activate(row, event);
       break;
     case 'ArrowDown':
       focusRow(currentRows[index + 1]);
@@ -213,11 +337,13 @@ function handleKeys(event, row) {
   background: transparent;
   color: var(--text);
   cursor: pointer;
+  user-select: none;
   font-size: 13px;
   letter-spacing: 0;
 }
 .project-tree-row:hover { background: var(--hover-veil); }
 .project-tree-row.selected { background: color-mix(in srgb, var(--accent) 19%, transparent); }
+.project-tree-row.drop-target { background: color-mix(in srgb, var(--accent) 24%, transparent); outline: 1px solid var(--accent); outline-offset: -1px; }
 .project-tree-row:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .project-tree-row[aria-disabled='true'] { color: var(--muted); cursor: default; }
 .tree-guides {

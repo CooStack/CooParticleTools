@@ -15,23 +15,15 @@
         <slot name="actions" />
       </div>
     </header>
-    <Transition
-      @before-enter="beforeEnter"
-      @enter="enter"
-      @after-enter="afterEnter"
-      @before-leave="beforeLeave"
-      @leave="leave"
-      @after-leave="afterLeave"
-    >
-      <div v-show="isOpen" :id="bodyId" ref="bodyRef" class="collapsible-card__body">
-        <div class="collapsible-card__body-inner"><slot /></div>
-      </div>
-    </Transition>
+    <div :id="bodyId" class="editor-fold" :class="{ 'editor-fold--closed': !isOpen }" :inert="!isOpen">
+      <div class="editor-fold__clip"><div class="collapsible-card__body-inner"><slot /></div></div>
+    </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
+import '../assets/styles/editor-fold.css';
 
 const props = defineProps({
   title: { type: String, default: '' },
@@ -41,25 +33,13 @@ const emit = defineEmits<{
   'update:modelValue': [value: boolean];
   change: [value: boolean];
 }>();
-const bodyRef = ref<HTMLDivElement | null>(null);
 const openState = ref(props.modelValue === undefined ? true : props.modelValue);
 const isOpen = computed(() => props.modelValue === undefined ? openState.value : props.modelValue);
-const bodyId = `collapsible-card-${Math.random().toString(36).slice(2, 10)}`;
-let animationFrame = 0;
-let transitionToken = 0;
-type TransitionPhase = 'enter' | 'leave';
-interface TransitionState { token: number; phase: TransitionPhase }
-const transitionState = new WeakMap<HTMLElement, TransitionState>();
+const bodyId = `collapsible-card-${useId()}`;
 
 watch(() => props.modelValue, (value) => {
   if (value !== undefined) openState.value = value;
 });
-
-function cancelAnimationFrameIfNeeded(): void {
-  if (!animationFrame) return;
-  window.cancelAnimationFrame(animationFrame);
-  animationFrame = 0;
-}
 
 function toggle(): void {
   const next = !isOpen.value;
@@ -68,85 +48,16 @@ function toggle(): void {
   emit('change', next);
 }
 
-function beginTransition(element: HTMLElement, phase: TransitionPhase): number {
-  const token = ++transitionToken;
-  transitionState.set(element, { token, phase });
-  return token;
-}
-
-function isCurrentTransition(element: HTMLElement, token: number | undefined, phase: TransitionPhase): boolean {
-  const state = transitionState.get(element);
-  return Boolean(state && state.token === token && state.phase === phase);
-}
-
-function beforeEnter(element: Element): void {
-  if (!(element instanceof HTMLElement)) return;
-  cancelAnimationFrameIfNeeded();
-  beginTransition(element, 'enter');
-  element.style.height = '0px';
-  element.style.opacity = '0';
-}
-
-function enter(element: Element): void {
-  if (!(element instanceof HTMLElement)) return;
-  cancelAnimationFrameIfNeeded();
-  const token = transitionState.get(element)?.token;
-  animationFrame = requestAnimationFrame(() => {
-    animationFrame = 0;
-    if (!isCurrentTransition(element, token, 'enter')) return;
-    element.style.height = `${element.scrollHeight}px`;
-    element.style.opacity = '1';
-  });
-}
-
-function afterEnter(element: Element): void {
-  if (!(element instanceof HTMLElement)) return;
-  if (transitionState.get(element)?.phase !== 'enter') return;
-  element.style.height = 'auto';
-  element.style.opacity = '';
-}
-
-function beforeLeave(element: Element): void {
-  if (!(element instanceof HTMLElement)) return;
-  cancelAnimationFrameIfNeeded();
-  beginTransition(element, 'leave');
-  element.style.height = `${element.scrollHeight}px`;
-  element.style.opacity = '1';
-}
-
-function leave(element: Element): void {
-  if (!(element instanceof HTMLElement)) return;
-  cancelAnimationFrameIfNeeded();
-  const token = transitionState.get(element)?.token;
-  animationFrame = requestAnimationFrame(() => {
-    animationFrame = 0;
-    if (!isCurrentTransition(element, token, 'leave')) return;
-    element.style.height = '0px';
-    element.style.opacity = '0';
-  });
-}
-
-function afterLeave(element: Element): void {
-  if (!(element instanceof HTMLElement)) return;
-  if (transitionState.get(element)?.phase !== 'leave') return;
-  element.style.height = '';
-  element.style.opacity = '';
-}
-
-onBeforeUnmount(() => {
-  cancelAnimationFrameIfNeeded();
-  transitionToken += 1;
-});
 </script>
 
 <style scoped>
 .collapsible-card {
   display: grid;
   min-width: 0;
-  border: 1px solid var(--line, rgba(255, 255, 255, 0.12));
-  border-radius: var(--radius2, 12px);
-  background: color-mix(in srgb, var(--card, #1d242b) 94%, var(--accent, #8fa7b8) 6%);
-  box-shadow: var(--elev-1, 0 1px 2px rgb(0 0 0 / 24%));
+  border: 1px solid var(--editor-island-border, var(--line));
+  border-radius: var(--radius2);
+  background: var(--editor-island-fill, var(--card));
+  box-shadow: var(--editor-island-shadow, var(--elev-1, none));
   overflow: hidden;
 }
 
@@ -181,9 +92,9 @@ onBeforeUnmount(() => {
 }
 
 .collapsible-card__toggle:focus-visible {
-  outline: none;
+  outline: 2px solid var(--focus-color, var(--accent));
+  outline-offset: 2px;
   border-radius: var(--radius3, 10px);
-  box-shadow: var(--focus-ring, 0 0 0 3px rgb(143 167 184 / 22%));
 }
 
 .collapsible-card__chevron {
@@ -195,7 +106,6 @@ onBeforeUnmount(() => {
   stroke-width: 1.7;
   stroke-linecap: round;
   stroke-linejoin: round;
-  transition: transform var(--speed, 140ms) ease;
 }
 
 .collapsible-card--closed .collapsible-card__chevron {
@@ -216,23 +126,11 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
 }
 
-.collapsible-card__body {
-  min-width: 0;
-  overflow: hidden;
-  transition: height 180ms ease, opacity 180ms ease;
-}
-
 .collapsible-card__body-inner {
   display: grid;
-  gap: 14px;
+  gap: var(--editor-island-gap, 10px);
   min-width: 0;
-  padding: 14px;
+  padding: var(--editor-island-pad, 10px);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .collapsible-card__chevron,
-  .collapsible-card__body {
-    transition: none;
-  }
-}
 </style>

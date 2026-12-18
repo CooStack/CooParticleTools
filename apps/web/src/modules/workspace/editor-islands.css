@@ -1,0 +1,164 @@
+.coo-editor-islands {
+  --editor-island-gap: var(--gap, 10px);
+  --editor-island-pad: var(--control-gap, 10px);
+  --editor-island-fill: var(--card, var(--panel));
+  --editor-island-border: var(--line);
+  --editor-island-shadow: var(--elev-1, none);
+}
+
+:is(:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) .coo-editor-islands, .coo-editor-islands:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"])) {
+  --editor-island-gap: var(--space-2);
+  --editor-island-pad: var(--space-3);
+  --editor-island-fill: var(--solid);
+  --editor-island-border: var(--line);
+  --editor-island-shadow: var(--glass-shadow-2);
+}
+
+.coo-editor-islands .coo-docking-workspace.coo-dock-theme,
+.coo-editor-islands .coo-dock-theme .dv-groupview {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+
+.coo-editor-islands .coo-dock-theme .dv-groupview > .dv-tabs-and-actions-container {
+  flex-shrink: 0;
+  margin-block-end: var(--editor-island-gap);
+  backdrop-filter: none;
+}
+
+.coo-editor-islands .coo-dock-theme .dv-groupview > .dv-content-container {
+  border-radius: var(--radius2);
+  background: transparent;
+}
+
+.coo-editor-islands :is(.dv-groupview > .dv-tabs-and-actions-container, .editor-island,
+  .composition-tree-toolbar, .composition-tree-project, .composition-tree-row,
+  .composition-editor-head, .composition-editor-grid .subgroup, .composition-editor-grid .workbench-panel > .shape-tree-panel,
+  .coo-docked-content.project-section .section-block,
+  .generator-settings-head, .generator-settings-panel, .settings-layout > .settings-panel,
+  :is(.generator-left, .generator-right) .dock-window > .dock-toolbar > .dock-header,
+  .generator-right .emitter-inspector-stack > .editor-section, .generator-left .left-block, .path-workspace-switch,
+  .coo-docked-content :is(.builder-column-title, .right-panel-title, .param-editor-status, .preset-library-head, .instance-registry-status,
+    .reference-guide-card, .reference-guide-editor, .card-head, .panel-tools, .param-editor-host:has(> .row), .kotlin-card),
+  .dv-content-container:has(.generator-preview, #viewerWrap.coo-docked-content, .viewer.coo-docked-content)) {
+  border: 1px solid var(--editor-island-border);
+  border-radius: var(--radius2);
+  background: var(--editor-island-fill);
+  box-shadow: var(--editor-island-shadow);
+}
+
+.coo-editor-islands .coo-dock-theme .dv-groupview > .dv-tabs-and-actions-container {
+  border-radius: var(--radius2);
+  background: var(--panel);
+  backdrop-filter: var(--glass-blur, none);
+}
+.coo-editor-islands .coo-dock-theme .dv-groupview > .dv-content-container:has(.generator-preview, #viewerWrap.coo-docked-content, .viewer.coo-docked-content) {
+  border: 1px solid var(--editor-island-border);
+  background: var(--editor-island-fill) !important;
+}
+.coo-editor-islands .coo-dock-theme .dv-groupview > .dv-content-container:not(:has(.generator-preview, #viewerWrap.coo-docked-content, .viewer.coo-docked-content)) {
+  border: 0;
+}
+
+.coo-editor-islands :is(.editor-island, .composition-tree-toolbar, .generator-right .emitter-inspector-stack > .editor-section,
+  .generator-left .left-block, .path-workspace-switch, .param-editor-status, .param-editor-host:has(> .row),
+  .preset-library-head, .instance-registry-status, .reference-guide-editor) {
+  padding: var(--editor-island-pad);
+}
+
+.coo-editor-islands :is(.composition-editor-grid .inspector-panel, .composition-editor-grid .node-inspector-panel, .composition-editor-grid .layer-settings-panel) {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+}
+.coo-editor-islands :is(.node-inspector-panel, .node-inspector-body, .node-inspector-island) {
+  display: grid;
+  gap: var(--editor-island-gap);
+  min-width: 0;
+}
+.coo-editor-islands .composition-editor-grid .inspector-panel { gap: var(--editor-island-gap); }
+.coo-editor-islands .node-inspector-panel > .card-editor-panel-title {
+  padding: var(--editor-island-pad);
+  border: 1px solid var(--editor-island-border);
+  border-radius: var(--radius2);
+  background: var(--editor-island-fill);
+}
+.coo-editor-islands .node-inspector-island .display-row {
+  padding-inline: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.coo-editor-islands .composition-tree-children {
+  gap: var(--editor-island-gap);
+  margin-block-start: var(--editor-island-gap);
+}
+.coo-editor-islands .composition-layers-panel .layer-stack { gap: var(--editor-island-gap); }
+.coo-editor-islands .composition-tree-row.selected {
+  border-color: color-mix(in srgb, var(--accent) 70%, var(--editor-island-border));
+  background: color-mix(in srgb, var(--accent) 18%, var(--panel2));
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.coo-editor-islands .coo-dock-content > :is(#cardsRoot, #projectSection, #compositionBehaviorSection).coo-docked-content {
+  padding: 1px;
+}
+
+.coo-editor-islands .coo-dock-content > .panel.coo-docked-content {
+  gap: var(--editor-island-gap);
+}
+.coo-editor-islands .coo-dock-content #cardsRoot.cards {
+  padding: 1px;
+}
+.coo-editor-islands .coo-dock-content :is(.pb-tree-children, .pb-tree-root) {
+  gap: var(--editor-island-gap);
+}
+.coo-editor-islands .coo-dock-content .pb-tree-node > .card {
+  box-shadow: var(--editor-island-shadow);
+}
+.coo-editor-islands .coo-dock-content .card > .card-head {
+  border-radius: var(--radius2);
+}
+.coo-editor-islands .coo-dock-content :is(.card > .card-body, .pb-tree-children) {
+  animation: none;
+  transition: none;
+}
+.coo-editor-islands .coo-dock-content .card.collapsed > .card-body {
+  display: none;
+}
+.coo-editor-islands .coo-dock-content .pb-tree-children.collapsed {
+  display: none;
+}
+
+.coo-editor-islands .inspector-categories {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.coo-editor-islands :is(.emitter-detail-islands, .emitter-detail-heading) {
+  display: grid;
+  gap: var(--editor-island-gap);
+}
+.coo-editor-islands .generator-right .dock-content {
+  padding: 1px 1px var(--editor-island-pad);
+}
+.coo-editor-islands :is(.generator-left, .generator-right) .dock-header {
+  margin-block-end: var(--editor-island-gap);
+}
+.coo-editor-islands :is(.generator-left, .generator-right) .dock-header:has(> .dock-grip:only-child) {
+  display: none;
+}
+.coo-editor-islands .generator-settings-modal {
+  gap: var(--editor-island-gap);
+  padding: var(--editor-island-pad);
+}
+.coo-editor-islands .generator-settings-body {
+  padding: 1px;
+  gap: var(--editor-island-gap);
+  align-items: start;
+}
+.coo-editor-islands .generator-settings-panel h3 {
+  color: var(--text);
+  letter-spacing: 0;
+}
+

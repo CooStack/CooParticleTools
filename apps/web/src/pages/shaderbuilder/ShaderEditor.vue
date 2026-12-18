@@ -1,3 +1,7 @@
+<script setup lang="ts">
+import { THEME_OPTIONS } from '../../modules/theme/options.js';
+</script>
+
 <template>
 <div id="app">
     <header class="topbar">
@@ -332,23 +336,8 @@
             <div class="settings-grid">
                 <label class="field">
                     <span>主题</span>
-                    <select id="themeSelect" class="input">
-                        <optgroup label="扁平">
-                            <option value="dark-1">深色</option>
-                            <option value="light-1">浅色</option>
-                        </optgroup>
-                        <optgroup label="玻璃拟态 · 深色">
-                            <option value="glass-dark-blue">蓝</option>
-                            <option value="glass-dark-green">绿</option>
-                            <option value="glass-dark-violet">紫</option>
-                            <option value="glass-dark-neutral">黑</option>
-                        </optgroup>
-                        <optgroup label="玻璃拟态 · 浅色">
-                            <option value="glass-light-blue">蓝</option>
-                            <option value="glass-light-green">绿</option>
-                            <option value="glass-light-violet">紫</option>
-                            <option value="glass-light-neutral">白</option>
-                        </optgroup>
+                    <select id="themeSelect" class="input" data-custom-select>
+                        <option v-for="theme in THEME_OPTIONS" :key="theme.id" :value="theme.id">{{ theme.label }}</option>
                     </select>
                 </label>
                 <div class="field glass-pref-row">

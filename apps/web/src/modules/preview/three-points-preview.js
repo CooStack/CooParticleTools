@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { collisionBlockQuaternion } from '../generator/preview-collision.js';
+import { onPreviewColorsChange, readPreviewColors } from '../theme/preview-colors.js';
 import { ADAPTIVE_GRID_BASE_STEP, resolveAdaptiveGridLod } from './adaptive-grid.js';
 import { createParticleQuadTransform, particleScalePivotOffset, particleRadians } from './particle-quad-transform.js';
 import {
+  createThreeTexture,
   getMergedParticleAtlas,
-  loadAllParticleTextures,
-  resolveParticleFrameIndex
+  resolveParticleFrameIndex,
+  watchParticleTextures
 } from './particle-textures.js';
 
 const PREVIEW_SPRITE_SCALE = 1.6;
@@ -19,6 +21,7 @@ attribute vec3 prevPosition;
 attribute vec3 pointColor;
 attribute float pointAlpha;
 attribute vec2 pointScale;
+attribute float pointSizeDelta;
 attribute vec2 pointPivot;
 attribute float pointFrame;
 attribute float pointRoll;
@@ -35,14 +38,14 @@ void main() {
   vAlpha = pointAlpha;
   vFrame = pointFrame;
   vRoll = pointRoll;
-  vPointScale = pointScale;
+  vPointScale = pointScale - vec2((1.0 - clamp(uLerpAlpha, 0.0, 1.0)) * pointSizeDelta);
   vec3 renderPosition = mix(prevPosition, position, clamp(uLerpAlpha, 0.0, 1.0));
   vec4 mvPosition = modelViewMatrix * vec4(renderPosition, 1.0);
-  vec2 centerOffset = -0.5 * pointPivot * pointScale;
+  vec2 centerOffset = -0.5 * pointPivot * vPointScale;
   float c = cos(pointRoll), s = sin(pointRoll);
   mvPosition.xy += mat2(c, s, -s, c) * centerOffset;
   float depth = max(0.001, -mvPosition.z);
-  float spriteExtent = length(pointScale);
+  float spriteExtent = length(vPointScale);
   gl_PointSize = clamp(spriteExtent * projectionMatrix[1][1] * uViewportHeight * 0.5 / depth, 1.0, 512.0);
   gl_Position = projectionMatrix * mvPosition;
 }
@@ -227,6 +230,7 @@ void main() {
   float alpha = max(fineAlpha, coarseAlpha) * fade;
   if (alpha <= 0.01) discard;
   gl_FragColor = vec4(uGridColor, alpha);
+  #include <colorspace_fragment>
 }
 `;
 
@@ -378,13 +382,6 @@ function getFullscreenElement() {
   return document.fullscreenElement || document.webkitFullscreenElement || null;
 }
 
-function resolveGridColor(host) {
-  const themeHost = host?.closest?.('[data-theme]') || document.body;
-  const cssColor = getComputedStyle(themeHost).getPropertyValue('--grid-color').trim();
-  if (cssColor) return cssColor;
-  return themeHost?.getAttribute?.('data-theme') === 'light-1' ? '#6e7f8f' : '#617d9b';
-}
-
 function splitPreviewPoints(points, billboard, oriented) {
   billboard.length = 0;
   oriented.length = 0;
@@ -455,7 +452,7 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
       uPlaneOrigin: { value: new THREE.Vector3(0, -0.01, 0) },
       uFadeStart: { value: 12 },
       uFadeEnd: { value: 64 },
-      uGridColor: { value: new THREE.Color(resolveGridColor(host)) }
+      uGridColor: { value: new THREE.Color() }
     },
     vertexShader: infiniteGridVertexShader,
     fragmentShader: infiniteGridFragmentShader
@@ -467,10 +464,19 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
   scene.add(grid);
   scene.add(axes);
   let gridStep = ADAPTIVE_GRID_BASE_STEP;
-  const themeObserver = typeof MutationObserver === 'function'
-    ? new MutationObserver(() => gridMaterial.uniforms.uGridColor.value.set(resolveGridColor(host)))
-    : null;
-  themeObserver?.observe(themeHost, { attributes: true, attributeFilter: ['data-theme'] });
+  function applyPreviewColors() {
+    const colors = readPreviewColors(themeHost.dataset.theme);
+    const style = getComputedStyle(themeHost);
+    const background = colors.background || style.getPropertyValue('--wb-preview-scene').trim();
+    const gridColor = colors.grid || style.getPropertyValue('--grid-color').trim()
+      || (style.colorScheme === 'light' ? '#83817f' : '#969593');
+    host.style.backgroundColor = background;
+    gridMaterial.uniforms.uGridColor.value.set(gridColor);
+  }
+  applyPreviewColors();
+  const themeObserver = new MutationObserver(applyPreviewColors);
+  themeObserver.observe(themeHost, { attributes: true, attributeFilter: ['data-theme'] });
+  const stopWatchingColors = onPreviewColorsChange(applyPreviewColors);
 
   const matrix = new THREE.Matrix4();
   const position = new THREE.Vector3();
@@ -491,7 +497,7 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
   let textureConfig = null;
   let textureSignature = '';
   let textureSheet = '';
-  let textureLoadStarted = false;
+  let stopWatchingTextures = null;
   let frameId = 0;
   let disposed = false;
   let currentPointSize = pointSize;
@@ -670,6 +676,7 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     const colorArray = colors.array;
     const alphaArray = alphas.array;
     const scaleArray = scales.array;
+    const sizeDelta = billboardPoints.geometry.getAttribute('pointSizeDelta');
     const frameArray = frames.array;
     const rollArray = rolls.array;
 
@@ -684,6 +691,7 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
       writePointColor(colorArray, offset, point);
       alphaArray[index] = clamp01(point?.alpha, 1);
       writePointWorldScale(scaleArray, index * 2, point, currentPointSize);
+      sizeDelta.array[index] = point.prevSize == null ? 0 : (point.size - point.prevSize) * PREVIEW_SPRITE_SCALE;
       pivots.setXY(index, ...particleScalePivotOffset(point?.scalePivot));
       frameArray[index] = resolveParticleFrameIndex(point, textureConfig);
       rollArray[index] = particleRadians(point?.roll);
@@ -694,6 +702,7 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     colors.needsUpdate = true;
     alphas.needsUpdate = true;
     scales.needsUpdate = true;
+    sizeDelta.needsUpdate = true;
     pivots.needsUpdate = true;
     frames.needsUpdate = true;
     rolls.needsUpdate = true;
@@ -716,6 +725,9 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
       prevPositions.array.set(data.positions.subarray(0, count * 3));
     }
     colors.array.set(data.colors.subarray(0, count * 3));
+    const sizeDelta = billboardPoints.geometry.getAttribute('pointSizeDelta');
+    sizeDelta.array.fill(0, 0, count);
+    sizeDelta.needsUpdate = true;
     alphas.array.set(data.alphas.subarray(0, count));
     for (let index = 0; index < count; index += 1) {
       const fallback = Number(data.sizes?.[index] || currentPointSize);
@@ -762,6 +774,7 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     geometry.setAttribute('pointColor', colors);
     geometry.setAttribute('pointAlpha', alphas);
     geometry.setAttribute('pointScale', scales);
+    geometry.setAttribute('pointSizeDelta', new THREE.BufferAttribute(new Float32Array(billboardCapacity), 1).setUsage(THREE.DynamicDrawUsage));
     geometry.setAttribute('pointPivot', pivots);
     geometry.setAttribute('pointFrame', frames);
     geometry.setAttribute('pointRoll', rolls);
@@ -890,9 +903,8 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
   }
 
   function requestTextureLoad(points) {
-    if (textureLoadStarted || !resolveEffectSignature(points)) return;
-    textureLoadStarted = true;
-    loadAllParticleTextures(() => {
+    if (stopWatchingTextures || disposed || !resolveEffectSignature(points)) return;
+    stopWatchingTextures = watchParticleTextures(() => {
       if (disposed) return;
       syncTextureUniforms(true);
       updateBillboardFrames();
@@ -905,7 +917,12 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     const nextTextureSheet = resolveTextureSheet(currentPoints);
     if (force || nextSignature !== textureSignature) {
       textureSignature = nextSignature;
-      textureConfig = nextSignature ? getMergedParticleAtlas(nextSignature.split('|')) : null;
+      const atlas = nextSignature ? getMergedParticleAtlas(nextSignature.split('|')) : null;
+      // Three.js attaches renderer-specific dispose listeners to each texture.
+      if (textureConfig?.canvas !== atlas?.canvas) {
+        textureConfig?.texture.dispose();
+        textureConfig = atlas ? { ...atlas, texture: createThreeTexture(atlas.canvas) } : null;
+      }
     }
     if (force || nextTextureSheet !== textureSheet) {
       textureSheet = nextTextureSheet;
@@ -1160,10 +1177,15 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
   }
 
   function dispose() {
+    if (disposed) return;
     disposed = true;
     cancelAnimationFrame(frameId);
-    themeObserver?.disconnect();
+    themeObserver.disconnect();
+    stopWatchingColors();
+    stopWatchingTextures?.();
+    textureConfig?.texture.dispose();
     clearPoints();
+    axes.dispose();
     grid.geometry.dispose();
     grid.material.dispose();
     blockGeometry?.dispose();
@@ -1173,6 +1195,7 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     selectedBlockEdgeMaterial?.dispose();
     controls.dispose();
     renderer.dispose();
+    renderer.forceContextLoss();
   }
 
   resize();

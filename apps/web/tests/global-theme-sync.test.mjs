@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import { APP_THEME_KEY, ALL_THEMES, normalizeTheme } from '../src/modules/theme/editor/app-theme.ts';
+import { THEME_IDS } from '../src/modules/theme/options.js';
 
 const read = (relative) => readFile(new URL(relative, import.meta.url), 'utf8');
 
@@ -17,20 +18,18 @@ test('the shared store agrees with the Vue shell on key and theme list', async (
   assert.equal(APP_THEME_KEY, 'coo-particles:app-theme');
   const shellStore = await read('../src/modules/theme/app-theme.js');
   assert.ok(
-    shellStore.includes("'coo-particles:app-theme'"),
+    shellStore.includes('APP_THEME_STORAGE_KEY as STORAGE_KEY'),
     'the Vue shell must use the same storage key as the builders'
   );
-  assert.equal(ALL_THEMES.length, 10);
+  assert.equal(ALL_THEMES, THEME_IDS);
 });
 
 test('retired and short theme ids normalize instead of blanking the picker', () => {
-  assert.equal(normalizeTheme(''), 'dark-1');
-  assert.equal(normalizeTheme(null), 'dark-1');
-  assert.equal(normalizeTheme('nope'), 'dark-1');
-  assert.equal(normalizeTheme('dark'), 'dark-1');
-  assert.equal(normalizeTheme('light'), 'light-1');
-  for (const legacy of ['light-2', 'light-3', 'light-pink']) {
-    assert.equal(normalizeTheme(legacy), 'light-1');
+  for (const legacy of ['', null, 'nope', 'light', 'light-2', 'light-3', 'light-pink']) {
+    assert.equal(normalizeTheme(legacy), 'glass-light');
+  }
+  for (const legacy of ['dark', 'dark-1', 'glass-dark-violet']) {
+    assert.equal(normalizeTheme(legacy), 'glass-dark');
   }
   for (const id of ALL_THEMES) assert.equal(normalizeTheme(id), id);
 });
@@ -92,9 +91,13 @@ test('the flat backdrop does not !important over the glass field', async () => {
    * correct -- which is exactly why the builders read as flat panel stacks.
    */
   const css = await read('../public/editors/assets/shared/css/workbench-theme.css');
-  assert.match(css, /body:not\(\[data-theme\^="glass-"\]\) \{/);
-  // The grain overlay is the frosted-looking texture; it must stay off glass too.
-  assert.match(css, /body:not\(\[data-theme\^="glass-"\]\)::before \{/);
+  const backdropRules = [...css.matchAll(/body:not\(:is\(([^)]*)\)\)(?:::before)? \{/g)];
+  assert.equal(backdropRules.length, 2, 'both the backdrop and its grain are scoped');
+  for (const [, excluded] of backdropRules) {
+    for (const id of ALL_THEMES) {
+      assert.ok(excluded.includes(`[data-theme^="${id.replace(/(light|dark)$/, '')}"]`), id);
+    }
+  }
 
   // No remaining unscoped `body {` rule may set a background.
   const bare = css.match(/\nbody \{([\s\S]*?)\n\}/);

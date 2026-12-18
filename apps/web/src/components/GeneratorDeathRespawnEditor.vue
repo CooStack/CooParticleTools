@@ -86,7 +86,19 @@ function positionChanged(child) { if (child.positionMode !== 'offset') child.inh
 </template>
 
 <style scoped>
-.death-respawn-editor, .respawn-content, .successor-section { display: grid; gap: var(--control-gap, 8px); min-width: 0; }
+.death-respawn-editor, .respawn-content, .successor-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--editor-island-pad, 12px); min-width: 0; }
+.death-respawn-editor { padding: var(--editor-island-pad, 12px); }
+.death-respawn-editor > .collapsible-card :deep(.collapsible-card__toggle) { flex-direction: row-reverse; justify-content: space-between; width: 100%; }
+.death-respawn-editor > .collapsible-card :deep(.collapsible-card__header) { padding-inline: var(--editor-island-pad, 12px); }
+.check-row > input[type='checkbox'] { margin: 0; flex: none; }
+.death-respawn-editor .check-row { gap: var(--control-gap, 8px); flex-wrap: nowrap; overflow-wrap: anywhere; }
+.death-respawn-editor .legacy-death { --inspector-label-width: max-content; --inspector-column-gap: var(--control-gap, 8px); gap: var(--editor-island-pad, 12px); }
+.emitter-inspector-stack .death-respawn-editor .respawn-grid > label.field { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.emitter-inspector-stack .death-respawn-editor .successor-section > label.field { align-items: center; }
+.emitter-inspector-stack .death-respawn-editor :is(.legacy-death, .successor-section) > label.field > span:first-child { align-self: center; padding-block-start: 0; }
+.death-respawn-editor .respawn-grid > label.field > span:first-child { padding-block-start: 0; overflow-wrap: anywhere; }
+.respawn-grid :deep(.numeric-input) { margin-top: auto; width: 100%; }
+.death-respawn-editor :deep(:is(.numeric-input__field, .cp-select-trigger)) { height: 34px; min-height: 34px; padding-inline-start: 10px; }
 h3 { margin: 0; font-size: 14px; }
 .death-event-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .death-event-heading > div { min-width: 0; }
@@ -103,7 +115,7 @@ h3 { margin: 0; font-size: 14px; }
 .successor-header strong { margin-right: auto; }
 .icon-tool { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 4px; }
 .sub { font-size: 12px; color: var(--muted); line-height: 1.5; margin: 4px 0; overflow-wrap: anywhere; }
-.respawn-errors { color: var(--danger, #dc4545); border-left: 2px solid currentColor; padding-left: 8px; }
+.respawn-errors { color: var(--danger-text, var(--danger)); border-left: 2px solid currentColor; padding-left: 8px; }
 .legacy-death { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; min-width: 0; }
 .unframed-collapse { border: 0; border-radius: 0; box-shadow: none; background: transparent; }
 </style>

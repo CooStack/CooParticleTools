@@ -7,9 +7,7 @@ import BezierEditor from './bezier/BezierEditor.vue';
   <DirectEditorHost
     :component="BezierEditor"
     :styles="[
-      'editors/assets/shared/workbench-theme.css',
-      'editors/assets/shared/glass-theme.css',
-      'editors/assets/shared/custom-select.css'
+      'editors/assets/shared/css/workbench-theme.css'
     ]"
   />
 </template>

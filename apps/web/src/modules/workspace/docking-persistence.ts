@@ -7,8 +7,52 @@ type WorkspaceShell = {
 type WorkspaceWindow = Window & { cooParticlesShell?: WorkspaceShell };
 type LayoutStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-const EDITORS = ['generator', 'composition', 'pointsbuilder', 'composition-pointsbuilder', 'shader'];
+const EDITORS = ['generator', 'composition', 'composition-compact', 'pointsbuilder', 'composition-pointsbuilder', 'shader', 'animation', 'animation-compact'];
 export const dockingStorageKey = (editor: string): string => `coo-docking-workspace-v2:${editor}`;
+
+export function migrateEmitterDockingLayout(layout: SerializedDockview): SerializedDockview {
+  const keep = new Set(['objects', 'preview', 'inspector']);
+  if (Object.keys(layout.panels).every(id => keep.has(id))) return layout;
+
+  type GridNode = SerializedDockview['grid']['root'];
+  type Group = NonNullable<SerializedDockview['floatingGroups']>[number]['data'];
+  const groups = new Set<string>();
+  function retainGroup(group: Group): Group | null {
+    const views = group.views.filter(id => keep.has(id));
+    if (!views.length) return null;
+    groups.add(group.id);
+    return { ...group, views, activeView: views.includes(group.activeView ?? '') ? group.activeView : views[0] };
+  }
+  function retainNode(node: GridNode): GridNode | null {
+    if (Array.isArray(node.data)) {
+      const data = node.data.map(retainNode).filter(node => node !== null);
+      return data.length ? { ...node, data } : null;
+    }
+    const data = retainGroup(node.data);
+    return data && { ...node, data };
+  }
+  function retainExternal<T extends { data: Group }>(entries: T[] = []): T[] {
+    return entries.flatMap(entry => {
+      const data = retainGroup(entry.data);
+      return data ? [{ ...entry, data }] : [];
+    });
+  }
+  const root = retainNode(layout.grid.root);
+  if (!root) return layout;
+  const floatingGroups = retainExternal(layout.floatingGroups);
+  const popoutGroups = retainExternal(layout.popoutGroups);
+  return {
+    ...layout,
+    grid: { ...layout.grid, root },
+    panels: Object.fromEntries(Object.entries(layout.panels).filter(([id]) => keep.has(id))),
+    floatingGroups,
+    popoutGroups: popoutGroups.map(entry => ({
+      ...entry,
+      gridReferenceGroup: groups.has(entry.gridReferenceGroup ?? '') ? entry.gridReferenceGroup : undefined,
+    })),
+    activeGroup: groups.has(layout.activeGroup ?? '') ? layout.activeGroup : undefined,
+  };
+}
 
 export function getWorkspaceShell(): WorkspaceShell | null {
   if (typeof window === 'undefined') return null;

@@ -28,8 +28,10 @@ test('semantic button states keep fill and foreground paired', async () => {
 });
 
 test('secondary text uses opaque colors on all opted-in theme families', async () => {
-  const css = await read('../public/editors/assets/shared/css/control-contrast.css');
-  const values = [...css.matchAll(/--(?:glass-)?muted2?:\s*([^;]+);/g)].map((match) => match[1]);
-  assert.equal(values.length, 6);
-  values.forEach((color) => assert.match(color, /^#[0-9a-f]{6}$/));
+  for (const file of ['glass-theme.css', 'corporate-clean.css']) {
+    const css = await read(`../public/editors/assets/shared/css/${file}`);
+    const values = [...css.matchAll(/--muted2?:\s*([^;]+);/g)].map((match) => match[1]);
+    assert.equal(values.length, 4);
+    values.forEach((color) => assert.match(color, /^#[0-9a-f]{6}$/));
+  }
 });

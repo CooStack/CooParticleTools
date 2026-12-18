@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { shallowRef } from 'vue';
+import { THEME_OPTIONS } from '../../modules/theme/options.js';
 import CompositionTree from '../../components/composition/CompositionTree.vue';
 import CompositionProjectInspector from '../../components/composition/project/CompositionProjectInspector.vue';
+import TreeIcon from '../../components/composition/TreeIcon.vue';
 import ParticlePreviewDialog from '../../components/ParticlePreviewDialog.vue';
 import '../../assets/styles/managed-workspace-editor.css';
+import '../../assets/styles/composition-workstation.css';
 
 const managedWorkspace = new URLSearchParams(window.location.search).get('managedWorkspace') === '1';
 const particlePreview = shallowRef<{
@@ -46,14 +49,13 @@ function chooseParticlePreview(value: string) {
 </script>
 
 <template>
-<div id="app" :data-managed-workspace="managedWorkspace || undefined" @click="openParticlePreview">
+<div id="app" class="composition-workstation" :data-managed-workspace="managedWorkspace || undefined" @click="openParticlePreview">
     <ParticlePreviewDialog v-if="particlePreview" :kind="particlePreview.kind" :selected="particlePreview.selected" :options="particlePreview.options" @select="chooseParticlePreview" @close="particlePreview = null" />
     <header class="topbar workspace-editor-toolbar">
         <div class="topbar-left workspace-editor-identity">
             <a v-if="!managedWorkspace" class="btn" href="./index.html" data-spa-route="workbench">项目</a>
             <div class="brand">
                 <div class="brand-title workspace-editor-title">Composition 构建器</div>
-                <div class="brand-sub">卡片编辑 / Three.js 预览 / Kotlin 代码生成</div>
             </div>
         </div>
         <div class="topbar-right workspace-editor-actions">
@@ -77,34 +79,31 @@ function chooseParticlePreview(value: string) {
         <section class="panel right">
             <div class="preview-workbench">
                 <div id="viewerWrap" class="viewer-wrap">
-            <div class="panel-title preview-title-row surface">
-                <span>预览</span>
-                <div class="preview-actions">
-                    <button id="btnPausePreview" class="btn small">暂停</button>
-                    <button id="btnReplayPreview" class="btn small">重播</button>
-                    <button id="btnCompileExpr" class="btn small">编译表达式</button>
-                    <button id="btnJumpPreviewEnd" class="btn small">跳到消散前</button>
-                    <button id="btnResetCamera" class="btn small">重置镜头</button>
-                    <button id="btnFullscreen" class="btn small">全屏</button>
-                </div>
-            </div>
-            <div class="viewer-hud">
-                <div class="hud-left surface">
-                    <div id="statusPoints" class="badge">点数: 0</div>
-                    <div id="statusSnapMode" class="badge hidden"></div>
-                    <div id="statusSelection" class="badge">选中: 无</div>
-                    <div id="statusFps" class="badge">FPS: --</div>
-                    <div id="statusGpu" class="badge">GPU: --</div>
-                    <div id="statusCache" class="badge">缓存: --</div>
-                </div>
-                <div class="hud-right">
-                    <div class="badge">中键旋转 / 右键平移 / 滚轮缩放</div>
-                    <div class="badge">左键框选</div>
-                </div>
-            </div>
-                    <div id="compositionTools" class="composition-tools" role="toolbar" aria-label="合成工具">
-                        <button class="iconbtn" type="button" data-composition-tool="select" aria-label="选择" title="选择" aria-pressed="true"><img :src="'./assets/shared/icons/lucide/mouse-pointer-2.svg'" alt=""/></button>
-                        <button class="iconbtn" type="button" data-composition-tool="move" aria-label="移动合成" title="移动合成" aria-pressed="false"><img :src="'./assets/shared/icons/lucide/move.svg'" alt=""/></button>
+                    <div class="panel-title preview-title-row surface">
+                        <div id="compositionTools" class="composition-tools" role="toolbar" aria-label="合成工具">
+                            <button class="iconbtn" type="button" data-composition-tool="select" aria-label="选择" title="选择" aria-pressed="true"><TreeIcon name="mouse-pointer-2" /></button>
+                            <button class="iconbtn" type="button" data-composition-tool="move" aria-label="移动合成" title="移动合成" aria-pressed="false"><TreeIcon name="move" /></button>
+                        </div>
+                        <div class="preview-actions" role="group" aria-label="预览控制">
+                            <button id="btnPausePreview" class="iconbtn" type="button" aria-label="暂停" title="暂停">
+                                <TreeIcon class="preview-pause-icon" name="pause" /><TreeIcon class="preview-play-icon" name="play" />
+                            </button>
+                            <button id="btnReplayPreview" class="iconbtn" type="button" aria-label="重播" title="重播"><TreeIcon name="repeat" /></button>
+                            <button id="btnJumpPreviewEnd" class="iconbtn" type="button" aria-label="跳到消散前" title="跳到消散前"><TreeIcon name="skip-forward" /></button>
+                            <button id="btnCompileExpr" class="iconbtn" type="button" aria-label="编译表达式" title="编译表达式"><TreeIcon name="file-code" /></button>
+                            <button id="btnResetCamera" class="iconbtn" type="button" aria-label="重置镜头" title="重置镜头"><TreeIcon name="rotate-ccw" /></button>
+                            <button id="btnFullscreen" class="iconbtn" type="button" aria-label="预览全屏" title="预览全屏"><TreeIcon name="maximize" /></button>
+                        </div>
+                    </div>
+                    <div class="viewer-hud">
+                        <div class="hud-left surface">
+                            <div id="statusPoints" class="badge">点数: 0</div>
+                            <div id="statusSnapMode" class="badge hidden"></div>
+                            <div id="statusSelection" class="badge">选中: 无</div>
+                            <div id="statusFps" class="badge">FPS: --</div>
+                            <div id="statusGpu" class="badge">GPU: --</div>
+                            <div id="statusCache" class="badge">缓存: --</div>
+                        </div>
                     </div>
                     <div id="threeHost" class="three-host"></div>
                     <div id="selectBox" class="select-box hidden"></div>
@@ -117,10 +116,12 @@ function chooseParticlePreview(value: string) {
                             <span class="badge">项目</span>
                         </button>
                         <button id="btnCardEditorTab" class="preview-editor-tab active" type="button" role="tab" aria-selected="true" aria-controls="cardsRoot" tabindex="0">
-                            <span>卡片设置</span>
+                            <span>属性</span>
                             <span id="activeCardTabLabel" class="badge">卡片 1</span>
                         </button>
+                        <button id="btnCompositionBehaviorTab" class="preview-editor-tab" type="button" role="tab" aria-selected="false" aria-controls="compositionBehaviorSection" tabindex="-1">根组合行为</button>
                     </nav>
+                    <section id="compositionBehaviorSection" class="project-section preview-editor-view hidden" role="tabpanel" aria-labelledby="btnCompositionBehaviorTab"></section>
                     <section id="projectSection" class="project-section preview-editor-view hidden" role="tabpanel" aria-labelledby="btnProjectEditorTab"><CompositionProjectInspector /></section>
                     <aside id="cardsRoot" class="cards composition-card-editor-root preview-editor-root preview-editor-view" role="tabpanel" aria-labelledby="btnCardEditorTab"></aside>
                 </aside>
@@ -176,23 +177,8 @@ function chooseParticlePreview(value: string) {
                     <div class="settings-form">
                         <div class="settings-row">
                             <div class="settings-label">主题</div>
-                            <select id="themeSelect" class="input">
-                                <optgroup label="扁平">
-                                    <option value="dark-1">深色</option>
-                                    <option value="light-1">浅色</option>
-                                </optgroup>
-                                <optgroup label="玻璃拟态 · 深色">
-                                    <option value="glass-dark-blue">蓝</option>
-                                    <option value="glass-dark-green">绿</option>
-                                    <option value="glass-dark-violet">紫</option>
-                                    <option value="glass-dark-neutral">黑</option>
-                                </optgroup>
-                                <optgroup label="玻璃拟态 · 浅色">
-                                    <option value="glass-light-blue">蓝</option>
-                                    <option value="glass-light-green">绿</option>
-                                    <option value="glass-light-violet">紫</option>
-                                    <option value="glass-light-neutral">白</option>
-                                </optgroup>
+                            <select id="themeSelect" class="input" data-custom-select>
+                                <option v-for="theme in THEME_OPTIONS" :key="theme.id" :value="theme.id">{{ theme.label }}</option>
                             </select>
                         </div>
                         <div class="settings-row glass-pref-row">

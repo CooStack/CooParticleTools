@@ -1,8 +1,7 @@
 import * as THREE from "three";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 
-export function createTransformGizmo({ scene, camera, renderer, orbit, onStart, onChange, onEnd, onCancel }) {
-    const canvas = renderer.domElement;
+export function createTransformGizmo({ scene, camera, renderer, canvas = renderer.domElement, orbit, onStart, onChange, onEnd, onCancel }) {
     const pivot = new THREE.Object3D();
     const control = new TransformControls(camera, canvas);
     const helper = control.getHelper();
@@ -21,7 +20,7 @@ export function createTransformGizmo({ scene, camera, renderer, orbit, onStart, 
         session = null;
         orbit.enabled = orbitEnabled;
         suppressUntil = performance.now() + 120;
-        if (cancelled) onCancel(previous);
+        if (cancelled) onCancel?.(previous);
         else onEnd(previous);
     }
     control.addEventListener("mouseDown", () => {
@@ -31,7 +30,7 @@ export function createTransformGizmo({ scene, camera, renderer, orbit, onStart, 
         orbit.enabled = false;
     });
     control.addEventListener("objectChange", () => {
-        if (!session || cancelling) return;
+        if (!session || cancelling || !onChange) return;
         pivot.updateMatrix();
         const delta = pivot.matrix.clone().multiply(start);
         onChange(session, delta, mode);

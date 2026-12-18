@@ -1,3 +1,5 @@
+import { previewRandom } from "../../preview/random-context.js";
+
 export function createExpressionRuntime(options = {}) {
     const U = options.U;
     const getState = typeof options.getState === "function" ? options.getState : (() => ({}));
@@ -131,36 +133,36 @@ export function createExpressionRuntime(options = {}) {
     function runtimeVector3f(x = 0, y = 0, z = 0) {
         return createRuntimeVector(x, y, z, "Vector3f");
     }
-    const randomSignedInt32 = () => Math.floor(Math.random() * 0x100000000) - 0x80000000;
+    const randomSignedInt32 = () => Math.floor(previewRandom() * 0x100000000) - 0x80000000;
     const runtimeRandom = {
         nextInt(fromOrUntil, until) {
             if (arguments.length === 0) return randomSignedInt32();
             if (until === undefined) {
                 const u = Math.floor(toNum(fromOrUntil, 1));
                 if (u <= 0) return 0;
-                return Math.floor(Math.random() * u);
+                return Math.floor(previewRandom() * u);
             }
             const f = Math.floor(toNum(fromOrUntil, 0));
             const u = Math.floor(toNum(until, 1));
             if (u <= f) return f;
-            return f + Math.floor(Math.random() * (u - f));
+            return f + Math.floor(previewRandom() * (u - f));
         },
         nextDouble(fromOrUntil, until) {
             if (until === undefined) {
                 const u = toNum(fromOrUntil, 1.0);
                 if (u <= 0) return 0;
-                return Math.random() * u;
+                return previewRandom() * u;
             }
             const f = toNum(fromOrUntil, 0);
             const u = toNum(until, 1.0);
             if (u <= f) return f;
-            return f + Math.random() * (u - f);
+            return f + previewRandom() * (u - f);
         },
         nextFloat(fromOrUntil, until) {
             return runtimeRandom.nextDouble(fromOrUntil, until);
         },
         nextBoolean() {
-            return Math.random() < 0.5;
+            return previewRandom() < 0.5;
         },
         nextLong(fromOrUntil, until) {
             if (arguments.length === 0) return randomSignedInt32();

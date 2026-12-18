@@ -297,20 +297,6 @@ onBeforeUnmount(() => {
 }
 .bezier-editor,
 :global(body:has(> .bezier-editor)) {
-        --bg: #101317;
-        --panel: #171d23;
-        --panel2: #12171d;
-        --line: rgba(255, 255, 255, 0.08);
-        --line2: rgba(255, 255, 255, 0.14);
-        --text: #ecf0f5;
-        --muted: #98a6b5;
-        --muted2: #c4cdd6;
-        --accent: #8fa7b8;
-        --accent2: #b49363;
-        --warn: #c96f62;
-        --radius: 14px;
-        --radius2: 12px;
-        --shadow: 0 14px 40px rgba(0, 0, 0, 0.38);
         --mono:
           ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
           "Liberation Mono", monospace;
@@ -367,22 +353,22 @@ onBeforeUnmount(() => {
         font-size: 14px;
         font-weight: 750;
         letter-spacing: 0.2px;
-        color: #eef1f4;
+        color: var(--text);
       }
       .badge {
         padding: 4px 8px;
         border: 1px solid var(--line2);
         border-radius: 999px;
         background: rgba(0, 0, 0, 0.18);
-        color: var(--muted2);
+        color: var(--muted);
         font-size: 12px;
         font-family: var(--mono);
         white-space: nowrap;
       }
       .badge.accent {
-        border-color: rgba(180, 147, 99, 0.46);
-        color: #ead8ba;
-        background: rgba(180, 147, 99, 0.12);
+        border-color: var(--accent);
+        color: var(--accent-text, var(--text));
+        background: var(--selection-fill, var(--card));
       }
 
       /* canvas */
@@ -415,7 +401,7 @@ onBeforeUnmount(() => {
         border-radius: 12px;
         border: 1px solid transparent;
         background: transparent;
-        color: var(--muted2);
+        color: var(--muted);
         padding: 9px 10px;
         font-weight: 750;
         font-size: 12px;
@@ -427,13 +413,9 @@ onBeforeUnmount(() => {
         letter-spacing: 0.2px;
       }
       .tab.active {
-        background: linear-gradient(
-          180deg,
-          rgba(143, 167, 184, 0.16),
-          rgba(180, 147, 99, 0.08)
-        );
-        border-color: rgba(143, 167, 184, 0.36);
-        color: #eef1f4;
+        background: var(--selection-fill, var(--card));
+        border-color: var(--accent);
+        color: var(--text);
       }
       .dot {
         width: 8px;
@@ -465,7 +447,7 @@ onBeforeUnmount(() => {
       .groupHeader .name {
         font-size: 12px;
         font-weight: 800;
-        color: #d9e7ff;
+        color: var(--text);
         letter-spacing: 0.3px;
       }
       .groupBody {
@@ -481,7 +463,7 @@ onBeforeUnmount(() => {
         align-items: center;
       }
       .label {
-        color: var(--muted2);
+        color: var(--muted);
         font-size: 12px;
         letter-spacing: 0.2px;
       }
@@ -511,7 +493,7 @@ onBeforeUnmount(() => {
       .tag {
         font-family: var(--mono);
         font-size: 11px;
-        color: var(--muted2);
+        color: var(--muted);
         border: 1px solid var(--line2);
         border-radius: 999px;
         padding: 3px 8px;
@@ -522,32 +504,26 @@ onBeforeUnmount(() => {
         width: 86px;
         padding: 7px 27px 7px 8px;
         border-radius: 10px;
-        border: 1px solid var(--line2);
-        background: rgba(0, 0, 0, 0.18);
+        border: 1px solid var(--control-border, var(--line2));
+        background: var(--input-bg);
         color: var(--text);
         font-family: var(--mono);
         font-size: 12px;
-        outline: none;
-      }
-      :deep(.numeric-input__field:focus) {
-        border-color: rgba(143, 167, 184, 0.64);
-        box-shadow: 0 0 0 3px rgba(143, 167, 184, 0.14);
       }
 
-      /* ✅ 关键：select 高对比 + 自定义箭头 + 去掉系统外观 */
+      /* Fallback only; the shared select enhancer owns the visible control. */
       select {
         width: 100%;
         max-width: 260px;
         padding: 9px 36px 9px 10px;
         border-radius: 12px;
-        border: 1px solid rgba(143, 167, 184, 0.28);
-        background: rgba(16, 20, 26, 0.92);
-        color: #eff2f5; /* 文字亮一点 */
+        border: 1px solid var(--control-border, var(--line2));
+        background: var(--input-bg);
+        color: var(--text);
         font-family: var(--sans);
         font-size: 12px;
         font-weight: 700;
         letter-spacing: 0.2px;
-        outline: none;
         appearance: none;
         -webkit-appearance: none;
         -moz-appearance: none;
@@ -562,11 +538,11 @@ onBeforeUnmount(() => {
           linear-gradient(
             45deg,
             transparent 50%,
-            rgba(239, 242, 245, 0.95) 50%
+            currentColor 50%
           ),
           linear-gradient(
             135deg,
-            rgba(239, 242, 245, 0.95) 50%,
+            currentColor 50%,
             transparent 50%
           ),
           linear-gradient(
@@ -586,26 +562,17 @@ onBeforeUnmount(() => {
       }
       select:hover {
         border-color: rgba(180, 147, 99, 0.46);
-        background: rgba(19, 24, 31, 0.95);
-      }
-      select:focus {
-        border-color: rgba(180, 147, 99, 0.58);
-        box-shadow: 0 0 0 3px rgba(180, 147, 99, 0.14),
-          0 10px 24px rgba(0, 0, 0, 0.35),
-          inset 0 1px 0 rgba(255, 255, 255, 0.12);
+        background-color: var(--input-bg-focus);
       }
 
       /* ✅ 下拉列表里的 option 颜色（很多浏览器会吃这个） */
       select option {
-        background: #12171d;
-        color: #eff2f5;
+        background: var(--input-option-bg, var(--card));
+        color: var(--text);
       }
 
-      /* ✅ Windows 高对比：下拉弹层通常不吃样式，但至少 option 文字别发灰 */
-      @media (prefers-contrast: more) {
-        select {
-          border-color: rgba(239, 242, 245, 0.45);
-        }
+      @media (forced-colors: active) {
+        select { border-color: ButtonText; background: Field; color: FieldText; }
       }
 
       select {
@@ -634,10 +601,11 @@ onBeforeUnmount(() => {
         background: rgba(255, 255, 255, 0.05);
       }
       .btn.primary {
-        border-color: rgba(180, 147, 99, 0.46);
-        background: rgba(180, 147, 99, 0.12);
-        color: #f0e5d3;
+        border-color: var(--accent);
+        background: var(--accent);
+        color: var(--accent-ink);
       }
+      .btn.primary:hover { background: var(--accent-hover, var(--accent)); }
       .btn.ghost {
         background: transparent;
       }
@@ -660,12 +628,8 @@ onBeforeUnmount(() => {
         width: 16px;
         height: 16px;
         border-radius: 5px;
-        border: 1px solid var(--line2);
-        background: linear-gradient(
-          180deg,
-          rgba(255, 255, 255, 0.08),
-          rgba(0, 0, 0, 0.3)
-        );
+        border: 1px solid var(--control-border, var(--line2));
+        background: var(--input-bg);
         box-shadow: 0 8px 18px rgba(0, 0, 0, 0.35),
           inset 0 1px 0 rgba(255, 255, 255, 0.08);
         display: inline-grid;
@@ -679,8 +643,8 @@ onBeforeUnmount(() => {
         content: "";
         width: 8px;
         height: 4px;
-        border-left: 2px solid rgba(255, 255, 255, 0.92);
-        border-bottom: 2px solid rgba(255, 255, 255, 0.92);
+        border-left: 2px solid var(--accent-ink);
+        border-bottom: 2px solid var(--accent-ink);
         transform: rotate(-45deg) scale(0.7);
         opacity: 0;
         transition: opacity 0.12s ease, transform 0.12s ease;
@@ -697,27 +661,24 @@ onBeforeUnmount(() => {
         transform: scale(0.96);
       }
       .toggle input:checked {
-        border-color: rgba(180, 147, 99, 0.58);
-        background: linear-gradient(
-          180deg,
-          rgba(180, 147, 99, 0.54),
-          rgba(143, 167, 184, 0.2)
-        );
-        box-shadow: 0 10px 20px rgba(0, 0, 0, 0.35),
-          inset 0 1px 0 rgba(255, 255, 255, 0.16);
+        border-color: var(--accent);
+        background: var(--accent);
       }
       .toggle input:checked::after {
         opacity: 1;
         transform: rotate(-45deg) scale(1);
       }
-      .toggle input:focus-visible {
-        outline: none;
-        box-shadow: 0 0 0 3px rgba(143, 167, 184, 0.18),
-          0 10px 20px rgba(0, 0, 0, 0.35),
-          inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      .toggle input:focus-visible,
+      .tab:focus-visible,
+      .btn:focus-visible,
+      select:focus-visible,
+      textarea:focus-visible,
+      :deep(.numeric-input__field:focus-visible) {
+        outline: 2px solid var(--focus-color, var(--accent));
+        outline-offset: 2px;
       }
       .toggle span {
-        color: var(--muted2);
+        color: var(--muted);
         font-size: 12px;
         font-weight: 700;
       }
@@ -733,18 +694,13 @@ onBeforeUnmount(() => {
         min-height: 200px;
         resize: vertical;
         border-radius: var(--radius);
-        border: 1px solid var(--line);
-        background: rgba(0, 0, 0, 0.26);
+        border: 1px solid var(--control-border, var(--line2));
+        background: var(--input-bg);
         color: var(--text);
         padding: 10px 12px;
         font-family: var(--wb-font-sans, var(--mono));
         font-size: 12px;
         line-height: 1.45;
-        outline: none;
-      }
-      textarea:focus {
-        border-color: rgba(180, 147, 99, 0.54);
-        box-shadow: 0 0 0 3px rgba(180, 147, 99, 0.12);
       }
 
       .footerBtns {
@@ -754,6 +710,11 @@ onBeforeUnmount(() => {
         justify-content: flex-end;
       }
 
+      @media (forced-colors: active) {
+        .tab.active { outline: 1px solid Highlight; outline-offset: -1px; }
+        .toggle input { appearance: auto; }
+        .toggle input::after { display: none; }
+      }
       @media (max-width: 980px) {
         .app {
           grid-template-columns: 1fr;

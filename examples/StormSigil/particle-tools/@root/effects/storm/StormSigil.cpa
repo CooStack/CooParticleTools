@@ -1,0 +1,184 @@
+{
+  "tool": "animation",
+  "schemaVersion": 1,
+  "projectName": "StormSigil",
+  "packageName": "effects.storm",
+  "mapping": "mojmap",
+  "playSide": "client",
+  "assets": [
+    {
+      "id": "EarthSeal",
+      "name": "EarthSeal",
+      "type": "composition",
+      "ref": "particle-tools/@root/effects/storm/EarthSeal.cpc"
+    },
+    {
+      "id": "SkySeal",
+      "name": "SkySeal",
+      "type": "composition",
+      "ref": "particle-tools/@root/effects/storm/SkySeal.cpc"
+    },
+    {
+      "id": "ForkedLeader",
+      "name": "ForkedLeader",
+      "type": "composition",
+      "ref": "particle-tools/@root/effects/storm/ForkedLeader.cpc"
+    },
+    {
+      "id": "ImpactSparks",
+      "name": "ImpactSparks",
+      "type": "generator",
+      "ref": "particle-tools/@root/effects/storm/ImpactSparks.cpe"
+    }
+  ],
+  "paths": [],
+  "clips": [
+    {
+      "id": "earth",
+      "name": "地阵 · 展开",
+      "asset": "EarthSeal",
+      "stage": 0,
+      "start": 0,
+      "end": 126,
+      "autoStop": true,
+      "lifetime": null,
+      "position": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "path": "",
+      "pathStart": 0,
+      "pathEnd": 48,
+      "writes": [],
+      "branch": "seals"
+    },
+    {
+      "id": "sky",
+      "name": "天阵 · 引雷",
+      "asset": "SkySeal",
+      "stage": 0,
+      "start": 6,
+      "end": 40,
+      "autoStop": true,
+      "lifetime": null,
+      "position": {
+        "x": 0,
+        "y": 1.48,
+        "z": 0
+      },
+      "path": "",
+      "pathStart": 0,
+      "pathEnd": 34,
+      "writes": [],
+      "branch": "seals"
+    },
+    {
+      "id": "bolt",
+      "name": "阶梯落雷",
+      "asset": "ForkedLeader",
+      "stage": 0,
+      "start": 23,
+      "end": 49,
+      "autoStop": true,
+      "lifetime": null,
+      "position": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "path": "",
+      "pathStart": 0,
+      "pathEnd": 11,
+      "writes": [
+        {
+          "id": "reveal0",
+          "mode": "key",
+          "target": "leaderStep",
+          "type": "Int",
+          "tick": 1,
+          "value": 2
+        },
+        {
+          "id": "reveal1",
+          "mode": "key",
+          "target": "leaderStep",
+          "type": "Int",
+          "tick": 2,
+          "value": 3
+        },
+        {
+          "id": "reveal2",
+          "mode": "key",
+          "target": "leaderStep",
+          "type": "Int",
+          "tick": 3,
+          "value": 4
+        },
+        {
+          "id": "reveal3",
+          "mode": "key",
+          "target": "leaderStep",
+          "type": "Int",
+          "tick": 4,
+          "value": 5
+        },
+        {
+          "id": "reveal4",
+          "mode": "key",
+          "target": "leaderStep",
+          "type": "Int",
+          "tick": 6,
+          "value": 6
+        }
+      ],
+      "branch": "strike"
+    },
+    {
+      "id": "impact",
+      "name": "原点 · 电火花",
+      "asset": "ImpactSparks",
+      "stage": 0,
+      "start": 29,
+      "end": 32,
+      "autoStop": true,
+      "lifetime": null,
+      "position": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "path": "",
+      "pathStart": 0,
+      "pathEnd": 1,
+      "writes": [],
+      "branch": "strike"
+    }
+  ],
+  "variables": [],
+  "previewEnd": 62,
+  "branches": [
+    {
+      "id": "root",
+      "name": "雷印",
+      "parent": "",
+      "after": "",
+      "delay": 0
+    },
+    {
+      "id": "seals",
+      "name": "双层法阵",
+      "parent": "root",
+      "after": "",
+      "delay": 0,
+      "duration": null
+    },
+    {
+      "id": "strike",
+      "name": "落雷与命中",
+      "parent": "root",
+      "after": "",
+      "delay": 0
+    }
+  ]
+}

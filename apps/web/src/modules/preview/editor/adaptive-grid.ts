@@ -85,6 +85,7 @@ void main() {
   float alpha = max(fineAlpha, coarseAlpha) * distanceFade * uOpacity;
   if (alpha <= 0.01) discard;
   gl_FragColor = vec4(uGridColor, alpha);
+  #include <colorspace_fragment>
 }
 `;
 

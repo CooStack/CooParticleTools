@@ -2,6 +2,7 @@ import {
     isCardVisibleForBoxSelection,
     selectionRectIntersects
 } from "./card-selection.ts";
+import { animateEditorFold } from "../../workspace/editor-fold.ts";
 
 const EXPRESSION_VALUE_TYPES = new Set(["Int", "Long", "Float", "Double"]);
 const INTEGER_ROW_LABELS = new Set([
@@ -2829,12 +2830,14 @@ export function initCardSystem(ctx = {}) {
             t.collapsed = !t.collapsed;
             const synced = (typeof ctx.syncCardCollapseUI === "function") ? ctx.syncCardCollapseUI(t.id) : false;
             if (!synced) {
-                card.classList.toggle("collapsed", t.collapsed);
+                animateEditorFold(body, t.collapsed, () => card.classList.toggle("collapsed", t.collapsed));
+                collapseBtn.setAttribute("aria-expanded", String(!t.collapsed));
                 collapseBtn.innerHTML = chevronSvg(t.collapsed);
                 collapseBtn.title = t.collapsed ? "展开" : "收起";
             }
         });
         collapseBtn.innerHTML = chevronSvg(t.collapsed);
+        collapseBtn.setAttribute("aria-expanded", String(!t.collapsed));
         collapseBtn.title = t.collapsed ? "展开" : "收起";
         actions.appendChild(collapseBtn);
 
@@ -2872,6 +2875,7 @@ export function initCardSystem(ctx = {}) {
 
         const body = document.createElement("div");
         body.className = "card-body";
+        body.inert = !!t.collapsed;
         if (Number.isFinite(t.bodyHeight) && !t.collapsed) {
             body.style.height = `${t.bodyHeight}px`;
             body.style.maxHeight = `${t.bodyHeight}px`;
@@ -3042,8 +3046,9 @@ export function initCardSystem(ctx = {}) {
                 historyCapture("toggle_tree_collapse");
                 node.treeCollapsed = !(node.treeCollapsed === true);
                 const nextCollapsed = node.treeCollapsed === true;
-                const children = card.parentElement ? card.parentElement.querySelector(":scope > .pb-tree-children") : null;
-                if (children) children.classList.toggle("collapsed", nextCollapsed);
+                const children = card.parentElement?.querySelector<HTMLElement>(":scope > .pb-tree-children") ?? null;
+                animateEditorFold(children, nextCollapsed, () => children?.classList.toggle("collapsed", nextCollapsed));
+                treeToggleBtn.setAttribute("aria-expanded", String(!nextCollapsed));
                 treeToggleBtn.innerHTML = chevronSvg(nextCollapsed);
                 treeToggleBtn.dataset.tip = nextCollapsed ? "展开子卡片" : "折叠子卡片";
                 treeToggleBtn.setAttribute("aria-label", treeToggleBtn.dataset.tip);
@@ -3051,6 +3056,7 @@ export function initCardSystem(ctx = {}) {
             });
             treeToggleBtn.classList.add("tree-toggle-btn");
             treeToggleBtn.innerHTML = chevronSvg(treeCollapsed);
+            treeToggleBtn.setAttribute("aria-expanded", String(!treeCollapsed));
             treeToggleBtn.dataset.keepMainAction = "1";
             treeToggleBtn.dataset.tip = treeCollapsed ? "展开子卡片" : "折叠子卡片";
             treeToggleBtn.setAttribute("aria-label", treeToggleBtn.dataset.tip);
@@ -3086,12 +3092,15 @@ export function initCardSystem(ctx = {}) {
                 }
                 const synced = (typeof ctx.syncCardCollapseUI === "function") ? ctx.syncCardCollapseUI(node.id) : false;
                 if (!synced) {
-                    card.classList.toggle("collapsed", node.collapsed);
+                    animateEditorFold(card.querySelector(":scope > .card-body"), node.collapsed,
+                        () => card.classList.toggle("collapsed", node.collapsed));
+                    collapseBtn.setAttribute("aria-expanded", String(!node.collapsed));
                     collapseBtn.innerHTML = chevronSvg(node.collapsed);
                     collapseBtn.title = node.collapsed ? "展开" : "收起";
                 }
             });
             collapseBtn.innerHTML = chevronSvg(node.collapsed);
+            collapseBtn.setAttribute("aria-expanded", String(!node.collapsed));
             collapseBtn.addEventListener("pointerdown", rememberCollapsePrev);
             collapseBtn.addEventListener("mousedown", rememberCollapsePrev);
             collapseBtn.addEventListener("touchstart", rememberCollapsePrev, { passive: true });
@@ -3276,6 +3285,7 @@ export function initCardSystem(ctx = {}) {
         if (renderCardParamsInline) {
             const body = document.createElement("div");
             body.className = "card-body";
+            body.inert = !!node.collapsed;
             if (Number.isFinite(node.bodyHeight) && !node.collapsed) {
                 body.style.height = `${node.bodyHeight}px`;
                 body.style.maxHeight = `${node.bodyHeight}px`;
@@ -3417,6 +3427,7 @@ export function initCardSystem(ctx = {}) {
             const childrenVisible = renderCardParamsInline ? !node.collapsed : node.treeCollapsed !== true;
             const children = document.createElement("div");
             children.className = "pb-tree-children builder-drop-surface";
+            children.inert = !childrenVisible;
             if (!childrenVisible) children.classList.add("collapsed");
             if (!node.children.length) children.classList.add("empty");
             setupListDropZone(children, () => node.children, () => node);

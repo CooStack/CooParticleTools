@@ -455,11 +455,32 @@ export function installExpressionEditorMethods(CompositionBuilderApp, deps = {})
         if (rawPath) {
             try {
                 const node = this.getShapeNodeByPath(card, JSON.parse(rawPath));
-                if (node && Array.isArray(node.controllerVars)) return node.controllerVars;
+                return Array.isArray(node?.controllerVars) ? node.controllerVars : [];
             } catch (_) {
+                return [];
             }
         }
         return Array.isArray(card.controllerVars) ? card.controllerVars : [];
+    }
+
+    getCodeEditorTreeContext(textarea, card) {
+        if (textarea.dataset.treePath === undefined) return null;
+        try {
+            const path = JSON.parse(textarea.dataset.treePath);
+            if (!Array.isArray(path) || !path.length || !path.every(index => Number.isInteger(index) && index >= 0)) return null;
+            const node = this.getShapeNodeByPath(card, path);
+            if (!node) return null;
+            return {
+                node,
+                path,
+                scope: {
+                    ...this.getShapeScopeInfoByRuntimeLevel(card, path.length, path),
+                    exactTreePath: true
+                }
+            };
+        } catch {
+            return null;
+        }
     }
 
     getCodeEditorScopeInfo(textarea) {
@@ -469,6 +490,10 @@ export function installExpressionEditorMethods(CompositionBuilderApp, deps = {})
         if (!cardId) return none;
         const card = this.getCardById(cardId);
         if (!card) return none;
+        if (textarea.dataset.treePath !== undefined) {
+            return this.getCodeEditorTreeContext(textarea, card)?.scope
+                || { ...none, exactTreePath: true };
+        }
         if (this.isControllerScriptEditor(textarea)) {
             const levelFromRow = textarea.closest?.("[data-shape-level]")?.dataset?.shapeLevel;
             const rawLevel = textarea.dataset.shapeLevelIdx ?? levelFromRow;
@@ -507,6 +532,9 @@ export function installExpressionEditorMethods(CompositionBuilderApp, deps = {})
         if (!cardId) return String(this.state?.compositionType || "") === "sequenced";
         const card = this.getCardById(cardId);
         if (!card) return false;
+        if (textarea.dataset.treePath !== undefined) {
+            return this.getCodeEditorTreeContext(textarea, card)?.node.type === "sequenced_shape";
+        }
 
         const levelFromRow = textarea.closest?.("[data-shape-level]")?.dataset?.shapeLevel;
         const rawLevel = textarea.dataset.shapeLevelIdx ?? levelFromRow;
@@ -554,7 +582,7 @@ export function installExpressionEditorMethods(CompositionBuilderApp, deps = {})
                 ? scope.sequencedDepths.map((it) => int(it))
                 : []
         );
-        for (let i = 0; i <= maxShapeDepth; i++) {
+        for (let i = scope?.exactTreePath ? 1 : 0; i <= maxShapeDepth; i++) {
             allowed.add(`shapeRel${i}`);
             if (seqDepth.has(i)) allowed.add(`shapeOrder${i}`);
         }
@@ -566,7 +594,7 @@ export function installExpressionEditorMethods(CompositionBuilderApp, deps = {})
             const name = String(c?.name || "").trim();
             if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)) allowed.add(name);
         }
-        for (const v of this.resolveCodeEditorControllerVars(cardId, treePath)) {
+        for (const v of opts.controllerVars || this.resolveCodeEditorControllerVars(cardId, treePath)) {
             const name = String(v?.name || "").trim();
             if (/^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name)) allowed.add(name);
         }
@@ -614,8 +642,9 @@ export function installExpressionEditorMethods(CompositionBuilderApp, deps = {})
         const isShapeDisplayExpr = textarea.dataset.cardShapeDisplayField === "expression";
         const isShapeChildDisplayExpr = textarea.dataset.cardShapeChildDisplayField === "expression";
         const isShapeLevelDisplayExpr = textarea.dataset.shapeLevelDisplayField === "expression";
+        const isTreeNodeDisplayExpr = textarea.dataset.treeNodeDisplayField === "expression";
         const isControllerScript = this.isControllerScriptEditor(textarea);
-        if (!isDisplayExpr && !isShapeDisplayExpr && !isShapeChildDisplayExpr && !isShapeLevelDisplayExpr && !isControllerScript) {
+        if (!isDisplayExpr && !isShapeDisplayExpr && !isShapeChildDisplayExpr && !isShapeLevelDisplayExpr && !isTreeNodeDisplayExpr && !isControllerScript) {
             return { valid: true, message: "" };
         }
         const cardId = String(textarea.dataset.cardId || "");
@@ -730,8 +759,8 @@ export function installExpressionEditorMethods(CompositionBuilderApp, deps = {})
             declareSymbol("velocity", "any", true);
             declareSymbol("valid", "boolean", false);
         }
-        declareSymbol("rel", "RelativeLocationValue", true);
-        declareSymbol("order", "any", true);
+        if (!scope.exactTreePath || scope.allowRel) declareSymbol("rel", "RelativeLocationValue", !scope.exactTreePath);
+        if (!scope.exactTreePath || scope.allowOrder) declareSymbol("order", "number", !scope.exactTreePath);
         declareSymbol("axis", "RelativeLocationValue", true);
         declareSymbol("thisAt", "any", true);
         declareSymbol("status", statusType, false, { keepReadonly: true });
@@ -749,7 +778,7 @@ export function installExpressionEditorMethods(CompositionBuilderApp, deps = {})
         for (const v of this.resolveCodeEditorControllerVars(cardId, treePath)) {
             const name = String(v?.name || "").trim();
             if (!name) continue;
-            declareSymbol(name, "any", true);
+            declareSymbol(name, codeEditorDtsType(v?.type), true);
         }
         lines.push("declare function rotateToPoint(to: RelativeLocationValue): void;");
         lines.push("declare function rotateAsAxis(...args: any[]): any;");
@@ -790,7 +819,8 @@ export function installExpressionEditorMethods(CompositionBuilderApp, deps = {})
         lines.push("declare function Vector3f(x: number, y: number, z: number): Vector3fValue;");
 
         for (const name of Array.from(allowed).sort((a, b) => a.localeCompare(b))) {
-            declareSymbol(name, /^shapeRel\d+$/.test(name) ? "RelativeLocationValue" : "any", false);
+            const type = /^shapeRel\d+$/.test(name) ? "RelativeLocationValue" : /^shapeOrder\d+$/.test(name) ? "number" : "any";
+            declareSymbol(name, type, false);
         }
         for (const [name, meta] of declared.entries()) {
             lines.push(`declare ${meta.mutable ? "let" : "const"} ${name}: ${meta.type || "any"};`);
@@ -1081,10 +1111,10 @@ export function installExpressionEditorMethods(CompositionBuilderApp, deps = {})
                     ? scopeInfo.sequencedDepths.map((it) => int(it))
                     : []
             );
-            for (let d = 0; d <= maxDepth; d++) {
-                base.push({ label: `shapeRel${d}`, detail: `shape ${d} 的父级 rel`, priority: 246 - Math.min(d, 8) });
+            for (let d = scopeInfo.exactTreePath ? 1 : 0; d <= maxDepth; d++) {
+                base.push({ label: `shapeRel${d}`, detail: `第 ${d} 层局部坐标 · RelativeLocation`, priority: 246 - Math.min(d, 8) });
                 if (seqDepth.has(d)) {
-                    base.push({ label: `shapeOrder${d}`, detail: `shape ${d} 的父级 order（Sequenced）`, priority: 245 - Math.min(d, 8) });
+                    base.push({ label: `shapeOrder${d}`, detail: `第 ${d} 层父容器的顺序索引 · Int`, priority: 245 - Math.min(d, 8) });
                 }
             }
         }

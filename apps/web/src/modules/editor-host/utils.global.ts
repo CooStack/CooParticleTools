@@ -1,4 +1,5 @@
-// utils.js（无 export，兼容普通 script / module script）
+import { previewRandom } from "../preview/random-context.js";
+
 // 会挂到 globalThis.Utils
 
 (function () {
@@ -452,7 +453,7 @@
         getDiscreteCircleXZ(r, count, discrete, seed = null) {
             const c = Math.max(1, Math.trunc(Number(count) || 1));
             const step = (2 * Math.PI) / c;
-            const rnd = (seed === null || seed === undefined) ? Math.random : mulberry32((Number(seed) >>> 0));
+            const rnd = (seed === null || seed === undefined) ? previewRandom : mulberry32((Number(seed) >>> 0));
             const res = [];
             for (let i = 0; i < c; i++) {
                 res.push(Utils.getSingleDiscreteOnCircleXZ(r, discrete, i * step, rnd));
@@ -566,7 +567,7 @@
             const defaultOffset = len / 4;
             const off = (offsetRange === null || offsetRange === undefined) ? defaultOffset : Math.max(0.01, Number(offsetRange) || 0.01);
 
-            const rnd = (seed === null || seed === undefined) ? Math.random : mulberry32((Number(seed) >>> 0));
+            const rnd = (seed === null || seed === undefined) ? previewRandom : mulberry32((Number(seed) >>> 0));
 
             function randomVec3() {
                 const rx = (rnd() * 2 - 1) * Math.PI;
@@ -615,7 +616,7 @@
             const maxOff = Math.max(0.01, Number(maxOffsetRange) || 0.01);
 
             const rnd = (seed === null || seed === undefined)
-                ? Math.random
+                ? previewRandom
                 : (function () {
                     // 复用你 utils.js 里的 mulberry32
                     return mulberry32((Number(seed) >>> 0));
@@ -663,7 +664,7 @@
             const offsetLenMin = (opts.offsetLenMin === undefined || opts.offsetLenMin === null) ? null : Number(opts.offsetLenMin);
             const offsetLenMax = (opts.offsetLenMax === undefined || opts.offsetLenMax === null) ? null : Number(opts.offsetLenMax);
 
-            const baseRand = (seed != null) ? mulberry32((seed >>> 0)) : Math.random;
+            const baseRand = (seed != null) ? mulberry32((seed >>> 0)) : previewRandom;
 
             for (let i = 0; i < points.length; i++) {
                 const rnd = (seed != null)

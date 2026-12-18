@@ -29,13 +29,8 @@
           <div class="settings-form">
             <div class="settings-row">
               <div class="settings-label">主题</div>
-              <select v-model="projectSettings.theme" class="input">
-                <option value="dark-1">夜岚</option>
-                <option value="dark-2">深潮</option>
-                <option value="dark-3">焰砂</option>
-                <option value="light-1">雾蓝</option>
-                <option value="light-2">杏露</option>
-                <option value="light-3">薄荷</option>
+              <select v-model="projectSettings.theme" class="input" data-custom-select>
+                <option v-for="theme in THEME_OPTIONS" :key="theme.id" :value="theme.id">{{ theme.label }}</option>
               </select>
             </div>
             <label class="chk settings-toggle"><input v-model="projectSettings.showAxes" type="checkbox" /><span>显示坐标轴</span></label>
@@ -69,6 +64,7 @@
 
 <script setup>
 import { ref } from 'vue';
+import { THEME_OPTIONS } from '../modules/theme/options.js';
 
 const fileInputRef = ref(null);
 

@@ -139,7 +139,7 @@ test('generator emits custom doTick before hidden variable automation', () => {
   const kotlin = generateEmitterKotlin(project);
   assert.match(kotlin, /private val automation_radius = KeyframeFloatCurve/);
   assert.match(kotlin, /override fun doTick\(\) \{[\s\S]*phase \+= 1[\s\S]*radius =/);
-  assert.match(kotlin, /val rr = \(radius \+ sin\(phase\)\)\.toDouble\(\)/);
+  assert.match(kotlin, /\.addBallSolid\(\(radius \+ sin\(phase\)\)\.toDouble\(\), data1\.getRandomCount\(\)\)/);
 });
 
 test('complex doTick rejects standalone calls outside the safe assignment subset', () => {

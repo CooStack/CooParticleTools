@@ -1,12 +1,13 @@
 import { createDockview } from 'dockview-core';
 import { installCustomSelects, refreshCustomSelects } from '../controls/custom-select.ts';
-import { dockingStorageKey, getWorkspaceShell, persistDockingLayout } from './docking-persistence.ts';
+import { dockingStorageKey, getWorkspaceShell, migrateEmitterDockingLayout, persistDockingLayout } from './docking-persistence.ts';
 import 'dockview-core/dist/styles/dockview.css';
 import './docking-workspace.css';
+import './editor-islands.css';
 
 /** Dock geometry is independent of project data and keeps live editor nodes intact. */
 export class DockingWorkspace {
-  constructor({ root, editor, panels, toolbar }) {
+  constructor({ root, editor, panels, resetHost = null, source = null, defaultLayout = null }) {
     this.root = root;
     this.editor = editor;
     this.entries = [];
@@ -14,12 +15,7 @@ export class DockingWorkspace {
     this.key = dockingStorageKey(editor);
     this.host = document.createElement('div');
     this.host.className = 'coo-docking-workspace';
-    this.source = root.querySelector('.generator-workspace, #pageEditor, .layout');
-    this.modeSwitch = editor === 'generator' ? root.querySelector('.generator-right .view-switch') : null;
-    if (this.modeSwitch) {
-      this.modeMarker = document.createComment('editor-mode-switch');
-      this.modeSwitch.before(this.modeMarker);
-    }
+    this.source = source || root.querySelector('.generator-workspace, #pageEditor, .layout');
     for (const descriptor of panels) {
       const node = root.querySelector(descriptor.selector);
       if (!node) continue;
@@ -32,6 +28,9 @@ export class DockingWorkspace {
     this.source.after(this.host);
     this.source.classList.add('coo-dock-source');
     this.root.classList.add('coo-dock-enabled');
+    if (editor !== 'shader') {
+      this.root.classList.add('coo-editor-islands');
+    }
     this.api = createDockview(this.host, {
       theme: { name: 'coo', className: 'coo-dock-theme', gap: 8 },
       defaultRenderer: 'always',
@@ -84,7 +83,17 @@ export class DockingWorkspace {
       },
     });
     this.api.layout(this.host.clientWidth, this.host.clientHeight);
-    this.floatingPointerDown = event => this.startFloatingDrag(event);
+    this.floatingPointerDown = event => {
+      const sash = event.target.closest('.dv-sash');
+      if (sash && event.button === 0) {
+        // Dockview handles the resize on pointerdown; suppress Chromium's
+        // simultaneous text selection/native drag without stopping that event.
+        event.preventDefault();
+        sash.setPointerCapture(event.pointerId);
+        return;
+      }
+      this.startFloatingDrag(event);
+    };
     this.host.addEventListener('pointerdown', this.floatingPointerDown, true);
     this.dragSubscriptions = [
       this.api.onWillDragPanel(event => this.startDrag(event.nativeEvent, event.panel)),
@@ -110,6 +119,11 @@ export class DockingWorkspace {
       const objectsWidth = managedWidth ? Math.min(300, Math.round(managedWidth * 0.24)) : 300;
       const inspectorWidth = managedWidth ? Math.min(440, Math.round(managedWidth * 0.4)) : 440;
       this.api.clear();
+      if (defaultLayout) {
+        defaultLayout(this.api, this.host);
+        this.scheduleLayout();
+        return;
+      }
       this.api.addPanel({ id: 'preview', component: 'preview', title: panels[1].title });
       this.api.addPanel({ id: 'objects', component: 'objects', title: panels[0].title,
         position: { referencePanel: 'preview', direction: 'left' }, initialWidth: objectsWidth });
@@ -133,7 +147,8 @@ export class DockingWorkspace {
     // Snapshot before Dockview closes children and returns their panels to the grid.
     window.addEventListener('beforeunload', this.beforeUnload, { capture: true });
     try {
-      const saved = JSON.parse(localStorage.getItem(this.key) || 'null');
+      let saved = JSON.parse(localStorage.getItem(this.key) || 'null');
+      if (saved && editor === 'generator') saved = migrateEmitterDockingLayout(saved);
       const missing = panels.filter(item => !saved?.panels?.[item.id]);
       if (!saved || missing.some(item => !item.addToSavedLayout) || Object.keys(saved.panels).length + missing.length !== panels.length) this.reset();
       else {
@@ -169,23 +184,25 @@ export class DockingWorkspace {
     window.addEventListener('pagehide', this.flushSave);
     this.resize = new ResizeObserver(() => this.scheduleLayout());
     this.resize.observe(this.host);
-    this.modeSubscription = this.api.onDidActivePanelChange(panel => {
-      if (this.modeSwitch && (panel?.id === 'inspector' || panel?.id.startsWith('emitter-'))) {
-        panel.group.element.querySelector('.dv-right-actions-container')?.prepend(this.modeSwitch);
-      }
-    });
-    if (this.modeSwitch) this.api.getPanel('inspector')?.group.element.querySelector('.dv-right-actions-container')?.prepend(this.modeSwitch);
     this.visibility = new MutationObserver(() => {
       this.host.hidden = this.source.classList.contains('hidden') || this.source.style.display === 'none' || !this.source.isConnected;
       if (!this.host.hidden) this.scheduleLayout();
     });
     this.visibility.observe(this.source, { attributes: true, attributeFilter: ['class', 'style'] });
-    this.button = document.createElement('button');
-    this.button.className = 'btn small';
-    this.button.textContent = '重置工作区';
-    this.button.addEventListener('click', this.reset);
-    toolbar.append(this.button);
+    if (resetHost) {
+      this.button = document.createElement('button');
+      this.button.type = 'button';
+      this.button.className = 'btn small';
+      this.button.textContent = '重置工作区布局';
+      this.button.addEventListener('click', () => this.requestReset());
+      resetHost.append(this.button);
+    }
     this.restoreReady = this.restorePopouts(restorePopouts);
+  }
+  requestReset() {
+    if (!this.api || !window.confirm('恢复默认面板布局？当前自定义布局将被替换，项目内容和参数会保留。')) return false;
+    this.reset();
+    return true;
   }
   persist() {
     if (this.restoring || this.leaving || this.disposed) return;
@@ -362,7 +379,6 @@ export class DockingWorkspace {
     cancelAnimationFrame(this.layoutFrame);
     this.layoutFrame = requestAnimationFrame(() => {
       this.api.layout(this.host.clientWidth, this.host.clientHeight, true);
-      if (this.modeSwitch && !this.modeSwitch.isConnected) this.api.getPanel('inspector')?.group.element.querySelector('.dv-right-actions-container')?.prepend(this.modeSwitch);
       window.dispatchEvent(new Event('coo-workspace-resize'));
     });
   }
@@ -382,9 +398,6 @@ export class DockingWorkspace {
     cancelAnimationFrame(this.layoutFrame);
     clearTimeout(this.saveTimer);
     this.subscription?.dispose();
-    this.modeSubscription?.dispose();
-    this.modeMarker?.after(this.modeSwitch);
-    this.modeMarker?.remove();
     this.resize?.disconnect();
     this.visibility?.disconnect();
     this.api?.dispose();
@@ -395,6 +408,7 @@ export class DockingWorkspace {
     }
     this.source?.classList.remove('coo-dock-source');
     this.root.classList.remove('coo-dock-enabled');
+    this.root.classList.remove('coo-editor-islands');
     this.host.remove();
     this.button?.remove();
   }

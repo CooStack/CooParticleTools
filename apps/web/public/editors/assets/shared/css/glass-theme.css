@@ -1,97 +1,8 @@
-/*
- * Glassmorphism theme — 2 modes x 4 hues = 8 variants.
- *
- *   glass-dark-blue    glass-light-blue
- *   glass-dark-green   glass-light-green
- *   glass-dark-violet  glass-light-violet
- *   glass-dark-neutral glass-light-neutral   <- neutral = black glass / white glass
- *
- * Rather than writing eight full token blocks, the variants are composed from
- * primitives:
- *   1. a mode block  (matching glass-dark-* / glass-light-*) supplies base,
- *      text, hairline, fill, rim and accent derivation
- *   2. a hue block   (matching *-blue etc.) supplies --glass-hue
- *   3. one derived block maps those onto the canonical tokens the app already
- *      consumes (--bg/--panel/--card/--line/--accent/...) plus the legacy
- *      aliases (--bg-panel/--border/--brand/...)
- *
- * The selector base is [data-theme^="glass-"] rather than body[...] so the same
- * file works for the legacy builders (attribute on <body>) and for the Vue
- * generator page (attribute on .generator-page).
- *
- * ---------------------------------------------------------------------------
- * The material: a lens, not a frosted sheet
- *
- * Real glass reads as glass because of its EDGE. Light entering a curved bevel
- * is refracted, so the rim is not a uniform hairline — it flares where the light
- * catches (upper-left), falls away around the sides, and picks up a weaker
- * bounce on the opposite corner. A single flat inset highlight, which is what
- * this file used to draw, reads as matte plastic instead.
- *
- * That variable rim is painted as a real gradient border rather than a
- * pseudo-element:
- *
- *     border: 1px solid transparent;
- *     background: <fill layers> padding-box, <rim gradient> border-box;
- *
- * The fill layers clip to the padding box, so they cover everything except the
- * 1px border ring; the rim gradient clips to the border box and is therefore
- * only visible inside that ring. No ::before/::after, no `position: relative`,
- * no z-index games — which matters here, because these class names are shared
- * with a large legacy stylesheet full of absolutely-positioned descendants and
- * `overflow: hidden` containers.
- *
- * ---------------------------------------------------------------------------
- * Two things are tunable at runtime, from the tools' own settings panels:
- *
- *   --cp-glass-blur   backdrop blur radius   (模糊度)
- *   --cp-glass-frost  material opacity       (磨砂度)
- *
- * ...and two are written by the pointer-reveal script, per hovered surface:
- *
- *   --cp-glass-mx / --cp-glass-my   pointer position, for the accent rim light
- *
- * They are --cp-* rather than --glass-* on purpose. The --glass-* namespace is
- * the theme's own vocabulary, and tests/theme-options.test.mjs asserts that
- * every var(--glass-*) reference resolves to a declaration inside a mode or hue
- * block. These four are declared elsewhere (on documentElement, or per-element
- * from JS), so a separate namespace keeps that invariant true rather than
- * forcing a hole in it.
- *
- * See shared/js/glass-surface.js — SURFACE_SELECTOR there must stay in step with
- * the surface selector lists below.
- */
-
-/*
- * Registered so the pointer coordinates do NOT inherit. Writing an inherited
- * custom property on a panel invalidates style for that panel's entire subtree
- * on every pointermove; `inherits: false` scopes the invalidation to the one
- * element that actually paints with it. The initial value parks the light
- * off-screen, which is how "not hovered" is expressed — so the effect needs no
- * separate opacity channel and JS never has to add or remove a class.
- */
-@property --cp-glass-mx {
-    syntax: "<length>";
-    inherits: false;
-    initial-value: -9999px;
-}
-
-@property --cp-glass-my {
-    syntax: "<length>";
-    inherits: false;
-    initial-value: -9999px;
-}
-
-/*
- * These two DO inherit: set once on <html>, read by every surface. The initial
- * values are the shipped defaults, so the stylesheet is complete on its own and
- * the settings script only has to write a property when the user actually moves
- * a slider.
- */
+/* Shared by the shell, standalone editor documents and dock pop-outs. */
 @property --cp-glass-blur {
     syntax: "<length>";
     inherits: true;
-    initial-value: 26px;
+    initial-value: 20px;
 }
 
 @property --cp-glass-frost {
@@ -100,1138 +11,386 @@
     initial-value: 0.62;
 }
 
-/* Shared interaction timing does not affect the docking geometry. */
-[data-theme^="glass-"] {
-    --liquid-ease: cubic-bezier(.2, .8, .2, 1);
-    --liquid-duration: 240ms;
-}
-
-/* ------------------------------------------------------------------ mode: dark */
-[data-theme^="glass-dark-"] {
-    --glass-neutral: #8e9aa8;
-
-    --glass-base: #070a10;
-    --glass-text: rgba(237, 242, 248, 0.95);
-    /* Solved against the darkest measured panel substrate: 4.78 AA. */
-    --glass-muted: #b7c4d3;
-    --glass-muted2: rgba(190, 205, 220, 0.46);
-
-    --glass-line: rgba(255, 255, 255, 0.14);
-    --glass-line2: rgba(255, 255, 255, 0.24);
-    --glass-highlight: rgba(255, 255, 255, 0.16);
-
-    --glass-frost: var(--cp-glass-frost);
-    --glass-blur-radius: var(--cp-glass-blur);
-
-    /*
-     * Dark glass is a DARK material, not a white veil.
-     *
-     * The fills here used to be rgba(255,255,255,0.10) — white lifted off
-     * whatever happened to be behind it. Over a saturated colour field that
-     * produces a text substrate whose luminance swings with the blobs
-     * underneath, which is why the theme read as washed out and why secondary
-     * labels were so hard to hold onto. A dark tinted fill has the opposite
-     * behaviour: it *absorbs* the field, so the substrate is stable and the hue
-     * arrives as a tint rather than as noise. Glass character then comes from
-     * the field visible around the panels, the refracted rim, and the blur halo
-     * — not from making the panel itself disappear.
-     */
-    --glass-fill: rgba(16, 21, 30, calc(0.26 + var(--glass-frost) * 0.28));
-    --glass-fill-2: rgba(16, 21, 30, calc(0.36 + var(--glass-frost) * 0.30));
-    --glass-fill-3: rgba(18, 23, 33, calc(0.48 + var(--glass-frost) * 0.28));
-    --glass-sunken: rgba(6, 9, 14, calc(0.26 + var(--glass-frost) * 0.24));
-    /*
-     * --glass-field-bg is the fill for text inputs and selects. It is a solid
-     * opaque colour rather than the translucent --glass-sunken. A translucent
-     * field lets the pointer light behind it show through, which is exactly
-     * what produced the "unreadable blob on hover" report: the caret gradient
-     * of a native <select> painted across the transparent fill.
-     *
-     * The rgb components match --glass-fill-3 at its maximum frost; the alpha
-     * is 1. The result is a field that reads as the same material family as the
-     * panel it sits on, but is never see-through.
-     */
-    --glass-field-bg: rgb(18, 23, 33);
-
-    /*
-     * The refracted rim, in three stops. hi = where light catches the bevel,
-     * lo = the shadowed run around the sides, mid = the weaker bounce on the
-     * far corner. The asymmetry is the whole effect.
-     */
-    --glass-rim-hi: rgba(255, 255, 255, 0.60);
-    --glass-rim-lo: rgba(255, 255, 255, 0.07);
-    --glass-rim-mid: rgba(255, 255, 255, 0.24);
-    --glass-rim-cool: rgba(91, 211, 255, 0.28);
-    --glass-rim-warm: rgba(255, 137, 214, 0.22);
-    --glass-spectrum-cool: rgba(91, 211, 255, 0.06);
-    --glass-spectrum-warm: rgba(255, 137, 214, 0.045);
-    --glass-chromatic-sheen: linear-gradient(
-        116deg,
-        transparent 6%,
-        var(--glass-spectrum-cool) 22%,
-        transparent 34%,
-        transparent 70%,
-        var(--glass-spectrum-warm) 84%,
-        transparent 96%
-    );
-
-    /* Sheen across the surface, as if a light source were raking it. */
-    --glass-sheen-1: rgba(255, 255, 255, 0.10);
-    --glass-sheen-2: rgba(255, 255, 255, 0.026);
-
-    /* Inner shading: a bright top lip and soft pooling at the bottom give the
-     * material thickness without drawing a visible line. */
-    --glass-inner-hi: rgba(255, 255, 255, 0.13);
-    --glass-inner-lo: rgba(0, 0, 0, 0.44);
-
-    /*
-     * The accent light that follows the pointer. Complete colours rather than a
-     * strength scalar: a calc() inside a color-mix() percentage that any engine
-     * failed to parse would make the whole `background` invalid at
-     * computed-value time, and a surface would lose its fill entirely rather
-     * than just its glow. Per-surface intensity is varied with gradient radius
-     * instead, which cannot fail that way.
-     *
-     * The rim reads at almost full accent while the face stays a hint: it is the
-     * lit *edge* that says "light is falling on glass". A strong face glow just
-     * looks like a smudge following the cursor.
-     *
-     * Four stops, not two. A two-stop radial ramps at a constant rate and the eye
-     * reads the end stop as an edge — a visible disc tracking the cursor. The
-     * -soft and -faint stops bend that ramp into something closer to a gaussian
-     * falloff, which is what makes the light look soft rather than projected.
-     */
-    --glass-reveal-face: color-mix(in srgb, var(--accent) 9%, transparent);
-    --glass-reveal-soft: color-mix(in srgb, var(--accent) 4.5%, transparent);
-    --glass-reveal-faint: color-mix(in srgb, var(--accent) 1.6%, transparent);
-    --glass-reveal-rim: color-mix(in srgb, var(--accent) 92%, white 8%);
-
-    /* Tight contact shadow + soft ambient, rather than one diffuse blob. */
-    /* Three tiers: modal (nearest) > panel > card (flattest). */
-    --glass-shadow-modal: 0 2px 6px rgba(2, 5, 12, 0.44), 0 30px 84px rgba(2, 5, 12, 0.54);
-    --glass-shadow: 0 1px 2px rgba(2, 5, 12, 0.34), 0 14px 44px rgba(2, 5, 12, 0.40);
-    --glass-shadow-2: 0 1px 2px rgba(2, 5, 12, 0.22);
-    --glass-veil: rgba(255, 255, 255, 0.06);
-
-    /* Dims the colour field so bare text on it stays legible, the way the
-     * OS dims a wallpaper behind desktop text. Hue survives; range compresses. */
-    --glass-field-veil: rgba(7, 10, 16, 0.46);
-    --glass-field-bg: rgb(18, 23, 33);
-
-    /* Strength of the three colour fields behind the glass. */
-    --glass-blob-1: 34%;
-    --glass-blob-2: 28%;
-    --glass-blob-3: 22%;
-
-    --glass-blur: blur(var(--glass-blur-radius)) saturate(185%) contrast(1.05) brightness(1.02);
-    --glass-blur-2: blur(calc(var(--glass-blur-radius) * 0.55)) saturate(160%) contrast(1.04);
-
-    --accent: color-mix(in srgb, var(--glass-hue) 84%, white 16%);
-    --accent-ink: #10141a;
-    --scrim: rgba(4, 7, 12, 0.58);
-    --ok: #6fd3a8;
-    --danger: #f0776b;
-
-    --grid-color: #56606e;
-    --point-color: #ffffff;
-    --point-focus: #ffd479;
-    --point-sync: #b0b8c2;
-    --point-offset: #f0776b;
-    --wb-preview-scene: #171b22;
-
-    /* Native <select> popups render in their own compositing context, where a
-     * translucent or color-mix() background is unreliable — that is what made
-     * the theme dropdown paint as an empty black slab. Literal and opaque. */
-    --input-option-bg: #141922;
-    --input-option-text: #edf2f8;
-
-    --code-kw: color-mix(in srgb, var(--glass-hue) 60%, #d7c6a0);
-    --code-str: #93d3a2;
-    --code-com: rgba(190, 205, 220, 0.5);
-    --code-num: #9fc6e0;
-    --code-fn: #e5a58f;
-    --code-type: #a8d8d0;
-
-    color-scheme: dark;
-}
-
-/* ----------------------------------------------------------------- mode: light */
-[data-theme^="glass-light-"] {
-    --glass-neutral: #6c7a89;
-
-    --glass-base: #dde6f2;
-    --glass-text: rgba(26, 34, 44, 0.92);
-    /* Solved against the lightest measured panel substrate: 4.79 AA. */
-    --glass-muted: #4a4f57;
-    --glass-muted2: rgba(72, 86, 103, 0.5);
-
-    --glass-line: rgba(255, 255, 255, 0.62);
-    --glass-line2: rgba(112, 134, 160, 0.3);
-    --glass-highlight: rgba(255, 255, 255, 0.9);
-
-    --glass-frost: var(--cp-glass-frost);
-    --glass-blur-radius: var(--cp-glass-blur);
-
-    /* See the dark block: substrate first, transmitted tint second. Light glass
-     * genuinely is a white material, so a white fill is right here — it was only
-     * the dark mode that had the sign wrong. */
-    --glass-fill: rgba(255, 255, 255, calc(0.30 + var(--glass-frost) * 0.26));
-    --glass-fill-2: rgba(255, 255, 255, calc(0.42 + var(--glass-frost) * 0.26));
-    --glass-fill-3: rgba(255, 255, 255, calc(0.52 + var(--glass-frost) * 0.25));
-    --glass-sunken: rgba(255, 255, 255, calc(0.20 + var(--glass-frost) * 0.22));
-    /* Opaque, for the reason given in the dark block. */
-    --glass-field-bg: rgb(250, 252, 255);
-
-    /* 0.92 not 1.0: a pure white edge reads as a drawn 1px line rather than
-     * light catching a bevel. The lo stop carries some of the scene's blue so
-     * the shadowed run looks refracted rather than merely grey. */
-    --glass-rim-hi: rgba(255, 255, 255, 0.92);
-    --glass-rim-lo: rgba(126, 148, 176, 0.26);
-    --glass-rim-mid: rgba(255, 255, 255, 0.60);
-    --glass-rim-cool: rgba(66, 176, 255, 0.22);
-    --glass-rim-warm: rgba(255, 116, 199, 0.18);
-    --glass-spectrum-cool: rgba(66, 176, 255, 0.045);
-    --glass-spectrum-warm: rgba(255, 116, 199, 0.032);
-    --glass-chromatic-sheen: linear-gradient(
-        116deg,
-        transparent 6%,
-        var(--glass-spectrum-cool) 22%,
-        transparent 34%,
-        transparent 70%,
-        var(--glass-spectrum-warm) 84%,
-        transparent 96%
-    );
-
-    --glass-sheen-1: rgba(255, 255, 255, 0.55);
-    --glass-sheen-2: rgba(255, 255, 255, 0.13);
-
-    --glass-inner-hi: rgba(255, 255, 255, 0.85);
-    --glass-inner-lo: rgba(88, 108, 134, 0.24);
-
-    --glass-reveal-face: color-mix(in srgb, var(--accent) 8%, transparent);
-    --glass-reveal-soft: color-mix(in srgb, var(--accent) 4%, transparent);
-    --glass-reveal-faint: color-mix(in srgb, var(--accent) 1.4%, transparent);
-    --glass-reveal-rim: color-mix(in srgb, var(--accent) 86%, white 14%);
-
-    --glass-shadow-modal: 0 2px 6px rgba(43, 62, 88, 0.18), 0 30px 84px rgba(43, 62, 88, 0.22);
-    --glass-shadow: 0 1px 2px rgba(43, 62, 88, 0.14), 0 14px 44px rgba(43, 62, 88, 0.16);
-    --glass-shadow-2: 0 1px 2px rgba(43, 62, 88, 0.09);
-    --glass-veil: rgba(255, 255, 255, 0.5);
-
-    --glass-field-veil: rgba(232, 238, 246, 0.38);
-    --glass-field-bg: rgb(250, 252, 255);
-
-    /* Stronger than dark: over a light base a translucent hue field is diluted
-     * to almost nothing (measured 0.03 saturation at dark's strengths). */
-    --glass-blob-1: 56%;
-    --glass-blob-2: 48%;
-    --glass-blob-3: 38%;
-
-    --glass-blur: blur(var(--glass-blur-radius)) saturate(175%) contrast(1.04) brightness(1.01);
-    --glass-blur-2: blur(calc(var(--glass-blur-radius) * 0.55)) saturate(150%) contrast(1.03);
-
-    /*
-     * 66% (not a lighter mix) is deliberate: --accent-ink is white in light mode
-     * and green is the most luminous hue, so anything above ~70% drops white
-     * text on a primary button below WCAG AA 4.5. At 66% the worst hue (green)
-     * measures 4.96.
-     */
-    --accent: color-mix(in srgb, var(--glass-hue) 66%, black 34%);
-    /* The light accent is a saturated mid-tone; dark ink on it fails AA. */
-    --accent-ink: #ffffff;
-    --scrim: rgba(46, 62, 84, 0.34);
-    --ok: #1f9a6d;
-    --danger: #c2564a;
-
-    --grid-color: #7c8c9f;
-    --point-color: #1d2733;
-    --point-focus: #b07d1f;
-    --point-sync: #505a65;
-    --point-offset: #c2564a;
-    --wb-preview-scene: #d9e0e9;
-
-    --input-option-bg: #f2f6fb;
-    --input-option-text: #1a222c;
-
-    --code-kw: color-mix(in srgb, var(--glass-hue) 62%, #6b5334);
-    --code-str: #3f7a55;
-    --code-com: rgba(72, 86, 103, 0.56);
-    --code-num: #3d6b8c;
-    --code-fn: #9a5344;
-    --code-type: #3f7a72;
-
+:root:has(> body[data-theme="glass-light"]),
+[data-theme="glass-light"] {
     color-scheme: light;
+    --bg: #f3f2f1;
+    --solid: #ffffff;
+    --surface-rgb: 255 255 255;
+    --panel2: #f3f2f1;
+    --card2: #f8f7f6;
+    --input-bg: #ffffff;
+    --line: #e3e1df;
+    --line2: #d1d1d1;
+    --text: #201f1e;
+    --muted: #605e5c;
+    --muted2: #5f5d5b;
+    --control-border: #85817e;
+    --accent: #0078d4;
+    --accent-hover: #106ebe;
+    --accent-ink: #ffffff;
+    --accent-text: #005a9e;
+    --focus-color: #0078d4;
+    --selection-fill: #e5f1fb;
+    --hover-veil: #edebe9;
+    --ok: #107c41;
+    --warning: #8a6300;
+    --danger: #b10e1c;
+    --danger-ink: #ffffff;
+    --scrim: rgb(32 31 30 / 34%);
+    --glass-shadow: 0 2px 4px rgb(0 0 0 / 4%), 0 8px 16px rgb(0 0 0 / 8%);
+    --glass-shadow-hover: 0 4px 8px rgb(0 0 0 / 6%), 0 16px 32px rgb(0 0 0 / 14%);
+    --glass-shadow-modal: 0 8px 24px rgb(0 0 0 / 12%);
+    --wb-preview-scene: #e8e7e6;
+    --grid-color: #83817f;
+    --point-color: #201f1e;
+    --point-focus: #0078d4;
+    --point-sync: #605e5c;
+    --point-offset: #b10e1c;
+    --code-kw: #005a9e;
+    --code-str: #107c41;
+    --code-num: #3b5f8b;
+    --code-fn: #005a9e;
+    --code-type: #374966;
 }
 
-/* ---------------------------------------------------------------------- hues */
-/*
- * --glass-hue drives everything the browser evaluates itself (accent, blobs,
- * borders) via color-mix.
- *
- * The three scene tokens below are deliberately NOT derived with color-mix:
- * --grid-color / --point-sync / --wb-preview-scene are read out of
- * getComputedStyle() by the builders' JS and handed to THREE.Color, and the
- * computed value of a custom property keeps color-mix() unevaluated, so
- * THREE.Color would receive the literal string "color-mix(in srgb, ...)" and
- * reject it. They are pre-mixed to hex here instead — same colours, parseable.
- * Values were computed as a linear blend of gamma-encoded sRGB, which is what
- * color-mix(in srgb, ...) does.
- */
-[data-theme^="glass-"][data-theme$="-blue"] {
-    --glass-hue: #4f8ff7;
-    --glass-hue-2: #56d4e8;
+:root:has(> body[data-theme="glass-dark"]),
+[data-theme="glass-dark"] {
+    color-scheme: dark;
+    --bg: #1b1b1b;
+    --solid: #292929;
+    --surface-rgb: 44 44 44;
+    --panel2: #222222;
+    --card2: #303030;
+    --input-bg: #232323;
+    --line: #3d3d3d;
+    --line2: #656565;
+    --text: #f3f2f1;
+    --muted: #c8c6c4;
+    --muted2: #bbb9b7;
+    --control-border: #82807e;
+    --accent: #58acf0;
+    --accent-hover: #83c6ff;
+    --accent-ink: #171717;
+    --accent-text: #83c6ff;
+    --focus-color: #83c6ff;
+    --selection-fill: #233c50;
+    --hover-veil: #373737;
+    --ok: #5edc95;
+    --warning: #ffcc55;
+    --danger: #ff858d;
+    --danger-ink: #241518;
+    --scrim: rgb(0 0 0 / 62%);
+    --glass-shadow: 0 2px 4px rgb(0 0 0 / 18%), 0 8px 16px rgb(0 0 0 / 24%);
+    --glass-shadow-hover: 0 4px 8px rgb(0 0 0 / 22%), 0 16px 32px rgb(0 0 0 / 32%);
+    --glass-shadow-modal: 0 8px 24px rgb(0 0 0 / 46%);
+    --wb-preview-scene: #202020;
+    --grid-color: #969593;
+    --point-color: #f3f2f1;
+    --point-focus: #83c6ff;
+    --point-sync: #c8c6c4;
+    --point-offset: #ff858d;
+    --code-kw: #83c6ff;
+    --code-str: #9ed6af;
+    --code-num: #a7c5e1;
+    --code-fn: #83c6ff;
+    --code-type: #b8d3ec;
 }
 
-[data-theme^="glass-dark-"][data-theme$="-blue"] {
-    --grid-color: #3a5b91;
-    --point-sync: #84b1f9;
-    --wb-preview-scene: #101a2c;
-}
-
-[data-theme^="glass-light-"][data-theme$="-blue"] {
-    --grid-color: #7294c5;
-    --point-sync: #3a6ab7;
-    --wb-preview-scene: #d6e3f6;
-}
-
-[data-theme^="glass-"][data-theme$="-green"] {
-    --glass-hue: #3cbf8c;
-    --glass-hue-2: #9ad560;
-}
-
-[data-theme^="glass-dark-"][data-theme$="-green"] {
-    --grid-color: #327161;
-    --point-sync: #77d2ae;
-    --wb-preview-scene: #0d201f;
-}
-
-[data-theme^="glass-light-"][data-theme$="-green"] {
-    --grid-color: #6ca4a0;
-    --point-sync: #2c8d68;
-    --wb-preview-scene: #d3e8e9;
-}
-
-[data-theme^="glass-"][data-theme$="-violet"] {
-    --glass-hue: #8b6cf0;
-    --glass-hue-2: #e070c8;
-}
-
-[data-theme^="glass-dark-"][data-theme$="-violet"] {
-    --grid-color: #554c8d;
-    --point-sync: #ae98f4;
-    --wb-preview-scene: #17162b;
-}
-
-[data-theme^="glass-light-"][data-theme$="-violet"] {
-    --grid-color: #8688c2;
-    --point-sync: #6750b2;
-    --wb-preview-scene: #dddef5;
-}
-
-/* Neutral resolves through the mode block: near-black glass in dark, white in light. */
-[data-theme^="glass-"][data-theme$="-neutral"] {
-    --glass-hue: var(--glass-neutral);
-    --glass-hue-2: var(--glass-neutral);
-}
-
-/* The -neutral scene tokens are the mode-block defaults, so no override here. */
-
-/* ---------------------------------------------------- derived canonical tokens */
-[data-theme^="glass-"] {
-    --bg: var(--glass-base);
+:root:has(> body:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"])),
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) {
+    /* Foreground on a tinted surface is not the ink used on a solid danger fill. */
+    --danger-text: var(--danger);
+    --danger-wash: color-mix(in srgb, var(--danger) 8%, var(--solid));
+    --danger-wash-hover: color-mix(in srgb, var(--danger) 15%, var(--solid));
+    --danger-border: color-mix(in srgb, var(--danger) 78%, var(--solid));
+    --color-caution: var(--warning);
+    --color-error: var(--danger-text);
+    --color-success: var(--ok);
+    --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+    --font-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+    --wb-font-sans: var(--font-sans);
+    --wb-font-mono: var(--font-mono);
+    --space-1: 4px;
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-6: 24px;
+    --radius: 8px;
+    --radius2: 8px;
+    --radius3: 2px;
+    --radius-menu-item: 4px;
+    --speed: 150ms;
+    --liquid-ease: ease-out;
+    --liquid-duration: 200ms;
+    --focus-ring: 0 0 0 2px var(--solid), 0 0 0 4px var(--focus-color);
+    --glass-border: rgb(255 255 255 / 30%);
+    --glass-flyout-border: rgb(255 255 255 / 40%);
+    --glass-base: var(--bg);
+    --glass-fill: var(--solid);
+    --glass-fill-2: var(--solid);
+    --glass-fill-3: var(--solid);
+    --glass-blur: none;
+    --glass-flyout-blur: none;
+    --glass-flyout: var(--solid);
+    --glass-sunken: var(--input-bg);
+    --glass-shadow-2: 0 1px 3px rgb(0 0 0 / 10%);
+    --glass-bold-shadow: 0 2px 4px color-mix(in srgb, var(--accent) 30%, transparent);
+    --glass-bold-hover: 0 4px 8px color-mix(in srgb, var(--accent) 40%, transparent);
     --panel: var(--glass-fill-2);
-    --panel2: var(--glass-fill);
     --panel-soft: var(--glass-fill);
     --panel-head: var(--glass-fill-3);
-    --card: var(--glass-fill-2);
-    --card2: var(--glass-fill);
-
-    --line: var(--glass-line);
-    --line2: var(--glass-line2);
-
-    --text: var(--glass-text);
-    --muted: var(--glass-muted);
-    --muted2: var(--glass-muted2);
-
-    --input-bg: var(--glass-sunken);
-    --input-bg-focus: var(--glass-fill);
-    --input-arrow: var(--glass-text);
-    --btn-bg: var(--glass-fill-2);
-    --btn-bg-hover: var(--glass-fill-3);
-
-    /* Keep a generous outer lens with tighter nested controls. */
-    --radius: 18px;
-    --radius2: 13px;
-    --radius3: 10px;
-
+    --card: var(--solid);
+    --input-bg-focus: var(--input-bg);
+    --input-option-bg: var(--solid);
+    --input-option-text: var(--text);
+    --input-arrow: var(--text);
+    --btn-bg: var(--solid);
+    --btn-bg-hover: var(--hover-veil);
     --shadow: var(--glass-shadow);
     --shadow2: var(--glass-shadow-2);
     --elev-1: var(--glass-shadow-2);
-    --elev-2: var(--glass-shadow);
-    --hover-veil: var(--glass-veil);
-    --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 26%, transparent);
-
-    /* Aliases consumed by the Vue shell's layout.css and component styles. */
+    --elev-2: var(--glass-shadow-modal);
     --bg-panel: var(--panel);
     --bg-panel-strong: var(--panel2);
     --bg-soft: var(--card2);
     --border: var(--line);
     --text-soft: var(--muted);
     --brand: var(--accent);
-    --brand-2: var(--ok);
+    --brand-2: var(--accent);
     --success: var(--ok);
-    --warning: var(--ok);
-
-    /* Legacy builders read these for their own preview/scene chrome. */
-    --wb-border-soft: var(--glass-line);
-    --wb-border-strong: var(--glass-line2);
-    --wb-panel-fill: var(--glass-fill-2);
-    --wb-panel-fill-strong: var(--glass-fill);
-    --wb-topbar-fill: var(--glass-fill);
-    --wb-chip-fill: var(--glass-fill);
-    --wb-shadow-xl: var(--glass-shadow);
-    --wb-shadow-md: var(--glass-shadow-2);
-
-    color: var(--glass-text);
+    --wb-panel-fill: var(--panel);
+    --wb-panel-fill-strong: var(--solid);
+    --wb-topbar-fill: var(--panel);
+    --wb-chip-fill: var(--card2);
+    --wb-border-soft: var(--line);
+    --wb-border-strong: var(--line2);
+    --wb-shadow-xl: var(--shadow);
+    --wb-shadow-md: var(--shadow2);
+    --code-com: var(--muted);
+    font-family: var(--font-sans);
+    letter-spacing: 0;
 }
 
-/* ------------------------------------------------------------- the backdrop */
-/*
- * Glass needs something behind it to refract, and it needs to be *saturated* —
- * a near-monochrome backdrop makes even a correct material read as grey plastic.
- * Static fields only (no animation): these pages run three.js previews and
- * cannot afford a repainting layer underneath a blurred surface.
- *
- * No `background-attachment: fixed` any more. These pages set
- * `overflow: hidden` on <body>, so there was nothing to scroll and the fixed
- * attachment bought no visual difference at all — while pushing Chromium onto a
- * viewport-sized re-rasterisation path underneath every backdrop-filter above it.
- */
-body[data-theme^="glass-"],
-.generator-page[data-theme^="glass-"] {
-    background:
-        linear-gradient(var(--glass-field-veil), var(--glass-field-veil)),
-        radial-gradient(1500px 1200px at 4% 2%, color-mix(in srgb, var(--glass-hue) var(--glass-blob-1), transparent), transparent 66%),
-        radial-gradient(1300px 1100px at 98% 10%, color-mix(in srgb, var(--glass-hue-2) var(--glass-blob-2), transparent), transparent 64%),
-        radial-gradient(1200px 1100px at 36% 98%, color-mix(in srgb, var(--glass-hue) var(--glass-blob-2), transparent), transparent 68%),
-        radial-gradient(1000px 950px at 82% 66%, color-mix(in srgb, var(--glass-hue-2) var(--glass-blob-3), transparent), transparent 70%),
-        var(--glass-base);
-    background-repeat: no-repeat;
+[data-theme="glass-dark"],
+:root:has(> body[data-theme="glass-dark"]) {
+    --glass-border: rgb(255 255 255 / 12%);
+    --glass-flyout-border: rgb(255 255 255 / 16%);
 }
 
-/*
- * No surface texture. A repeating hatch here is exactly what made this look
- * frosted rather than like glass — real glass is smooth and only shows the
- * blurred, saturated scene behind it.
- */
+@supports (backdrop-filter: blur(1px)) {
+    :root:has(> body[data-theme^="glass-"]),
+    [data-theme^="glass-"] {
+        --glass-fill: rgb(var(--surface-rgb) / calc(0.545 + var(--cp-glass-frost) * 0.25));
+        --glass-fill-2: var(--glass-fill);
+        --glass-fill-3: rgb(var(--surface-rgb) / 90%);
+        /* The menu may float over a black or white preview. Keep more backing
+           behind its text than on a pane sitting over the themed workspace. */
+        --glass-flyout: rgb(var(--surface-rgb) / 94%);
+        --glass-blur: blur(var(--cp-glass-blur));
+        --glass-flyout-blur: blur(calc(var(--cp-glass-blur) * 1.5));
+    }
+}
 
-/* ---------------------------------------------------------- glass surfaces */
-/*
- * The material, in three parts:
- *   1. a raking sheen gradient over a tinted fill (a curved, lit surface)
- *   2. backdrop-filter that blurs AND saturates, so the hue field reads through
- *   3. the refracted rim, as a border-box gradient inside the transparent border
- *
- * Layer order matters: everything clipped to padding-box paints above the
- * border-box layers, so the rim is only ever visible in the 1px ring.
- *
- * ---------------------------------------------------------------------------
- * The pointer light is deliberately NOT in this background.
- *
- * A custom property that participates in `background` invalidates the element's
- * paint when it changes, and re-painting an element that carries a
- * backdrop-filter forces the filter to be re-evaluated for that region. At the
- * 48px the slider allows, over a panel this size, once per pointermove, that is
- * tens of milliseconds a frame — measured p95 4.3ms -> 8.5ms on an otherwise
- * idle page, and far worse with the three.js preview already using the GPU.
- * That was the reported stutter.
- *
- * Blurred surfaces therefore keep only static paint. The moving light lives on
- * a ::after layer that is *transformed* rather than repainted (see below), and on
- * the unblurred tiers where painting a gradient costs nothing extra.
- */
-[data-theme^="glass-"] .topbar,
-[data-theme^="glass-"] .generator-page .generator-topbar,
-[data-theme^="glass-"] .panel,
-[data-theme^="glass-"] .generator-page .generator-panel,
-[data-theme^="glass-"] .surface,
-[data-theme^="glass-"] .settings-panel,
-[data-theme^="glass-"] .code-panel,
-[data-theme^="glass-"] .modal,
-[data-theme^="glass-"] .topbar-submenu,
-[data-theme^="glass-"] .snap-render-popover {
-    border: 1px solid transparent;
-    background:
-        var(--glass-chromatic-sheen) padding-box,
-        linear-gradient(157deg, var(--glass-sheen-1) 0%, transparent 30%, transparent 68%, var(--glass-sheen-2) 100%) padding-box,
-        linear-gradient(var(--glass-fill-2), var(--glass-fill-2)) padding-box,
-        linear-gradient(148deg,
-            var(--glass-rim-hi) 0%,
-            var(--glass-rim-cool) 16%,
-            var(--glass-rim-lo) 24%,
-            var(--glass-rim-lo) 56%,
-            var(--glass-rim-mid) 78%,
-            var(--glass-rim-warm) 84%,
-            var(--glass-rim-hi) 100%) border-box;
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    :root:has(> body[data-theme^="glass-"]),
+    [data-theme^="glass-"] {
+        --glass-fill: var(--solid);
+        --glass-fill-3: var(--solid);
+        --glass-flyout: var(--solid);
+        --glass-blur: none;
+        --glass-flyout-blur: none;
+    }
+}
+
+body:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) {
+    background: var(--bg);
+    color: var(--text);
+    font: 400 14px/1.55 var(--font-sans);
+}
+
+/* Material belongs to independently framed surfaces, not every row within them. */
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.topbar, .generator-topbar, .surface, .workspace-nav,
+    .layout > .panel, .plugins-header, .workbench-header, .animation-header,
+    .preview-editor-column, .viewer-hud > .surface, .viewer-wrap > .preview-title-row,
+    .points-tools-group, .coo-dock-theme .dv-groupview > .dv-tabs-and-actions-container) {
+    background: var(--panel);
+    border-color: var(--glass-border);
+    box-shadow: var(--glass-shadow);
     backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
-    box-shadow:
-        inset 0 1px 0 0 var(--glass-inner-hi),
-        inset 0 -24px 36px -30px var(--glass-inner-lo),
-        var(--glass-shadow);
 }
 
-/*
- * There is deliberately no moving light on the blurred surfaces.
- *
- * Two approaches were tried and rejected:
- *
- *   In the background. A custom property used in `background` invalidates paint,
- *   and re-painting an element that carries a backdrop-filter re-runs the filter.
- *   At the 48px the slider allows, once per pointermove, that measured p95
- *   4.3ms -> 8.5ms on an *idle* page and was far worse with the three.js preview
- *   already using the GPU.
- *
- *   On a transformed ::after layer. Compositor-only movement would have been
- *   free, but --cp-glass-mx/my are registered `inherits: false` — which they must
- *   be, or a card would inherit its panel's coordinate and light up in the wrong
- *   place — and a pseudo-element does not inherit a non-inheriting property from
- *   its originating element. It resolves to the initial value, so the layer never
- *   moved.
- *
- * The light therefore lives on the unblurred tiers only: cards, rows, buttons,
- * .settings-panel and .code-panel. Those are the surfaces the pointer is actually
- * over when reading or clicking something, they carry no filter to re-run, and
- * the big panels keep their static refracted rim.
- */
-
-/* Nearest layer: most opaque, deepest shadow. */
-[data-theme^="glass-"] .modal {
-    background:
-        var(--glass-chromatic-sheen) padding-box,
-        linear-gradient(157deg, var(--glass-sheen-1) 0%, transparent 32%, transparent 66%, var(--glass-sheen-2) 100%) padding-box,
-        linear-gradient(var(--glass-fill-3), var(--glass-fill-3)) padding-box,
-        linear-gradient(148deg,
-            var(--glass-rim-hi) 0%,
-            var(--glass-rim-cool) 16%,
-            var(--glass-rim-lo) 24%,
-            var(--glass-rim-lo) 56%,
-            var(--glass-rim-mid) 78%,
-            var(--glass-rim-warm) 82%,
-            var(--glass-rim-hi) 100%) border-box;
-    box-shadow:
-        inset 0 1px 0 0 var(--glass-inner-hi),
-        inset 0 -30px 44px -34px var(--glass-inner-lo),
-        var(--glass-shadow-modal);
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.project-row, .recent-row, .plugin-row, .project-type-option) {
+    border-radius: var(--radius);
+    background: var(--panel);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+    backdrop-filter: var(--glass-blur);
+    transition: background-color var(--liquid-duration) ease-out,
+        border-color var(--liquid-duration) ease-out, box-shadow var(--liquid-duration) ease-out;
 }
 
-/*
- * .settings-panel and .code-panel sit INSIDE an already-blurred .modal / .panel.
- * Stacking a second backdrop-filter costs a full extra blur pass and only
- * muddies the result — the parent has already destroyed the detail this would
- * sample. Rim and fill only.
- */
-[data-theme^="glass-"] .settings-panel,
-[data-theme^="glass-"] .code-panel {
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.project-row, .recent-row, .plugin-row, .project-type-option):hover {
+    background: var(--glass-fill-3);
+    border-color: var(--glass-flyout-border);
+    box-shadow: var(--glass-shadow-hover);
+}
+
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.project-type-option.active, .project-type-option.selected,
+    .project-type-option[aria-checked="true"], .card.selected, .node-item.selected,
+    .queue-card.selected) {
+    background: var(--selection-fill);
+    border-color: var(--focus-color);
+}
+
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.modal, .app-preferences-modal, .create-dialog, .generator-settings-modal,
+    .binding-dialog, .tick-dialog, .particle-gallery-dialog, .delete-dialog, dialog) {
+    background: var(--solid);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
     backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    background:
-        radial-gradient(380px circle at var(--cp-glass-mx) var(--cp-glass-my),
-            var(--glass-reveal-face) 0%,
-            var(--glass-reveal-soft) 32%,
-            var(--glass-reveal-faint) 58%,
-            transparent 100%) padding-box,
-        linear-gradient(157deg, var(--glass-sheen-2) 0%, transparent 46%) padding-box,
-        linear-gradient(var(--glass-fill), var(--glass-fill)) padding-box,
-        radial-gradient(240px circle at var(--cp-glass-mx) var(--cp-glass-my),
-            var(--glass-reveal-rim) 0%,
-            color-mix(in srgb, var(--glass-reveal-rim) 32%, transparent) 46%,
-            transparent 100%) border-box,
-        linear-gradient(148deg,
-            var(--glass-rim-mid) 0%,
-            var(--glass-rim-cool) 14%,
-            var(--glass-rim-lo) 26%,
-            var(--glass-rim-lo) 60%,
-            var(--glass-rim-warm) 84%,
-            var(--glass-rim-mid) 100%) border-box;
-    box-shadow:
-        inset 0 1px 0 0 var(--glass-inner-hi),
-        inset 0 -20px 30px -28px var(--glass-inner-lo);
+    box-shadow: var(--glass-shadow-modal);
 }
 
-[data-theme^="glass-"] .topbar,
-[data-theme^="glass-"] .generator-page .generator-topbar {
-    background:
-        var(--glass-chromatic-sheen) padding-box,
-        linear-gradient(180deg, var(--glass-sheen-1) 0%, transparent 62%) padding-box,
-        linear-gradient(var(--glass-fill), var(--glass-fill)) padding-box,
-        linear-gradient(180deg,
-            var(--glass-rim-hi) 0%,
-            var(--glass-rim-cool) 16%,
-            var(--glass-rim-lo) 62%,
-            var(--glass-rim-warm) 84%,
-            var(--glass-rim-mid) 100%) border-box;
-    box-shadow:
-        inset 0 1px 0 0 var(--glass-inner-hi),
-        0 6px 24px rgba(2, 5, 12, 0.14);
-}
-
-/*
- * Cards sit on an already-blurred panel, so they get the rim and the sheen but
- * no backdrop-filter of their own. There can be hundreds of these on screen at
- * once; a blur each is a large part of what made the builders stutter.
- */
-[data-theme^="glass-"] .card,
-[data-theme^="glass-"] .cards .card,
-[data-theme^="glass-"] .card-item,
-[data-theme^="glass-"] .node-item,
-[data-theme^="glass-"] .project-item,
-[data-theme^="glass-"] .emitter-list-card,
-[data-theme^="glass-"] .queue-card,
-[data-theme^="glass-"] .command-card,
-[data-theme^="glass-"] .generator-page .emitter-list-card,
-[data-theme^="glass-"] .generator-page .queue-card,
-[data-theme^="glass-"] .generator-page .command-card,
-[data-theme^="glass-"] .generator-page .parameter-editor,
-[data-theme^="glass-"] .generator-page .axis-curve-box,
-[data-theme^="glass-"] .generator-page .definition-row,
-[data-theme^="glass-"] .generator-page .resource-card,
-[data-theme^="glass-"] .generator-page .generator-right .editor-section,
-[data-theme^="glass-"] .generator-page .command-param-grid,
-[data-theme^="glass-"] .generator-page .selector-editor,
-[data-theme^="glass-"] .generator-page .mask-choice-list,
-[data-theme^="glass-"] .generator-page .force-vector-field,
-[data-theme^="glass-"] .layer-card,
-[data-theme^="glass-"] .node-card,
-[data-theme^="glass-"] .preset-card,
-[data-theme^="glass-"] .texture-card,
-[data-theme^="glass-"] .hk-row,
-[data-theme^="glass-"] .section-block,
-[data-theme^="glass-"] .subgroup,
-[data-theme^="glass-"] .kv-row,
-[data-theme^="glass-"] .child-row {
-    border: 1px solid transparent;
-    background:
-        radial-gradient(300px circle at var(--cp-glass-mx) var(--cp-glass-my),
-            var(--glass-reveal-face) 0%,
-            var(--glass-reveal-soft) 32%,
-            var(--glass-reveal-faint) 58%,
-            transparent 100%) padding-box,
-        linear-gradient(157deg, var(--glass-sheen-2) 0%, transparent 42%) padding-box,
-        linear-gradient(var(--glass-fill), var(--glass-fill)) padding-box,
-        radial-gradient(200px circle at var(--cp-glass-mx) var(--cp-glass-my),
-            var(--glass-reveal-rim) 0%,
-            color-mix(in srgb, var(--glass-reveal-rim) 32%, transparent) 46%,
-            transparent 100%) border-box,
-        linear-gradient(148deg,
-            var(--glass-rim-mid) 0%,
-            var(--glass-rim-cool) 14%,
-            var(--glass-rim-lo) 28%,
-            var(--glass-rim-lo) 62%,
-            var(--glass-rim-warm) 84%,
-            var(--glass-rim-mid) 100%) border-box;
-    box-shadow: inset 0 1px 0 0 var(--glass-inner-hi);
-}
-
-[data-theme^="glass-"] .card:hover,
-[data-theme^="glass-"] .card-item:hover,
-[data-theme^="glass-"] .emitter-list-card:hover,
-[data-theme^="glass-"] .queue-card:hover,
-[data-theme^="glass-"] .generator-page .emitter-list-card:hover,
-[data-theme^="glass-"] .generator-page .queue-card:hover,
-[data-theme^="glass-"] .generator-page .command-card:hover {
-    background:
-        radial-gradient(300px circle at var(--cp-glass-mx) var(--cp-glass-my),
-            var(--glass-reveal-face) 0%,
-            var(--glass-reveal-soft) 32%,
-            var(--glass-reveal-faint) 58%,
-            transparent 100%) padding-box,
-        linear-gradient(157deg, var(--glass-sheen-1) 0%, transparent 46%) padding-box,
-        linear-gradient(var(--glass-fill-2), var(--glass-fill-2)) padding-box,
-        radial-gradient(200px circle at var(--cp-glass-mx) var(--cp-glass-my),
-            var(--glass-reveal-rim) 0%,
-            color-mix(in srgb, var(--glass-reveal-rim) 32%, transparent) 46%,
-            transparent 100%) border-box,
-        linear-gradient(148deg,
-            var(--glass-rim-hi) 0%,
-            var(--glass-rim-cool) 14%,
-            var(--glass-rim-lo) 28%,
-            var(--glass-rim-lo) 62%,
-            var(--glass-rim-warm) 84%,
-            var(--glass-rim-mid) 100%) border-box;
-    box-shadow:
-        inset 0 1px 0 0 var(--glass-inner-hi),
-        var(--glass-shadow-2);
-}
-
-[data-theme^="glass-"] .card.selected,
-[data-theme^="glass-"] .card.focused,
-[data-theme^="glass-"] .card-item.active,
-[data-theme^="glass-"] .emitter-list-card.selected,
-[data-theme^="glass-"] .queue-card.selected,
-[data-theme^="glass-"] .generator-page .emitter-list-card.selected,
-[data-theme^="glass-"] .generator-page .queue-card.selected {
-    background:
-        linear-gradient(color-mix(in srgb, var(--accent) 16%, var(--glass-fill-2)),
-            color-mix(in srgb, var(--accent) 16%, var(--glass-fill-2))) padding-box,
-        linear-gradient(148deg,
-            color-mix(in srgb, var(--accent) 76%, var(--glass-rim-hi)) 0%,
-            color-mix(in srgb, var(--accent) 44%, transparent) 40%,
-            color-mix(in srgb, var(--accent) 70%, transparent) 100%) border-box;
-    box-shadow:
-        inset 2px 0 0 var(--accent),
-        inset 0 1px 0 var(--glass-highlight),
-        0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent);
-}
-
-/* --------------------------------------------------------------- controls */
-/*
- * NO backdrop-filter here. This is the single biggest thing that was wrong with
- * the theme's performance: the composition builder alone renders ~130 of these
- * (48 in its markup, plus 84 generated in main.js), and each blur was its own
- * compositing layer resampling the page behind it. Opening a native <select>
- * forces that whole stack to re-composite — which is why the theme dropdown
- * took seconds to paint and showed up as an empty black rectangle first.
- *
- * They sit on an already-blurred panel, so the second blur was buying almost no
- * visual difference for that cost. Fill and refracted rim only.
- */
-[data-theme^="glass-"] .btn,
-[data-theme^="glass-"] button.btn,
-[data-theme^="glass-"] .tab,
-[data-theme^="glass-"] .config-tab,
-[data-theme^="glass-"] .right-tab,
-[data-theme^="glass-"] .iconbtn,
-[data-theme^="glass-"] .icon-btn,
-[data-theme^="glass-"] .topbar-menu-trigger {
-    border: 1px solid transparent;
-    background:
-        radial-gradient(150px circle at var(--cp-glass-mx) var(--cp-glass-my),
-            var(--glass-reveal-face) 0%,
-            var(--glass-reveal-soft) 32%,
-            var(--glass-reveal-faint) 58%,
-            transparent 100%) padding-box,
-        linear-gradient(180deg, var(--glass-sheen-2) 0%, transparent 58%) padding-box,
-        linear-gradient(var(--glass-fill-2), var(--glass-fill-2)) padding-box,
-        radial-gradient(110px circle at var(--cp-glass-mx) var(--cp-glass-my),
-            var(--glass-reveal-rim) 0%,
-            color-mix(in srgb, var(--glass-reveal-rim) 32%, transparent) 46%,
-            transparent 100%) border-box,
-        linear-gradient(148deg,
-            var(--glass-rim-mid) 0%,
-            var(--glass-rim-cool) 14%,
-            var(--glass-rim-lo) 34%,
-            var(--glass-rim-lo) 66%,
-            var(--glass-rim-warm) 84%,
-            var(--glass-rim-mid) 100%) border-box;
-    color: var(--glass-text);
-    box-shadow: inset 0 1px 0 var(--glass-inner-hi);
-}
-
-[data-theme^="glass-"] .btn:hover,
-[data-theme^="glass-"] button.btn:hover,
-[data-theme^="glass-"] .tab:hover,
-[data-theme^="glass-"] .iconbtn:hover,
-[data-theme^="glass-"] .icon-btn:hover {
-    background:
-        radial-gradient(150px circle at var(--cp-glass-mx) var(--cp-glass-my),
-            var(--glass-reveal-face) 0%,
-            var(--glass-reveal-soft) 32%,
-            var(--glass-reveal-faint) 58%,
-            transparent 100%) padding-box,
-        linear-gradient(180deg, var(--glass-sheen-1) 0%, transparent 58%) padding-box,
-        linear-gradient(var(--glass-fill-3), var(--glass-fill-3)) padding-box,
-        radial-gradient(110px circle at var(--cp-glass-mx) var(--cp-glass-my),
-            var(--glass-reveal-rim) 0%,
-            color-mix(in srgb, var(--glass-reveal-rim) 32%, transparent) 46%,
-            transparent 100%) border-box,
-        linear-gradient(148deg,
-            var(--glass-rim-hi) 0%,
-            var(--glass-rim-cool) 14%,
-            var(--glass-rim-lo) 34%,
-            var(--glass-rim-lo) 66%,
-            var(--glass-rim-warm) 84%,
-            var(--glass-rim-mid) 100%) border-box;
-}
-
-[data-theme^="glass-"] .btn.primary,
-[data-theme^="glass-"] button.btn.primary,
-[data-theme^="glass-"] .tab.active,
-[data-theme^="glass-"] .config-tab.active,
-[data-theme^="glass-"] .right-tab.active {
-    background:
-        linear-gradient(180deg,
-            color-mix(in srgb, var(--accent) 94%, white 6%),
-            color-mix(in srgb, var(--accent) 86%, transparent)) padding-box,
-        linear-gradient(148deg,
-            color-mix(in srgb, white 46%, var(--accent)) 0%,
-            color-mix(in srgb, var(--accent) 90%, transparent) 40%,
-            color-mix(in srgb, white 24%, var(--accent)) 100%) border-box;
-    color: var(--accent-ink);
-    font-weight: 600;
-}
-
-[data-theme^="glass-"] .btn.danger,
-[data-theme^="glass-"] button.btn.danger {
-    background:
-        linear-gradient(180deg,
-            color-mix(in srgb, var(--danger) 90%, white 6%),
-            color-mix(in srgb, var(--danger) 80%, transparent)) padding-box,
-        linear-gradient(148deg,
-            color-mix(in srgb, white 42%, var(--danger)) 0%,
-            color-mix(in srgb, var(--danger) 88%, transparent) 40%,
-            color-mix(in srgb, white 22%, var(--danger)) 100%) border-box;
-    color: #fff6f4;
-}
-
-/* ----------------------------------------------------------------- fields */
-/*
- * Text fields get the gradient border; <select> deliberately does not.
- *
- * The builders draw their own dropdown caret out of two
- * `linear-gradient(45deg, transparent 50%, var(--input-arrow) 50%)` background
- * layers, sized and positioned with background-size / background-position (see
- * points_builder/css/style.css `select.input`). Their :hover and :focus rules
- * then re-specify `background-image` ALONE.
- *
- * A `background` shorthand here resets background-size to `auto`,
- * background-position to `0 0` and background-repeat to `repeat`. Those resets
- * survive, because nothing else declares them — so on hover the caret gradients
- * were painted across the whole control: half of it filled with --input-arrow,
- * which is --glass-text (near-white), leaving a dark triangular wedge where both
- * gradients were transparent. That is the unreadable blob.
- *
- * So selects are given a colour and a border only, via longhands, leaving every
- * background-image / -size / -position / -repeat declaration of the host tool
- * untouched. The fill is opaque as well: a translucent field lets whatever is
- * painted behind it — including the pointer light — show through.
- */
-[data-theme^="glass-"] .input:not(select),
-[data-theme^="glass-"] .textarea,
-[data-theme^="glass-"] input,
-[data-theme^="glass-"] textarea {
-    border: 1px solid transparent;
-    background-image:
-        linear-gradient(var(--glass-field-bg), var(--glass-field-bg)),
-        linear-gradient(148deg, var(--glass-rim-lo) 0%, var(--glass-rim-mid) 100%);
-    background-color: transparent;
-    background-origin: padding-box, border-box;
-    background-clip: padding-box, border-box;
-    background-repeat: no-repeat;
-    color: var(--glass-text);
-    box-shadow: inset 0 1px 2px rgba(2, 5, 12, 0.12);
-}
-
-[data-theme^="glass-"] select {
-    border: 1px solid var(--glass-line2);
-    background-color: var(--glass-field-bg);
-    color: var(--glass-text);
-}
-
-[data-theme^="glass-"] input::placeholder,
-[data-theme^="glass-"] textarea::placeholder {
-    color: var(--glass-muted2);
-}
-
-[data-theme^="glass-"] .input:not(select):focus,
-[data-theme^="glass-"] input:focus,
-[data-theme^="glass-"] textarea:focus {
-    background-image:
-        linear-gradient(var(--glass-field-bg), var(--glass-field-bg)),
-        linear-gradient(148deg,
-            color-mix(in srgb, var(--accent) 70%, transparent) 0%,
-            color-mix(in srgb, var(--accent) 40%, transparent) 100%);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
-}
-
-/* Border and ring only, for the same reason as above. */
-[data-theme^="glass-"] select:focus {
-    border-color: color-mix(in srgb, var(--accent) 60%, transparent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
-}
-
-
-[data-theme^="glass-"] input[type="checkbox"],
-[data-theme^="glass-"] input[type="radio"] {
-    accent-color: var(--accent);
-}
-
-/*
- * Range inputs drive the blur / frost sliders in every tool's settings panel.
- * The gradient-border treatment above would swallow the native track, so they
- * opt out of it and lean on accent-color instead.
- */
-[data-theme^="glass-"] input[type="range"] {
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-    accent-color: var(--accent);
-}
-
-/* ------------------------------------------------------------ chips & code */
-[data-theme^="glass-"] .badge,
-[data-theme^="glass-"] .badge2,
-[data-theme^="glass-"] .chip,
-[data-theme^="glass-"] .status-pill,
-[data-theme^="glass-"] .hk-key {
-    border: 1px solid transparent;
-    background:
-        linear-gradient(var(--glass-fill), var(--glass-fill)) padding-box,
-        linear-gradient(148deg, var(--glass-rim-mid) 0%, var(--glass-rim-lo) 60%, var(--glass-rim-lo) 100%) border-box;
-    color: var(--glass-muted);
-    box-shadow: none;
-}
-
-[data-theme^="glass-"] .code,
-[data-theme^="glass-"] .code-highlight,
-[data-theme^="glass-"] .kotlin-out,
-[data-theme^="glass-"] .kotlin-output,
-[data-theme^="glass-"] pre.code-highlight {
-    border: 1px solid transparent;
-    background:
-        linear-gradient(var(--glass-sunken), var(--glass-sunken)) padding-box,
-        linear-gradient(148deg, var(--glass-rim-lo) 0%, var(--glass-rim-mid) 100%) border-box;
-    box-shadow: inset 0 1px 0 var(--glass-inner-hi);
-}
-
-/* -------------------------------------------------------------- 3D preview */
-[data-theme^="glass-"] .viewer-wrap,
-[data-theme^="glass-"] .viewer,
-[data-theme^="glass-"] .three-host,
-[data-theme^="glass-"] .preview-canvas,
-[data-theme^="glass-"] .preview-host,
-[data-theme^="glass-"] .generator-preview,
-[data-theme^="glass-"] .preview-canvas-shell {
-    border: 1px solid var(--glass-line);
-    background:
-        radial-gradient(900px 560px at 50% 12%, color-mix(in srgb, var(--glass-hue) 26%, transparent), transparent 60%),
-        color-mix(in srgb, var(--glass-base) 88%, var(--glass-hue));
-    box-shadow: inset 0 1px 0 var(--glass-highlight);
-}
-
-[data-theme^="glass-"] .modal-mask {
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.modal-mask, .dialog-backdrop, .generator-settings-mask, .tick-dialog-backdrop),
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) dialog::backdrop {
     background: var(--scrim);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
-}
-
-[data-theme^="glass-"] .resizer,
-[data-theme^="glass-"] .editor-resizer,
-[data-theme^="glass-"] .panel-resizer {
-    border: 1px solid var(--glass-line);
-    background: var(--glass-fill);
-}
-
-[data-theme^="glass-"] *::-webkit-scrollbar-thumb {
-    border: 2px solid transparent;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--accent) 50%, transparent);
-    background-clip: padding-box;
-}
-
-/*
- * The builders' own syntax highlighting and native <option> colours are keyed on
- * [data-theme^="light"] / ^="dark", which the glass-* ids do not match. Drive
- * them from the glass tokens instead.
- */
-[data-theme^="glass-"] .tok-kw { color: var(--code-kw); }
-[data-theme^="glass-"] .tok-str { color: var(--code-str); }
-[data-theme^="glass-"] .tok-com { color: var(--code-com); }
-[data-theme^="glass-"] .tok-num { color: var(--code-num); }
-[data-theme^="glass-"] .tok-fn { color: var(--code-fn); }
-[data-theme^="glass-"] .tok-type { color: var(--code-type); }
-
-[data-theme^="glass-dark-"] select,
-[data-theme^="glass-dark-"] select.input {
-    color-scheme: dark;
-}
-
-[data-theme^="glass-light-"] select,
-[data-theme^="glass-light-"] select.input {
-    color-scheme: light;
-}
-
-/*
- * Native dropdown popups render outside the page's compositing context and
- * cannot be translucent — they need a solid, literal surface. Both tokens are
- * plain hex in the mode blocks for exactly this reason.
- *
- * <optgroup> has to be styled as well as <option>. Its default background is
- * transparent, and the popup paints transparent as WHITE — so the theme picker,
- * the only select in the app with groups, came out as dark rows interrupted by
- * bright white bands while every other dropdown looked uniform. Styling both is
- * what makes the theme select match the rest.
- */
-[data-theme^="glass-"] select option,
-[data-theme^="glass-"] select.input option {
-    color: var(--input-option-text);
-    background-color: var(--input-option-bg);
-}
-
-[data-theme^="glass-"] select optgroup,
-[data-theme^="glass-"] select.input optgroup {
-    color: var(--glass-muted);
-    background-color: var(--input-option-bg);
-    font-weight: 600;
-    font-style: normal;
-}
-
-/* ------------------------------------------------ the material's own controls */
-/*
- * The 模糊度 / 磨砂度 sliders that every tool's settings panel now carries.
- *
- * The row keeps whichever layout its host tool already gives `.settings-row` /
- * `.field`, so it lines up with the theme picker directly above it without this
- * file needing to know each builder's grid (they differ: 90px/96px two-column
- * grids in the composition and points builders, a flex row in the generator, a
- * stacked grid in the shader builder). Only the control cluster is styled here.
- *
- * These tune the glass and do nothing else, so under the flat themes the row is
- * hidden outright rather than sitting there inert. Written as a :not() so the
- * glass case never has to restore a display value it cannot know.
- */
-[data-theme]:not([data-theme^="glass-"]) .glass-pref-row {
-    display: none;
-}
-
-.glass-pref-field {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-width: 0;
-}
-
-.glass-pref-field input[type="range"] {
-    flex: 1 1 auto;
-    min-width: 0;
-    margin: 0;
-    cursor: pointer;
-}
-
-.glass-pref-value {
-    flex: 0 0 auto;
-    min-width: 3.4em;
-    text-align: right;
-    font-size: 12px;
-    /* Tabular figures so the row does not twitch as the number's width changes. */
-    font-variant-numeric: tabular-nums;
-    color: var(--muted);
-}
-
-/*
- * The pointer light is a pure affordance. Anyone who has asked the OS to reduce
- * motion should not get a light chasing their cursor, so park it permanently
- * off-screen; every other part of the material is static and stays.
- */
-@media (prefers-reduced-motion: reduce) {
-    [data-theme^="glass-"] * {
-        --cp-glass-mx: -9999px;
-        --cp-glass-my: -9999px;
-    }
-}
-
-/* Split nodes only position panels. Painting them stacks alpha with split depth. */
-[data-theme^="glass-"] .coo-dock-theme .dv-split-view-container,
-[data-theme^="glass-"] .coo-dock-theme .dv-view-container,
-[data-theme^="glass-"] .coo-dock-theme .dv-view {
-    background: transparent;
-}
-[data-theme^="glass-"] .coo-docking-workspace.coo-dock-theme {
-    background: linear-gradient(155deg, var(--glass-sheen-2), transparent 45%), var(--glass-fill-2);
-}
-/* Dockview owns the material; moved editor roots must not paint a second shell. */
-[data-theme^="glass-"] .coo-dock-theme .dv-groupview {
-    border: 1px solid var(--glass-line2);
-    background: linear-gradient(155deg, var(--glass-sheen-2), transparent 45%), var(--glass-fill-2);
-    box-shadow: inset 0 1px 0 var(--glass-inner-hi), var(--glass-shadow-2);
     backdrop-filter: none;
 }
-[data-theme^="glass-"] .coo-dock-theme .dv-groupview > .dv-tabs-and-actions-container {
-    background: linear-gradient(180deg, var(--glass-sheen-2), transparent), var(--glass-fill);
-    backdrop-filter: var(--glass-blur);
+
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.app-titlebar-dropdown, .topbar-submenu, .snap-render-popover,
+    .dv-tabs-overflow-container, .tick-completions, .tick-menu-panel, .particle-workspace-menu,
+    .animation-timeline-menu, .generator-autocomplete-listbox) {
+    background: var(--glass-flyout);
+    color: var(--text);
+    border: 1px solid var(--glass-flyout-border);
+    border-radius: var(--radius);
+    backdrop-filter: var(--glass-flyout-blur);
+    box-shadow: var(--glass-shadow-modal);
 }
-[data-theme^="glass-"] .coo-dock-theme .dv-groupview > .dv-content-container,
-[data-theme^="glass-"] .coo-dock-content,
-[data-theme^="glass-"] .coo-dock-content > .coo-docked-content {
-    background: transparent !important;
-    box-shadow: none !important;
-    border: 0 !important;
-    border-radius: 0 !important;
-    backdrop-filter: none !important;
+
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.btn, button.btn, .tab, .config-tab, .right-tab, .iconbtn,
+    .icon-btn, .topbar-menu-trigger, .primary-action, .app-window-button,
+    .coo-dock-theme .dv-tabs-container > .dv-tab, nav a) {
+    border-radius: var(--radius3);
+    transition: background-color var(--speed) ease-out, color var(--speed) ease-out,
+        border-color var(--speed) ease-out, box-shadow var(--speed) ease-out,
+        transform var(--speed) ease-out;
 }
-[data-theme^="glass-"] .coo-dock-theme .dv-tabs-container > .dv-tab {
-    background: linear-gradient(180deg, var(--glass-sheen-2), transparent), var(--glass-fill);
-    border-color: var(--glass-line2);
-    color: var(--glass-muted);
-    transition: background-color var(--liquid-duration) var(--liquid-ease), box-shadow var(--liquid-duration) var(--liquid-ease);
+
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.btn, button.btn):not(.primary, .danger, .active) {
+    background: var(--btn-bg);
+    border-color: var(--line2);
+    color: var(--text);
 }
-[data-theme^="glass-"] .coo-dock-theme .dv-groupview .dv-tabs-container > .dv-tab.dv-active-tab {
-    background: linear-gradient(180deg, var(--glass-sheen-1), transparent), var(--glass-fill-3);
-    color: var(--glass-text);
-    border-color: color-mix(in srgb, var(--accent) 60%, var(--glass-line2));
-    box-shadow: inset 0 1px 0 var(--glass-inner-hi), inset 0 -2px 0 var(--accent);
+
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.btn, button.btn):not(.primary, .danger, .active, :disabled):hover {
+    background: var(--btn-bg-hover);
 }
-/* One control skin across Vue-scoped and document-based editors. */
-[data-theme^="glass-"] :is(button.btn, .icon-btn, .iconbtn, .right-tab, .cp-select-trigger) {
-    border-radius: var(--radius3) !important;
-    transition: scale var(--liquid-duration) var(--liquid-ease),
-        box-shadow var(--liquid-duration) var(--liquid-ease),
-        border-color var(--liquid-duration) var(--liquid-ease),
-        background-color var(--liquid-duration) var(--liquid-ease) !important;
-}
-[data-theme^="glass-"] :is(button.btn, .icon-btn, .iconbtn, .right-tab):not(.primary):not(.danger):not(.active) {
-    background: linear-gradient(160deg, var(--glass-sheen-2), transparent 60%), var(--glass-fill-2);
-    border-color: var(--glass-line2);
-    color: var(--glass-text);
-    box-shadow: inset 0 1px 0 var(--glass-inner-hi);
-}
-[data-theme^="glass-"] :is(button.btn.primary, .right-tab.active) {
-    background: linear-gradient(180deg, color-mix(in srgb, white 8%, var(--accent)), var(--accent));
+
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(button.btn.primary, .btn.primary, button.primary-action) {
+    background: var(--accent);
     color: var(--accent-ink);
-    border-color: color-mix(in srgb, white 24%, var(--accent));
+    border-color: var(--accent);
+    box-shadow: var(--glass-bold-shadow);
+    font-weight: 600;
 }
-[data-theme^="glass-"] button:not(:disabled):not(.dock-grip):not(.coo-dock-float):active {
-    scale: .97;
+
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(button.btn.primary, .btn.primary, button.primary-action):not(:disabled):hover {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+    box-shadow: var(--glass-bold-hover);
+    transform: translateY(-2px);
 }
-[data-theme^="glass-"] :is(button.btn, .cp-select-trigger):not(:disabled):hover {
-    box-shadow: inset 0 1px 0 var(--glass-inner-hi), 0 2px 8px color-mix(in srgb, var(--accent) 14%, transparent);
+
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(button.btn.primary, .btn.primary, button.primary-action):not(:disabled):active {
+    box-shadow: none;
+    transform: scale(.97);
 }
-[data-theme^="glass-"] :is(.modal, .generator-settings-modal, .dv-tabs-overflow-container) {
-    animation: liquid-open 240ms var(--liquid-ease);
+
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.tab.active, .config-tab.active, .right-tab.active,
+    .coo-dock-theme .dv-groupview .dv-tabs-container > .dv-tab.dv-active-tab) {
+    color: var(--accent-text);
+    background: var(--selection-fill);
+    border-color: var(--line);
+    box-shadow: inset 0 -2px var(--accent);
 }
-[data-theme^="glass-"] .cp-select-panel {
-    transition-duration: var(--liquid-duration);
-    transition-timing-function: var(--liquid-ease);
+
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.btn.danger, button.btn.danger) {
+    color: var(--danger-ink);
+    background: var(--danger);
+    border-color: var(--danger);
 }
-[data-theme^="glass-"] .collapsible-card__body {
-    transition: height var(--liquid-duration) var(--liquid-ease), opacity var(--liquid-duration) var(--liquid-ease);
+
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(input:not([type="range"], [type="checkbox"], [type="radio"], [type="color"], [type="file"], [type="hidden"]),
+    textarea, .cp-select-trigger) {
+    color: var(--text);
+    background: var(--input-bg);
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius3);
+    font-family: var(--font-sans);
+    transition: border-color var(--speed) ease-out, box-shadow var(--speed) ease-out;
 }
-@keyframes liquid-open {
-    from { opacity: 0; translate: 0 5px; }
-    to { opacity: 1; translate: 0 0; }
+
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(input:not([type="range"], [type="checkbox"], [type="radio"], [type="color"], [type="file"], [type="hidden"]),
+    textarea, .cp-select-trigger):focus {
+    border-color: var(--focus-color);
+    box-shadow: inset 0 -2px var(--focus-color);
 }
+
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(input, textarea)::placeholder { color: var(--muted2); opacity: 1; }
+
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(button.btn, button.primary-action):disabled {
+    opacity: 1;
+    color: var(--muted2);
+    background: var(--card2);
+    border-color: var(--line2);
+    box-shadow: none;
+    cursor: default;
+}
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) input:is([type="range"], [type="checkbox"], [type="radio"]) { accent-color: var(--accent); }
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) select option { color: var(--text); background: var(--solid); }
+
+/* Keep custom focus rings visible even when scoped component styles reset outline. */
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(button, a[href], input, select, textarea, summary, [tabindex], [role="tab"]):focus-visible {
+    outline: 2px solid var(--focus-color) !important;
+    outline-offset: 2px !important;
+}
+
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.tok-kw, .tok-str, .tok-com, .tok-num, .tok-fn, .tok-type) { font-weight: 400; }
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) .tok-kw { color: var(--code-kw); }
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) .tok-str { color: var(--code-str); }
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) .tok-com { color: var(--code-com); }
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) .tok-num { color: var(--code-num); }
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) .tok-fn { color: var(--code-fn); }
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) .tok-type { color: var(--code-type); }
+
+.glass-pref-field { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.glass-pref-field input[type="range"] { flex: 1; width: 100%; min-width: 0; }
+.glass-pref-value { min-width: 4ch; text-align: end; font-variant-numeric: tabular-nums; }
+[data-theme]:not([data-theme^="glass-"]) .glass-pref-row { display: none !important; }
+
 @media (prefers-reduced-motion: reduce) {
-    [data-theme^="glass-"] { --liquid-duration: 0ms; }
-    [data-theme^="glass-"] :is(button, .modal, .generator-settings-modal, .dv-tabs-overflow-container, .cp-select-panel, .collapsible-card__body) {
-        animation: none !important;
+    :is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) { --liquid-duration: 0ms; --speed: 0ms; }
+    :is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(button, a, input, textarea, .cp-select-panel, .dv-tab, .project-row, .plugin-row) {
         transition: none !important;
-        scale: none !important;
+        animation: none !important;
+        transform: none !important;
     }
 }
 
-/*
- * backdrop-filter is the whole effect; if the browser cannot do it, fall back to
- * opaque panels so text stays readable instead of washing out.
- */
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    [data-theme^="glass-"] .topbar,
-    [data-theme^="glass-"] .generator-page .generator-topbar,
-    [data-theme^="glass-"] .panel,
-    [data-theme^="glass-"] .generator-page .generator-panel,
-    [data-theme^="glass-"] .surface,
-    [data-theme^="glass-"] .settings-panel,
-    [data-theme^="glass-"] .code-panel,
-    [data-theme^="glass-"] .modal {
-        background: color-mix(in srgb, var(--glass-base) 82%, var(--glass-hue));
+@media (forced-colors: active) {
+    :root:has(> body:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"])),
+    :is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) {
+        --glass-fill-2: Canvas;
+        --glass-flyout: Canvas;
+        --control-border: CanvasText;
+        --danger-border: CanvasText;
+        --glass-blur: none;
+        --glass-flyout-blur: none;
+        --focus-color: Highlight;
+        --glass-border: CanvasText;
+        --glass-flyout-border: CanvasText;
     }
 }

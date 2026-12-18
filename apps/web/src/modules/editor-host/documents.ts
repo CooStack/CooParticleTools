@@ -1,3 +1,5 @@
+import { DEFAULT_THEME_ID } from '../theme/options.js';
+
 export interface EditorDocument {
   path: string;
   title: string;
@@ -13,14 +15,20 @@ export interface EditorDocument {
 }
 
 const shared = 'editors/assets/shared/css/';
+const motion = `${shared}ui-motion.css`;
+const themes = [`${shared}glass-theme.css`, `${shared}corporate-clean.css`];
+const styleKitThemes = [`${shared}macos-vibrancy.css`, `${shared}japanese-fresh.css`];
 const editorStyles = [
-  `${shared}glass-theme.css`,
+  ...themes,
   `${shared}custom-select.css`,
   `${shared}control-contrast.css`,
   `${shared}editor-islands.css`,
-  `${shared}workspace-layout.css`
+  `${shared}workspace-layout.css`,
+  motion,
+  ...styleKitThemes
 ];
-const islands = { 'data-theme': 'dark-1', 'data-editor-layout': 'islands' };
+const lightweightStyles = [...themes, `${shared}custom-select.css`, motion, ...styleKitThemes];
+const islands = { 'data-theme': DEFAULT_THEME_ID, 'data-editor-layout': 'islands' };
 
 export const editorDocuments: Record<string, EditorDocument> = {
   pointsbuilder: {
@@ -70,21 +78,21 @@ export const editorDocuments: Record<string, EditorDocument> = {
     title: '粒子发射器可视化',
     component: 'generator/EmitterEditor',
     entry: 'generator/editor/generator.entry',
-    styles: ['editors/assets/emitter_generator/css/style.css', `${shared}glass-theme.css`, `${shared}custom-select.css`],
+    styles: ['editors/assets/emitter_generator/css/style.css', ...lightweightStyles],
     scripts: [
       'https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js',
       'https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js',
       'https://cdn.jsdelivr.net/npm/noisejs@2.1.0/index.min.js'
     ],
-    body: { 'data-theme': 'dark-1' },
+    body: { 'data-theme': DEFAULT_THEME_ID },
     router: true
   },
   bezier: {
     path: 'editors/bezier.html',
     title: '贝塞尔曲线生成工具',
     component: 'bezier/BezierEditor',
-    styles: [`${shared}workbench-theme.css`, `${shared}glass-theme.css`, `${shared}custom-select.css`],
-    body: { 'data-theme': 'dark-1' },
+    styles: [`${shared}workbench-theme.css`, ...lightweightStyles],
+    body: { 'data-theme': DEFAULT_THEME_ID },
     router: true,
     componentStylesFirst: true
   },
@@ -92,15 +100,15 @@ export const editorDocuments: Record<string, EditorDocument> = {
     path: 'editors/assets/composition_builder/bezier_tool.html',
     title: 'Bezier Scale 工具',
     component: 'composition/CompositionBezierEditor',
-    styles: [`${shared}workbench-theme.css`, `${shared}glass-theme.css`, `${shared}custom-select.css`],
-    body: { 'data-theme': 'dark-1' },
+    styles: [`${shared}workbench-theme.css`, ...lightweightStyles],
+    body: { 'data-theme': DEFAULT_THEME_ID },
     componentStylesFirst: true
   },
   codeTip: {
     path: 'editors/assets/code_tip/index.html',
     title: 'CodeTip 中文演示 - 纯静态 JS/TS 智能提示编辑器',
     component: 'code-tip/CodeTipPage',
-    styles: ['editors/assets/code_tip/css/code_tip.css'],
-    body: { class: 'ct-demo-page' }
+    styles: ['editors/assets/code_tip/css/code_tip.css', ...lightweightStyles],
+    body: { class: 'ct-demo-page', 'data-theme': DEFAULT_THEME_ID }
   }
 };

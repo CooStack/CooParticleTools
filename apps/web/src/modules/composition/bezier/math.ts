@@ -1,4 +1,5 @@
 import type { BezierConfig, BezierMode, BezierState, Bounds, Handle, Point, YRange } from './types';
+import { normalizeThemeId } from '../../theme/options.js';
 
 export const configKeys = ['min', 'max', 'tick', 'c1x', 'c1y', 'c1z', 'c2x', 'c2y', 'c2z'] as const;
 export const pad = { l: 44, r: 16, t: 16, b: 34 };
@@ -32,7 +33,7 @@ export function parseQuery(query: string) {
     snapSEY: q.get('snapSEY') === '1'
   };
   normalizeState(state, mode);
-  return { mode, theme: q.get('theme') === 'light-1' ? 'light-1' : 'dark-1', state };
+  return { mode, theme: normalizeThemeId(q.get('theme')), state };
 }
 
 export function applyConfig(state: BezierState, mode: BezierMode, config: unknown): void {

@@ -581,7 +581,7 @@ body.is-resizing {
 
 .graph-selection-box {
     position: absolute;
-    border: 1px solid color-mix(in srgb, var(--accent) 70%, white);
+    border: 1px solid var(--focus-color, var(--accent));
     background: color-mix(in srgb, var(--accent) 20%, transparent);
     pointer-events: none;
     z-index: 12;
@@ -606,13 +606,13 @@ body.is-resizing {
 
 .graph-line {
     fill: none;
-    stroke: color-mix(in srgb, var(--accent) 65%, white);
+    stroke: var(--focus-color, var(--accent));
     stroke-width: 2;
     pointer-events: none;
 }
 
 .graph-line.focused {
-    stroke: color-mix(in srgb, var(--accent) 78%, #ffffff);
+    stroke: var(--accent-text, var(--text));
     stroke-width: 2.4;
 }
 
@@ -625,7 +625,8 @@ body.is-resizing {
 }
 
 .graph-line.selected {
-    stroke: color-mix(in srgb, var(--danger) 70%, white);
+    stroke: var(--danger-text, var(--text));
+    stroke-width: 3;
 }
 
 .graph-node {
@@ -640,7 +641,15 @@ body.is-resizing {
 }
 
 .graph-node.selected {
-    border-color: color-mix(in srgb, var(--accent) 68%, white);
+    border-color: var(--accent-text, var(--text));
+    outline: 1px solid var(--accent-text, var(--text));
+}
+
+@media (forced-colors: active) {
+    .graph-line { stroke: CanvasText; }
+    .graph-line.focused, .graph-line.selected { stroke: Highlight; }
+    .graph-line.selected { stroke-dasharray: 6 3; }
+    .graph-node.selected { outline-color: Highlight; }
 }
 
 .graph-node.system {
@@ -800,12 +809,17 @@ body.is-resizing {
     border-bottom: 0;
 }
 
-.graph-node-menu-item:hover {
-    background: color-mix(in srgb, var(--accent) 22%, transparent);
+.graph-node-menu-item:is(:hover, :focus-visible) {
+    background: var(--selection-fill, color-mix(in srgb, var(--accent) 18%, transparent));
+}
+
+.graph-node-menu-item:focus-visible {
+    outline: 2px solid var(--focus-color, var(--accent));
+    outline-offset: -2px;
 }
 
 .graph-node-menu-item.danger {
-    color: color-mix(in srgb, var(--danger) 80%, var(--text));
+    color: var(--danger-text, var(--text));
 }
 
 .handle {
@@ -815,9 +829,9 @@ body.is-resizing {
     height: 15px;
     border-radius: 999px;
     border: 1px solid var(--line2);
-    background: color-mix(in srgb, var(--ok) 70%, transparent);
+    background: var(--solid, var(--panel));
     cursor: crosshair;
-    color: color-mix(in srgb, var(--text) 70%, white);
+    color: var(--ok, var(--text));
     font-size: 8px;
     line-height: 1;
     padding: 0;
@@ -836,8 +850,8 @@ body.is-resizing {
 
 .handle.snap-target {
     transform: translateY(-50%) scale(1.18);
-    border-color: color-mix(in srgb, var(--accent) 62%, white);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 24%, transparent);
+    border-color: var(--focus-color, var(--accent));
+    box-shadow: 0 0 0 2px var(--focus-color, var(--accent));
 }
 
 .hidden {
@@ -1228,7 +1242,7 @@ body.is-resizing {
 }
 
 .editor-suggest-input {
-    color: var(--accent);
+    color: var(--accent-text, var(--text));
     font-weight: 700;
 }
 
@@ -1268,7 +1282,7 @@ body.is-resizing {
 }
 
 .editor-suggest-match {
-    color: var(--accent);
+    color: var(--accent-text, var(--text));
     font-weight: 700;
 }
 
@@ -1527,34 +1541,21 @@ body.card-preview-dragging {
     cursor: move;
 }
 
-.tok-comment { color: #7d8aa5; }
-.tok-pre { color: #ff8f66; }
-.tok-string { color: #d1c881; }
-.tok-num { color: #8ddfd7; }
-.tok-type { color: #7ab7ff; }
-.tok-key { color: #6ec0ff; }
-.tok-builtin { color: #ffba7a; }
-.tok-id { color: var(--text); }
+:is(.tok-comment, .kt-comment) { color: var(--code-com, var(--muted)); }
+.tok-pre { color: var(--warning, var(--code-kw, var(--text))); }
+:is(.tok-string, .kt-string) { color: var(--code-str, var(--text)); }
+:is(.tok-num, .kt-num) { color: var(--code-num, var(--text)); }
+:is(.tok-type, .kt-type) { color: var(--code-type, var(--text)); }
+:is(.tok-key, .kt-key) { color: var(--code-kw, var(--text)); }
+.tok-builtin { color: var(--code-fn, var(--text)); }
+:is(.tok-id, .kt-id) { color: var(--text); }
 .tok-unknown {
-    color: color-mix(in srgb, var(--text) 88%, #ff6b6b);
+    color: var(--danger-text, var(--text));
     text-decoration-line: underline;
     text-decoration-style: wavy;
-    text-decoration-color: #ff5a5a;
+    text-decoration-color: currentColor;
     text-underline-offset: 2px;
 }
-
-.kt-comment { color: #7d8aa5; }
-.kt-string { color: #d1c881; }
-.kt-num { color: #8ddfd7; }
-.kt-type { color: #7ab7ff; }
-.kt-key { color: #6ec0ff; }
-.kt-id { color: var(--text); }
-
-body[data-theme^="light"] .kt-comment { color: #7c8793; }
-body[data-theme^="light"] .kt-string { color: #7c6147; }
-body[data-theme^="light"] .kt-num { color: #5f7868; }
-body[data-theme^="light"] .kt-type { color: #6c7f90; }
-body[data-theme^="light"] .kt-key { color: #96655d; }
 
 .actions-row {
     padding: 0 10px 10px;
@@ -1760,11 +1761,13 @@ body[data-theme^="light"] .kt-key { color: #96655d; }
 }
 
 .toast.ok {
-    border-color: color-mix(in srgb, var(--ok) 60%, var(--line2));
+    border-color: var(--ok);
+    color: var(--ok);
 }
 
 .toast.err {
-    border-color: color-mix(in srgb, var(--danger) 62%, var(--line2));
+    border-color: var(--danger-border, var(--danger));
+    color: var(--danger-text, var(--text));
 }
 
 @media (max-width: 1600px) {

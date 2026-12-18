@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createProjectPayload, parseProjectText, PARTICLE_PROJECT_EXTENSIONS } from '../src/modules/projects/project-types.js';
+import { pointsWorkspaceKotlin } from '../src/services/shell/workspace-kotlin.js';
+import { exportWorkspaceBatch, workspaceProjectFiles } from '../src/services/shell/workspace-batch.js';
+import { assetCatalog } from '../src/modules/animation/assets.js';
+
+test('batch export and the asset catalog include projects in sibling packages', async () => {
+  const file = { name: 'Wave.cpe', filePath: '/work/particle-tools/common/cn/effects/Wave.cpe' };
+  const modules = [{ path: 'common', tree: { packageName: 'cn.particle', files: [], folders: [] },
+    additionalTrees: [{ packageName: 'cn.effects', files: [file], folders: [] }] }];
+  assert.deepEqual(workspaceProjectFiles(modules), [file]);
+  const shell = { listParticleWorkspace: async () => ({ ok: true, root: '/work', modules }) };
+  const catalog = await assetCatalog(shell, null, '/work');
+  assert.equal(catalog.length, 1);
+  assert.equal(catalog[0].packageName, 'cn.effects');
+  assert.equal(catalog[0].filePath, file.filePath);
+});
+
+test('package export includes descendants but not similarly named siblings or other modules', () => {
+  const pkg = (packageName, folders = []) => ({ packageName, files: [packageName], folders });
+  const tree = pkg('cn.base', [pkg('cn.base.fire', [pkg('cn.base.fire.inner')]), pkg('cn.base.firefly')]);
+  const modules = ['', 'common'].map(path => ({ path, tree, additionalTrees: [pkg('cn.other')] }));
+  const files = (packageName) => workspaceProjectFiles(modules, { modulePath: '', packageName });
+  assert.deepEqual(files('cn.base.fire'), ['cn.base.fire', 'cn.base.fire.inner']);
+  assert.deepEqual(files('cn'), ['cn.base', 'cn.base.fire', 'cn.base.fire.inner', 'cn.base.firefly', 'cn.other']);
+  assert.deepEqual(files('cn.missing'), []);
+});
+
+test('typed project extensions route their existing formats and generic .cp detects content', () => {
+  for (const [type, extension] of Object.entries(PARTICLE_PROJECT_EXTENSIONS)) {
+    const text = JSON.stringify(createProjectPayload(type, 'Wave', { packageName: 'cn.coostack.effects' }));
+    assert.equal(parseProjectText(text, `Wave${extension}`).type, type);
+    assert.equal(parseProjectText(text, 'Wave.cp').type, type);
+    assert.equal(parseProjectText(text, 'Wave.json').type, type);
+    const mismatched = type === 'pointsbuilder' ? '.cpe' : '.cpb';
+    assert.throws(() => parseProjectText(text, `Wave${mismatched}`), /后缀/);
+  }
+});
+
+test('batch export prompts per conflict, supports one or all, and stops before writing remaining files', async () => {
+  const files = ['A', 'B', 'C', 'D', 'E'].map((name) => ({ name, filePath: `${name}.cpe` }));
+  const calls = [];
+  const shell = {
+    readTextFile: async () => ({ ok: true, text: JSON.stringify(createProjectPayload('generator')) }),
+    getWorkspaceExportTarget: async (filePath) => ({ ok: true, target: { filePath: filePath.replace('.cpe', '.kt') } }),
+    exportWorkspaceKotlin: async (filePath, _text, { overwrite }) => {
+      calls.push([filePath, overwrite]);
+      return overwrite || filePath === 'A.cpe' ? { ok: true } : { ok: false, conflict: true };
+    }
+  };
+  const options = {
+    generate: () => 'generated Kotlin',
+    confirmOverwrite: async (filePath) => {
+      calls.push([filePath, 'confirm']);
+      return { 'B.kt': 'once', 'C.kt': 'skip', 'D.kt': 'all' }[filePath];
+    }
+  };
+  const result = await exportWorkspaceBatch(files, shell, options);
+  assert.deepEqual(result, { written: 4, skipped: 1, failures: [], stopped: false });
+  assert.deepEqual(calls, [
+    ['A.cpe', false], ['B.cpe', false], ['B.kt', 'confirm'], ['B.cpe', true],
+    ['C.cpe', false], ['C.kt', 'confirm'], ['D.cpe', false], ['D.kt', 'confirm'], ['D.cpe', true], ['E.cpe', true]
+  ]);
+  calls.length = 0;
+  options.confirmOverwrite = () => 'stop';
+  assert.deepEqual(await exportWorkspaceBatch(files, shell, options),
+    { written: 1, skipped: 0, failures: [], stopped: true });
+  assert.deepEqual(calls, [['A.cpe', false], ['B.cpe', false]]);
+});
+
+test('points export creates a Kotlin file with generated helpers, local declarations and expression', () => {
+  const kotlin = pointsWorkspaceKotlin(
+    { name: 'Wave', packageName: 'cn.coostack.effects' },
+    {
+      constants: ['private const val SCALE = 2.0'],
+      declarations: ['private fun preset() = PointsBuilder()'],
+      localDeclarations: ['val offset = RelativeLocation(0.0, SCALE, 0.0)'],
+      expression: 'PointsBuilder()\n  .addBuilder(offset, preset())\n  .create()'
+    }
+  );
+  assert.match(kotlin, /^package cn\.coostack\.effects\n/);
+  assert.match(kotlin, /private const val SCALE = 2\.0\n\nprivate fun preset\(\)/);
+  assert.match(kotlin, /fun Wave\(\) = run \{\n    val offset = [^\n]+\n\n    PointsBuilder\(\)\n      \.addBuilder\(offset, preset\(\)\)\n      \.create\(\)\n\}/);
+});

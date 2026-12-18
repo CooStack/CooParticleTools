@@ -1,4 +1,5 @@
 import { curveToKotlin, sampleLifecycleCurve } from './curves.js';
+import { createEmitterLifecyclePlan } from './lifecycle.js';
 import { collectDeathRespawnErrors, respawnTemplate, respawnSymbols } from './death-respawn.js';
 import { collectPathErrors, pathSignValue } from './path.js';
 import { hasPathScope, pathCommandArgs, emitPathDeclarations, cpuCommandScope, scopedGpuForceLines } from './path-codegen.js';
@@ -22,7 +23,7 @@ import {
   analyzeGeneratorExpression,
   generatorExpressionToKotlin
 } from './expression-runtime.js';
-import { generatePointsBuilderKotlin, generatePointsBuilderKotlinParts } from '../pointsbuilder/codegen.js';
+import { generatePointsBuilderKotlinParts } from '../pointsbuilder/codegen.js';
 import { normalizeBuilderSnapshots } from '../pointsbuilder/references.js';
 import { compileTickActions, emitTickActions } from '../tick-actions.ts';
 import { effectiveGeneratorProject, emitSharedGpuAction, emitSharedGpuInit, isSharedGpuBaseMember, sharedGpuSpaceErrors } from './shared-gpu-space.js';
@@ -141,13 +142,6 @@ function relativeExpr(bindingResolver, card, path, value = {}) {
   const binding = resolveBindingRef(bindingResolver, card, path, 'RelativeLocation');
   if (binding?.value?.type === 'RelativeLocation') return binding.name;
   return `RelativeLocation(${numberExpr(bindingResolver, card, `${path}.x`, value.x)}, ${numberExpr(bindingResolver, card, `${path}.y`, value.y)}, ${numberExpr(bindingResolver, card, `${path}.z`, value.z)})`;
-}
-
-function relativeComponentExpr(bindingResolver, card, path, value, component) {
-  const binding = resolveBindingRef(bindingResolver, card, path, 'RelativeLocation');
-  return binding?.value?.type === 'RelativeLocation'
-    ? `(${binding.name}).${component}`
-    : numberExpr(bindingResolver, card, `${path}.${component}`, value?.[component]);
 }
 
 function mapVec3Expression(expression, vec3Type = 'Vec3') {
@@ -432,18 +426,6 @@ function cparticleColorCurveExpr(bindingResolver, card, dataVar = '') {
   return `CParticleColorCurve.of(${keys.join(', ')})`;
 }
 
-function emitPointsBuilderExpressionParts(parts) {
-  const expression = parts?.expression || 'PointsBuilder()';
-  const localDeclarations = Array.isArray(parts?.localDeclarations) ? parts.localDeclarations : [];
-  if (!localDeclarations.length) return expression;
-  return [
-    'run {',
-    ...localDeclarations.map((line) => indent(line, 4)),
-    indent(expression, 4),
-    '}'
-  ].join('\n');
-}
-
 function inspectEmitterBuilderSnapshotRegistry(emitters) {
   const merged = {};
   const symbols = new Map();
@@ -519,134 +501,70 @@ function createPointsBuilderStaticReferenceResolver(parameters) {
   };
 }
 
-function emitEmitterPointBuilder(bindingResolver, card, dataVar, preparedParts = null) {
-  const type = card.emitter.type;
-  const offset = card.emitter.offset;
-  const offsetComponent = (component) => relativeComponentExpr(
-    bindingResolver,
-    card,
-    'emitter.offset',
-    offset,
-    component
-  );
-  const lines = [];
-  lines.push('PointsBuilder()');
-  if (type === 'point') {
-    lines.push(`    .addWith { List(${dataVar}.getRandomCount()) { ${relativeExpr(bindingResolver, card, 'emitter.offset', offset)} } }`);
-    return lines.join('\n');
-  }
+function emitEmitterPositions(bindingResolver, card, dataVar, preparedParts) {
+  const { type, offset } = card.emitter;
+  const origin = relativeExpr(bindingResolver, card, 'emitter.offset', offset);
+  const hasOffset = origin !== 'RelativeLocation(0.0, 0.0, 0.0)';
+  const randomCount = `${dataVar}.getRandomCount()`;
+  const boundCount = card.externalData || resolveBindingRef(bindingResolver, card, 'particle.countMin', 'Int')
+    || resolveBindingRef(bindingResolver, card, 'particle.countMax', 'Int');
+  const listCount = boundCount ? `${randomCount}.coerceAtLeast(0)` : randomCount;
+  if (type === 'point') return `List(${listCount}) { ${origin.startsWith('RelativeLocation(') ? origin : `(${origin}).clone()`} }`;
+  const localName = (hint) => {
+    const used = new Set(collectGeneratorValueEntries(bindingResolver.parameters).map(({ value }) => value.name));
+    let name = hint;
+    while (used.has(name)) name += '_';
+    return name;
+  };
   if (type === 'points_builder') {
-    const parts = preparedParts || generatePointsBuilderKotlinParts({
-      ...(card.emitter.builderState || {}),
-      kotlinEndMode: 'builder'
-    }, {
-      coerceDoubleExpression: createPointsBuilderCoercer(bindingResolver)
-    });
-    const builderExpr = emitPointsBuilderExpressionParts(parts)
-      .split('\n')
-      .map((line) => line.trimEnd())
-      .filter((line) => line.trim());
-    lines.push('    .addWith {');
-    lines.push('        val locs = arrayListOf<RelativeLocation>()');
-    if (builderExpr.length) {
-      lines.push('        val source = (');
-      builderExpr.forEach((line) => lines.push(`            ${line}`));
-      lines.push('        ).createWithoutClone()');
-    } else {
-      lines.push('        val source = emptyList<RelativeLocation>()');
-    }
-    lines.push(`        val count = ${dataVar}.getRandomCount().coerceAtLeast(1)`);
-    lines.push('        if (source.isEmpty()) {');
-    lines.push(`            repeat(count) { locs.add(${relativeExpr(bindingResolver, card, 'emitter.offset', offset)}) }`);
-    lines.push('        } else {');
-    lines.push('            val rand = Random.Default');
-    lines.push('            repeat(count) {');
-    lines.push('                val base = source[rand.nextInt(source.size)]');
-    lines.push(`                locs.add(RelativeLocation(base.x + ${offsetComponent('x')}, base.y + ${offsetComponent('y')}, base.z + ${offsetComponent('z')}))`);
-    lines.push('            }');
-    lines.push('        }');
-    lines.push('        locs');
-    lines.push('    }');
-    return lines.join('\n');
+    const source = localName('source');
+    const builder = preparedParts.expression.replace(/\n {2}/g, '\n    ');
+    const create = builder.includes('\n') ? '\n    .createWithoutClone()' : '.createWithoutClone()';
+    return [
+      'run {',
+      ...(preparedParts.localDeclarations || []).map(line => indent(line, 4)),
+      indent(`val ${source} = ${builder}${create}`, 4),
+      `    if (${source}.isEmpty()) emptyList()`,
+      `    else List(${listCount}) { ${source}.random()${hasOffset ? ` + ${origin}` : '.clone()'} }`,
+      '}'
+    ].join('\n');
   }
+  const guardCount = boundCount && ['box', 'sphere', 'sphere_surface', 'line'].includes(type);
+  const count = guardCount ? localName('count') : randomCount;
+  const number = (key) => numberExpr(bindingResolver, card, `emitter.${key}`, key.split('.').reduce((value, part) => value[part], card.emitter));
+  const at = hasOffset ? `${origin}, ` : '';
+  let call;
   if (type === 'box') {
-    const box = card.emitter.box;
-    lines.push('    .addWith {');
-    lines.push('        val rand = Random.Default');
-    lines.push('        val locs = arrayListOf<RelativeLocation>()');
-    lines.push(`        repeat(${dataVar}.getRandomCount()) {`);
-    lines.push(`            var x = (rand.nextDouble() - 0.5) * ${numberExpr(bindingResolver, card, 'emitter.box.x', box.x)}`);
-    lines.push(`            var y = (rand.nextDouble() - 0.5) * ${numberExpr(bindingResolver, card, 'emitter.box.y', box.y)}`);
-    lines.push(`            var z = (rand.nextDouble() - 0.5) * ${numberExpr(bindingResolver, card, 'emitter.box.z', box.z)}`);
-    if (box.surface) {
-      lines.push('            when (rand.nextInt(3)) {');
-      lines.push(`                0 -> x = (if (rand.nextBoolean()) -0.5 else 0.5) * ${numberExpr(bindingResolver, card, 'emitter.box.x', box.x)}`);
-      lines.push(`                1 -> y = (if (rand.nextBoolean()) -0.5 else 0.5) * ${numberExpr(bindingResolver, card, 'emitter.box.y', box.y)}`);
-      lines.push(`                else -> z = (if (rand.nextBoolean()) -0.5 else 0.5) * ${numberExpr(bindingResolver, card, 'emitter.box.z', box.z)}`);
-      lines.push('            }');
-    }
-    lines.push(`            locs.add(RelativeLocation(x + ${offsetComponent('x')}, y + ${offsetComponent('y')}, z + ${offsetComponent('z')}))`);
-    lines.push('        }');
-    lines.push('        locs');
-    lines.push('    }');
-    return lines.join('\n');
+    call = `${card.emitter.box.surface ? 'addCubeSurface' : 'addCubeSolid'}(${at}${number('box.x')}, ${number('box.y')}, ${number('box.z')}, ${count})`;
+  } else if (type === 'sphere') {
+    call = `addBallSolid(${at}${number('sphere.r')}, ${count})`;
+  } else if (type === 'sphere_surface') {
+    call = `addBallSurface(${at}${number('sphereSurface.r')}, ${count})`;
+  } else if (type === 'line') {
+    const direction = relativeExpr(bindingResolver, card, 'emitter.line.dir', card.emitter.line.dir);
+    call = `addLine(${at}${direction}, ${number('line.step')}, ${count})`;
+  } else if (type === 'circle') {
+    call = `addCircle(${number('circle.r')}, ${count})`;
+  } else if (type === 'ring') {
+    call = `addDiscreteCircleXZ(${number('ring.r')}, ${count}, ${number('ring.thickness')})`;
+  } else if (type === 'arc') {
+    const angles = ['start', 'end', 'rotate'].map(key => `Math.toRadians(${number(`arc.${key}`)})`);
+    call = `addRadian(${number('arc.r')}, ${count}, ${angles.join(', ')})`;
+  } else if (type === 'spiral') {
+    call = `addSpiral(${number('spiral.startR')}, ${number('spiral.endR')}, ${number('spiral.height')}, ${count}, ${number('spiral.rotateSpeed')}, ${number('spiral.rBias')}, ${number('spiral.hBias')})`;
+  } else {
+    throw new Error(`不支持的发射形状：${type}`);
   }
-  if (type === 'sphere' || type === 'sphere_surface') {
-    const radius = type === 'sphere' ? card.emitter.sphere.r : card.emitter.sphereSurface.r;
-    const radiusPath = type === 'sphere' ? 'emitter.sphere.r' : 'emitter.sphereSurface.r';
-    lines.push('    .addWith {');
-    lines.push('        val rand = Random.Default');
-    lines.push('        val locs = arrayListOf<RelativeLocation>()');
-    lines.push(`        repeat(${dataVar}.getRandomCount()) {`);
-    lines.push('            val u = rand.nextDouble()');
-    lines.push('            val v = rand.nextDouble()');
-    lines.push('            val theta = 2.0 * PI * u');
-    lines.push('            val phi = acos(2.0 * v - 1.0)');
-    lines.push('            val dx = sin(phi) * cos(theta)');
-    lines.push('            val dy = cos(phi)');
-    lines.push('            val dz = sin(phi) * sin(theta)');
-    lines.push(type === 'sphere'
-      ? `            val rr = ${numberExpr(bindingResolver, card, radiusPath, radius)} * cbrt(rand.nextDouble())`
-      : `            val rr = ${numberExpr(bindingResolver, card, radiusPath, radius)}`);
-    lines.push(`            locs.add(RelativeLocation(dx * rr + ${offsetComponent('x')}, dy * rr + ${offsetComponent('y')}, dz * rr + ${offsetComponent('z')}))`);
-    lines.push('        }');
-    lines.push('        locs');
-    lines.push('    }');
-    return lines.join('\n');
-  }
-  if (type === 'line') {
-    lines.push(`    .addLine(${relativeExpr(bindingResolver, card, 'emitter.line.dir', card.emitter.line.dir)}, ${numberExpr(bindingResolver, card, 'emitter.line.step', card.emitter.line.step)}, ${dataVar}.getRandomCount())`);
-    lines.push(`    .pointsOnEach { it.add(${relativeExpr(bindingResolver, card, 'emitter.offset', offset)}) }`);
-    return lines.join('\n');
-  }
-  if (type === 'circle') {
-    lines.push(`    .addCircle(${numberExpr(bindingResolver, card, 'emitter.circle.r', card.emitter.circle.r)}, ${dataVar}.getRandomCount())`);
-    lines.push(`    .rotateTo(${relativeExpr(bindingResolver, card, 'emitter.circle.axis', card.emitter.circle.axis)})`);
-    lines.push(`    .pointsOnEach { it.add(${relativeExpr(bindingResolver, card, 'emitter.offset', offset)}) }`);
-    return lines.join('\n');
-  }
-  if (type === 'ring') {
-    lines.push(`    .addDiscreteCircleXZ(${numberExpr(bindingResolver, card, 'emitter.ring.r', card.emitter.ring.r)}, ${dataVar}.getRandomCount(), ${numberExpr(bindingResolver, card, 'emitter.ring.thickness', card.emitter.ring.thickness)})`);
-    lines.push(`    .rotateTo(${relativeExpr(bindingResolver, card, 'emitter.ring.axis', card.emitter.ring.axis)})`);
-    lines.push(`    .pointsOnEach { it.add(${relativeExpr(bindingResolver, card, 'emitter.offset', offset)}) }`);
-    return lines.join('\n');
-  }
-  if (type === 'arc') {
-    const arc = card.emitter.arc;
-    lines.push(`    .addRadian(${numberExpr(bindingResolver, card, 'emitter.arc.r', arc.r)}, ${dataVar}.getRandomCount(), ${numberExpr(bindingResolver, card, 'emitter.arc.start', arc.start)} * PI / 180.0, ${numberExpr(bindingResolver, card, 'emitter.arc.end', arc.end)} * PI / 180.0, ${numberExpr(bindingResolver, card, 'emitter.arc.rotate', arc.rotate)} * PI / 180.0)`);
-    lines.push(`    .rotateTo(${relativeExpr(bindingResolver, card, 'emitter.arc.axis', arc.axis)})`);
-    lines.push(`    .pointsOnEach { it.add(${relativeExpr(bindingResolver, card, 'emitter.offset', offset)}) }`);
-    return lines.join('\n');
-  }
-  if (type === 'spiral') {
-    const spiral = card.emitter.spiral;
-    lines.push(`    .addSpiral(${numberExpr(bindingResolver, card, 'emitter.spiral.startR', spiral.startR)}, ${numberExpr(bindingResolver, card, 'emitter.spiral.endR', spiral.endR)}, ${numberExpr(bindingResolver, card, 'emitter.spiral.height', spiral.height)}, ${dataVar}.getRandomCount().coerceAtLeast(2), ${numberExpr(bindingResolver, card, 'emitter.spiral.rotateSpeed', spiral.rotateSpeed)}, ${numberExpr(bindingResolver, card, 'emitter.spiral.rBias', spiral.rBias)}, ${numberExpr(bindingResolver, card, 'emitter.spiral.hBias', spiral.hBias)})`);
-    lines.push(`    .rotateTo(${relativeExpr(bindingResolver, card, 'emitter.spiral.axis', spiral.axis)})`);
-    lines.push(`    .pointsOnEach { it.add(${relativeExpr(bindingResolver, card, 'emitter.offset', offset)}) }`);
-    return lines.join('\n');
-  }
-  lines.push(`    .addWith { List(${dataVar}.getRandomCount()) { ${relativeExpr(bindingResolver, card, 'emitter.offset', offset)} } }`);
-  return lines.join('\n');
+  const axis = ['circle', 'ring', 'arc', 'spiral'].includes(type)
+    ? relativeExpr(bindingResolver, card, `emitter.${type}.axis`, card.emitter[type].axis) : null;
+  const points = [
+    `PointsBuilder().${call}`,
+    axis && axis !== 'RelativeLocation(0.0, 1.0, 0.0)' && `    .rotateTo(${axis})`,
+    axis && hasOffset ? `    .createWithOffset(${origin})` : '    .createWithoutClone()'
+  ].filter(Boolean).join('\n');
+  return guardCount
+    ? `run {\n    val ${count} = ${randomCount}\n    if (${count} <= 0) emptyList()\n    else ${indent(points, 4).trimStart()}\n}`
+    : points;
 }
 
 function emitCurveDeclarations(bindingResolver, card, index) {
@@ -981,7 +899,7 @@ function emitCParticleForceCommands(project, target, constantMaps, bindingResolv
   if (!commands.length && !pathCards.some((c) => c.useGPU && c.path.enabled)) return '';
   const lines = ['override fun submitCParticleForces(sink: CParticleForceSink) {'];
   if (pathCards.some(card => Object.entries(card.bindings || {}).some(([key, value]) => key.startsWith('path.') && /\bprogress\b/.test(value)))) {
-    lines.push(`    val progress = (tick.toDouble() / ${fmtD(Math.max(1, Number(project.rootLifecycle?.maxTick) || 1))}).coerceIn(0.0, 1.0)`);
+    lines.push(`    val progress = (tick.toDouble() / ${progressDuration(project)}).coerceIn(0.0, 1.0)`);
   }
   for (const command of commands) {
     const force = cparticleForceToKotlin(project, command, target);
@@ -1106,8 +1024,7 @@ function emitDoTick(project, vec3Type = 'Vec3', actions = []) {
   const needsLifecycleProgress = /\bprogress\b/.test(source)
     || automations.some((item) => item.automation.source !== 'variable' || !isGeneratorValueName(item.automation.sourceVariable));
   if (needsLifecycleProgress) {
-    const maxTick = Number(project?.rootLifecycle?.maxTick || 0);
-    const duration = maxTick > 0 ? fmtD(maxTick, 1) : '1.0';
+    const duration = progressDuration(project);
     lines.push(`        val emitterProgress = (tick.toDouble() / ${duration}).coerceIn(0.0, 1.0)`);
     if (/\bprogress\b/.test(source)) lines.push('        val progress = emitterProgress');
   }
@@ -1155,9 +1072,13 @@ function projectBindingsUseProgress(project) {
   ));
 }
 
-function emitterProgressKotlin(project, indentSize = 8) {
+function progressDuration(project) {
   const maxTick = Number(project?.rootLifecycle?.maxTick || 0);
-  const duration = maxTick > 0 ? fmtD(maxTick, 1) : '1.0';
+  return `(if (maxTick > 0) maxTick.toDouble() else ${fmtD(Math.max(1, maxTick), 1)})`;
+}
+
+function emitterProgressKotlin(project, indentSize = 8) {
+  const duration = progressDuration(project);
   const pad = ' '.repeat(indentSize);
   return [
     `${pad}val emitterProgress = (tick.toDouble() / ${duration}).coerceIn(0.0, 1.0)`,
@@ -1499,8 +1420,7 @@ function emitEmitterBlock(bindingResolver, card, index, target, variables, const
     lines.push('    }');
   }
   lines.push('    res.addAll(');
-  lines.push(indent(emitEmitterPointBuilder(bindingResolver, card, dataVar, pointsBuilderParts), 8));
-  lines.push('            .createWithoutClone()');
+  lines.push(indent(emitEmitterPositions(bindingResolver, card, dataVar, pointsBuilderParts), 8));
   lines.push('            .map { rel ->');
   lines.push(`                val speed = ${dataVar}.getRandomSpeed()`);
   lines.push(`                val particleSize = ${dataVar}.getRandomSize()`);
@@ -1597,37 +1517,6 @@ function buildEmitterActiveExpr(card, singleEmissionTick = undefined) {
   return base;
 }
 
-function firstReachableParentTick(card, delay) {
-  const start = Math.max(0, Math.trunc(Number(card.emission.startTick) || 0));
-  const end = Math.trunc(Number(card.emission.endTick ?? -1));
-  const tick = Math.ceil(start / delay) * delay;
-  return end >= 0 && tick > end ? null : tick;
-}
-
-function createEmitterLifecyclePlan(project, enabledEmitters) {
-  if (project.rootLifecycle.mode === 'once') {
-    return { delay: 1, maxTick: 1, singleEmissionTicks: enabledEmitters.map(() => null) };
-  }
-  const delay = Math.max(1, Math.trunc(Number(project.rootLifecycle.intervalTick) || 1));
-  const singleEmissionTicks = enabledEmitters.map((card) => (
-    card.emission.mode === 'once' ? firstReachableParentTick(card, delay) : null
-  ));
-  if (project.sharedGpuSpace?.enabled || project.doTick.actions.length || project.rootLifecycle.mode !== 'interval'
-    || !enabledEmitters.length
-    || enabledEmitters.some((card) => card.emission.mode !== 'once')) {
-    return { delay, maxTick: null, singleEmissionTicks };
-  }
-  const reachableTicks = singleEmissionTicks.filter((tick) => Number.isInteger(tick));
-  const maxTick = reachableTicks.length ? Math.max(...reachableTicks) + 1 : 1;
-  return {
-    delay,
-    maxTick,
-    singleEmissionTicks: maxTick === 1
-      ? singleEmissionTicks.map((tick) => tick === 0 ? null : tick === null ? false : tick)
-      : singleEmissionTicks.map((tick) => tick === null ? false : tick)
-  };
-}
-
 function emitLifecycleAction(
   project,
   bindingResolver,
@@ -1667,8 +1556,7 @@ function emitLifecycleAction(
     binding: resolveBindingRef(bindingResolver, card, 'render.alpha', 'Double')
   })).filter((item) => item.binding && curveEnabled(item.card.curves.opacity));
   if (alphaBindings.some(({ binding }) => /\bprogress\b/.test(binding.name))) {
-    const maxTick = Number(project?.rootLifecycle?.maxTick || 0);
-    const duration = maxTick > 0 ? fmtD(maxTick, 1) : '1.0';
+    const duration = progressDuration(project);
     lines.push(`    val particleSpawnProgress = (tick.toDouble() / ${duration}).coerceIn(0.0, 1.0)`);
   }
   alphaBindings.forEach(({ card, index }) => {

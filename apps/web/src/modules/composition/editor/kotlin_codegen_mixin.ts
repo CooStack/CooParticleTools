@@ -1,5 +1,6 @@
 import { translatedPoint, translatedBuilderExpression } from "./translation.ts";
-import { compileTickActions, emitTickActions, emitTickVector, tickDouble } from "../../tick-actions.ts";
+import { compileTickActions, emitTickActions, emitTickVector, tickActionsReadTick, tickDouble } from "../../tick-actions.ts";
+import { compileShapeTickActions, shapeTickScopeVariables } from "./shape_tick_flow.ts";
 import {
     getCompositionKotlinTarget,
     mapCompositionKotlinType,
@@ -772,26 +773,33 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
                     : []
             }
             : null;
-        if (sequencedRoot) {
+        const isShape = card.dataType !== "single" && card.dataType !== "cparticle";
+        const capturesRootOrder = isShape && sequencedRoot;
+        if (capturesRootOrder) {
+            lines.push(`${indentBase}CompositionData().apply {`);
+            lines.push(`${indentBase}    order = cardOrder++`);
+            lines.push(`${indentBase}    val rootCompositionOrder = this.order`);
+        } else if (sequencedRoot) {
             lines.push(`${indentBase}CompositionData().apply { order = cardOrder++ }`);
         } else {
             lines.push(`${indentBase}CompositionData()`);
         }
         const cardPolicy = this.resolveCParticlePolicy(card);
-        if (card.dataType === "single" || card.dataType === "cparticle") {
+        if (!isShape) {
             if (cardPolicy) {
                 lines.push(`${indentBase}    .setDisplayerSupplier { ParticleDisplayer.withCParticle(it, CParticleRenderLayer.${cardPolicy.renderLayer}) }`);
             } else {
                 lines.push(`${indentBase}    .setDisplayerSupplier { ParticleDisplayer.withSingle(${sanitizeKotlinIdentifier(card.singleEffectClass || DEFAULT_EFFECT_CLASS, DEFAULT_EFFECT_CLASS)}(it)) }`);
             }
         } else {
-            lines.push(`${indentBase}    .setDisplayerSupplier {`);
+            lines.push(`${indentBase}    ${capturesRootOrder ? "" : "."}setDisplayerSupplier {`);
             const type = card.dataType === "particle_shape" ? "particle_shape" : "sequenced_shape";
-            lines.push(indentText(this.buildShapeDisplayerExpr(card, className, type, actionCtx, cardPolicy), `${indentBase}        `));
+            lines.push(indentText(this.buildShapeDisplayerExpr(card, className, type, actionCtx, cardPolicy, sequencedRoot), `${indentBase}        `));
             lines.push(`${indentBase}    }`);
+            if (capturesRootOrder) lines.push(`${indentBase}}`);
         }
 
-        if (card.dataType === "single" || card.dataType === "cparticle") {
+        if (!isShape) {
             const particleType = cardPolicy ? "cparticle" : "single";
             lines.push(this.buildSingleDataChain({
                 ...card,
@@ -838,7 +846,7 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
         return /\.toFloat\(\)\s*$/.test(expr) ? expr : `(${expr}).toFloat()`;
     }
 
-    rewritePreTickRuntimeRel(sourceRaw, depth = 1) {
+    rewritePreTickRuntimeRel(sourceRaw, depth = 1, orderName = "", rewriteRel = true) {
         const source = String(sourceRaw || "");
         const relName = `rel${Math.max(1, int(depth || 1))}`;
         let output = "";
@@ -893,9 +901,11 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
             const identifier = source.slice(index, end);
             let previous = index - 1;
             while (previous >= 0 && /\s/.test(source[previous])) previous -= 1;
-            if (identifier === "rel" && source[previous] !== ".") {
+            if (identifier === "rel" && rewriteRel && source[previous] !== ".") {
                 output += relName;
                 used = true;
+            } else if (identifier === "order" && orderName && source[previous] !== ".") {
+                output += orderName;
             } else {
                 output += identifier;
             }
@@ -974,13 +984,18 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
                 } else if (/^double$/i.test(storedType) && isPlainNumericLiteralText(expr)) {
                     expr = normalizeKotlinDoubleLiteralText(expr);
                 }
+                if (opts.scopeInfo?.orderName) expr = this.rewritePreTickRuntimeRel(expr, runtimeRelDepth, opts.scopeInfo.orderName, false).code;
                 lines.push(`${indentBase}    var ${vName}: ${vType} = ${expr}`);
             }
             for (const action of actions) {
-                const script = this.rewriteCodeExpr(String(action.script || "").trim(), className);
+                const source = String(action.script || "").trim();
+                if (opts.scopeInfo && !this.validateJsExpressionSource(source, {
+                    scope: opts.scopeInfo, controllerVars: card.controllerVars || [], allowGrowthApi: false
+                }).valid) continue;
+                const script = this.rewriteCodeExpr(source, className);
                 let patched = rewriteStatus(script, className);
                 if (!patched) continue;
-                const runtimeRel = this.rewritePreTickRuntimeRel(patched, runtimeRelDepth);
+                const runtimeRel = this.rewritePreTickRuntimeRel(patched, runtimeRelDepth, opts.scopeInfo?.orderName);
                 lines.push(`${indentBase}    addPreTickAction {`);
                 if (runtimeRel.used) {
                     lines.push(this.emitPreTickRuntimeRelDeclaration(
@@ -1018,6 +1033,21 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
         return `${indent}CompositionData()`;
     }
 
+    getNestedCodegenScope(ctx, rootSequenced = false) {
+        const sequencedDepths = [];
+        for (let ancestor = ctx; ancestor?.depth > 0; ancestor = ancestor.parent) {
+            if (ancestor.orderName) sequencedDepths.unshift(ancestor.depth);
+        }
+        return {
+            allowRel: true,
+            allowOrder: sequencedDepths.length > 0 || rootSequenced,
+            maxShapeDepth: ctx?.depth || 0,
+            sequencedDepths,
+            orderName: sequencedDepths.length ? `shapeOrder${sequencedDepths.at(-1)}` : rootSequenced ? "rootCompositionOrder" : "",
+            exactTreePath: true
+        };
+    }
+
     emitCParticleAlphaTransitions(lines, rawConfig, className, indent = "        ") {
         const config = normalizeCParticleAlpha(rawConfig);
         const fadeIn = config.fadeIn;
@@ -1047,18 +1077,19 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
         lines.push(`${indent}}`);
     }
 
-    buildShapeDisplayerExpr(card, className, type = "particle_shape", actionCtx = null, cparticlePolicy = null) {
+    buildShapeDisplayerExpr(card, className, type = "particle_shape", actionCtx = null, cparticlePolicy = null, rootSequenced = this.state.compositionType === "sequenced") {
         const isSequenced = type === "sequenced_shape";
         const cls = isSequenced ? "SequencedParticleShapeComposition" : "ParticleShapeComposition";
         const axisExpr = this.rewriteRelativeTargetExpr(String(card.shapeAxisExpr || card.shapeAxisPreset || "RelativeLocation.yAxis()"), className);
         const scale = normalizeScaleHelperConfig(card.shapeScale, { type: "none" });
         const rootCtx = this.createShapeDataLambdaContext(0, isSequenced, null);
-        const rootScopeInfo = this.getShapeScopeInfoByRuntimeLevel(card, 0);
+        rootCtx.rootSequenced = rootSequenced;
+        const rootScopeInfo = this.getNestedCodegenScope(rootCtx, rootSequenced);
         const lines = [];
         lines.push("ParticleDisplayer.withComposition(");
         lines.push(`    ${cls}(it).apply {`);
         if (axisExpr) lines.push(`        axis = ${axisExpr}`);
-        const shapeController = this._buildTreeNodeShapeControllerCodegen(card, card, className, "        ", 0);
+        const shapeController = this._buildTreeNodeShapeControllerCodegen(card, card, className, "        ", 0, rootScopeInfo, isSequenced);
         if (shapeController) lines.push(shapeController);
         const children = card.shapeChildren || [];
         const childActionCtx = this.createDescendantActionCtx(actionCtx) || {};
@@ -1118,6 +1149,7 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
         const isSequenced = nodeType === "sequenced_shape";
         const depth = parentCtx ? int(parentCtx.depth) + 1 : 1;
         const ctx = this.createShapeDataLambdaContext(depth, parentSequenced, parentCtx);
+        ctx.rootSequenced = parentCtx?.rootSequenced === true;
         const dataLambdaHead = this.formatShapeDataLambdaParams(ctx);
         const cparticlePolicy = this.resolveCParticlePolicy(node, inheritedCParticlePolicy);
         const suppressNodeAngleOffsetIds = Array.isArray(actionCtx?.suppressNodeAngleOffsetIds)
@@ -1153,6 +1185,7 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
         } else {
             lines.push(`${indent}applyPoint(${pointExpr}) { ${dataLambdaHead} ->`);
         }
+        if (ctx.orderName) lines.push(`${indent}    val shapeOrder${ctx.depth} = order`);
         lines.push(this.emitShapeCompositionDataBase(ctx, `${indent}    `));
         lines.push(`${indent}        .setDisplayerSupplier {`);
         if (cparticlePolicy) {
@@ -1177,12 +1210,14 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
         } else {
             lines.push(`${indent}applyPoint(${pointExpr}) { ${dataLambdaHead} ->`);
         }
+        if (ctx.orderName) lines.push(`${indent}    val shapeOrder${ctx.depth} = order`);
         lines.push(this.emitShapeCompositionDataBase(ctx, `${indent}    `));
         lines.push(`${indent}        .setDisplayerSupplier {`);
         lines.push(`${indent}            ParticleDisplayer.withComposition(`);
         lines.push(`${indent}                ${cls}(it).apply {`);
         if (axisExpr) lines.push(`${indent}                    axis = ${axisExpr}`);
-        const shapeController = this._buildTreeNodeShapeControllerCodegen(node, card, className, `${indent}                    `, depth);
+        const scopeInfo = this.getNestedCodegenScope(ctx, ctx.rootSequenced);
+        const shapeController = this._buildTreeNodeShapeControllerCodegen(node, card, className, `${indent}                    `, depth, scopeInfo, isSequenced);
         if (shapeController) lines.push(shapeController);
         const children = node.children || [];
         const childActionCtx = this.createDescendantActionCtx(actionCtx) || {};
@@ -1195,13 +1230,13 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
                 id: node.id,
                 shapeDisplayActions: Array.isArray(node.displayActions) ? node.displayActions : [],
                 shapeScale: node.scale,
-                scopeInfo: this.getShapeScopeInfoByRuntimeLevel(card, depth),
+                scopeInfo,
                 runtimeRelDepth: depth + 1
             }
         ];
         this._emitTreeNodeChildrenApplyCodegen(lines, children, card, className, ctx, `${indent}                    `, childActionCtx, cparticlePolicy, isSequenced);
-        const pseudo = { id: node.id || card.id, shapeDisplayActions: node.displayActions || [], shapeScale: scale, growthAnimates: node.growthAnimates || [] };
-        const scopeInfo = this.getShapeScopeInfoByRuntimeLevel(card, depth);
+        const pseudo = { id: node.id || card.id, shapeDisplayActions: node.displayActions || [], shapeTickActions: node.tickActions,
+            shapeScale: scale, growthAnimates: node.growthAnimates || [] };
         const actions = this.applyCardCompositionActions(
             pseudo,
             className,
@@ -1239,7 +1274,7 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
         lines.push(`${indent}}`);
     }
 
-    _buildTreeNodeShapeControllerCodegen(node, card, className, indentBase, depth = 1) {
+    _buildTreeNodeShapeControllerCodegen(node, card, className, indentBase, depth = 1, scopeInfo = null, allowGrowthApi = false) {
         const vars = Array.isArray(node?.controllerVars) ? node.controllerVars : [];
         const actions = Array.isArray(node?.controllerActions) ? node.controllerActions : [];
         if (!vars.length && !actions.length) return "";
@@ -1275,14 +1310,16 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
             } else if (/^double$/i.test(storedType) && isPlainNumericLiteralText(expr)) {
                 expr = normalizeKotlinDoubleLiteralText(expr);
             }
+            if (scopeInfo?.orderName) expr = this.rewritePreTickRuntimeRel(expr, depth + 1, scopeInfo.orderName, false).code;
             lines.push(`${indentBase}var ${name}: ${type} = ${expr}`);
         }
         for (const action of actions) {
             const source = String(action?.script || "").trim();
+            if (scopeInfo && !this.validateJsExpressionSource(source, { scope: scopeInfo, controllerVars: vars, allowGrowthApi }).valid) continue;
             const rewritten = this.rewriteCodeExpr(source, className);
             const patched = rewriteControllerStatusQualifier(rewritten, className);
             if (!patched) continue;
-            const runtimeRel = this.rewritePreTickRuntimeRel(patched, Math.max(1, int(depth) + 1));
+            const runtimeRel = this.rewritePreTickRuntimeRel(patched, Math.max(1, int(depth) + 1), scopeInfo?.orderName);
             lines.push(`${indentBase}addPreTickAction {`);
             if (runtimeRel.used) {
                 lines.push(this.emitPreTickRuntimeRelDeclaration(className, runtimeRel.relName, `${indentBase}    `));
@@ -1303,7 +1340,8 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
             controllerActions: Array.isArray(node?.controllerActions) ? node.controllerActions : []
         }, className, indentBase, cparticlePolicy ? "cparticle" : "single", {
             runtimeRelDepth: Math.max(1, int(ctx?.depth || 0) + 1),
-            initialAlphaZero: cparticlePolicy?.initialAlphaZero === true
+            initialAlphaZero: cparticlePolicy?.initialAlphaZero === true,
+            scopeInfo: this.getNestedCodegenScope(ctx, ctx?.rootSequenced === true)
         });
     }
 
@@ -1312,6 +1350,8 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
         const displayActions = Array.isArray(card.shapeDisplayActions) && card.shapeDisplayActions.length
             ? card.shapeDisplayActions.map((a) => normalizeDisplayAction(a))
             : [];
+        const flow = card.shapeTickActions?.length ? compileShapeTickActions(card.shapeTickActions, this.state, scopeInfo || {}) : null;
+        if (flow?.errors.length) throw new Error(flow.errors.join("\n"));
         const offsetAngleExpr = String(actionCtx?.angleOffsetExpr || "").trim();
         const offsetCfg = (actionCtx?.angleOffsetConfig && typeof actionCtx.angleOffsetConfig === "object")
             ? actionCtx.angleOffsetConfig
@@ -1347,7 +1387,7 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
             targetLines.push(`${callIndent}    timeline.doTick()`);
             targetLines.push(`${callIndent}}`);
         };
-        if (displayActions.length || useAngleOffsetAnimator || needReverseScale) {
+        if (displayActions.length || flow?.actions.length || useAngleOffsetAnimator || needReverseScale) {
             const blockLines = [];
             if (useAngleOffsetAnimator) appendOffsetAnimator(blockLines);
             for (let i = 0; i < displayActions.length; i++) {
@@ -1357,7 +1397,7 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
                     ? this.rewriteCodeExpr(String(act.angleExpr || "0.0"), className)
                     : U.angleToKotlinRadExpr(num(act.angleValue), normalizeAngleUnit(act.angleUnit));
                 if (act.type === "rotateToPoint") {
-                    const runtimeRel = this.rewritePreTickRuntimeRel(toExpr, runtimeRelDepth);
+                    const runtimeRel = this.rewritePreTickRuntimeRel(toExpr, runtimeRelDepth, scopeInfo?.orderName);
                     blockLines.push(`${innerIndent}    addPreTickAction {`);
                     if (runtimeRel.used) {
                         blockLines.push(this.emitPreTickRuntimeRelDeclaration(className, runtimeRel.relName, `${innerIndent}        `));
@@ -1365,23 +1405,28 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
                     blockLines.push(`${innerIndent}        rotateToPoint(${runtimeRel.code})`);
                     blockLines.push(`${innerIndent}    }`);
                 } else if (act.type === "rotateAsAxis") {
+                    const runtimeAngle = this.rewritePreTickRuntimeRel(angleExpr, runtimeRelDepth, scopeInfo?.orderName);
                     blockLines.push(`${innerIndent}    addPreTickAction {`);
-                    blockLines.push(`${innerIndent}        rotateAsAxis(${angleExpr})`);
+                    if (runtimeAngle.used) {
+                        blockLines.push(this.emitPreTickRuntimeRelDeclaration(className, runtimeAngle.relName, `${innerIndent}        `));
+                    }
+                    blockLines.push(`${innerIndent}        rotateAsAxis(${runtimeAngle.code})`);
                     blockLines.push(`${innerIndent}    }`);
                 } else if (act.type === "rotateToWithAngle") {
-                    const runtimeRel = this.rewritePreTickRuntimeRel(toExpr, runtimeRelDepth);
+                    const runtimeRel = this.rewritePreTickRuntimeRel(toExpr, runtimeRelDepth, scopeInfo?.orderName);
+                    const runtimeAngle = this.rewritePreTickRuntimeRel(angleExpr, runtimeRelDepth, scopeInfo?.orderName);
                     blockLines.push(`${innerIndent}    addPreTickAction {`);
-                    if (runtimeRel.used) {
+                    if (runtimeRel.used || runtimeAngle.used) {
                         blockLines.push(this.emitPreTickRuntimeRelDeclaration(className, runtimeRel.relName, `${innerIndent}        `));
                     }
-                    blockLines.push(`${innerIndent}        rotateToWithAngle(${runtimeRel.code}, ${angleExpr})`);
+                    blockLines.push(`${innerIndent}        rotateToWithAngle(${runtimeRel.code}, ${runtimeAngle.code})`);
                     blockLines.push(`${innerIndent}    }`);
                 } else if (act.type === "expression") {
                     const rawExpr = String(act.expression || "").trim();
                     const check = this.validateJsExpressionSource(rawExpr, { cardId: card.id, scope: scopeInfo || undefined });
                     const expr = this.rewriteCodeExpr(rawExpr, className);
                     if (expr && check.valid) {
-                        const runtimeRel = this.rewritePreTickRuntimeRel(expr, runtimeRelDepth);
+                        const runtimeRel = this.rewritePreTickRuntimeRel(expr, runtimeRelDepth, scopeInfo?.orderName);
                         blockLines.push(`${innerIndent}    addPreTickAction {`);
                         if (runtimeRel.used) {
                             blockLines.push(this.emitPreTickRuntimeRelDeclaration(className, runtimeRel.relName, `${innerIndent}        `));
@@ -1389,6 +1434,25 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
                         blockLines.push(translateJsBlockToKotlin(runtimeRel.code, `${innerIndent}        `));
                         blockLines.push(`${innerIndent}    }`);
                     }
+                }
+            }
+            if (flow?.actions.length) {
+                const builtins = new Set(shapeTickScopeVariables(scopeInfo || {}).map(symbol => symbol.name));
+                const reference = name => {
+                    if (name === "rel") return `(this@${className}.position - this.position).asRelative()`;
+                    if (name === "order") return scopeInfo.orderName;
+                    return builtins.has(name) ? name : `this@${className}.${name}`;
+                };
+                const usesTick = tickActionsReadTick(flow.actions);
+                const flowLines = emitTickActions(flow.actions, "visualTickIndex", reference,
+                    (action, operand, inputs) => this.emitCompositionDisplayTransform(action, operand, inputs),
+                    undefined, getCompositionKotlinTarget(this.state.mapping).vec3Type);
+                if (flowLines.length) {
+                    if (usesTick) blockLines.push(`${innerIndent}    var visualTickIndex = 0`);
+                    blockLines.push(`${innerIndent}    addPreTickAction {`);
+                    blockLines.push(...flowLines.map(line => `${innerIndent}        ${line}`));
+                    if (usesTick) blockLines.push(`${innerIndent}        if (visualTickIndex < Int.MAX_VALUE) visualTickIndex++`);
+                    blockLines.push(`${innerIndent}    }`);
                 }
             }
             if (needReverseScale) {
@@ -1411,6 +1475,22 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
             }
         }
         return lines.join("\n");
+    }
+
+    emitCompositionDisplayTransform(action, operand, inputs) {
+        if (action.kind === "composeRotate") {
+            const radians = inputs?.angle == null ? tickDouble(action.amount)
+                : action.angleOperand && !action.compiledInputs?.angle ? `(${inputs.angle}).toDouble()` : inputs.angle;
+            return `rotateAsAxis(${radians})`;
+        }
+        const angle = inputs?.angle
+            ? `Math.toRadians(${action.angleOperand && !action.compiledInputs?.angle ? `(${inputs.angle}).toDouble()` : inputs.angle})`
+            : action.amount === 0 ? "0.0" : `Math.toRadians(${tickDouble(action.amount)})`;
+        if (action.kind === "composeFace" || action.kind === "composeFaceSpin") {
+            const direction = inputs?.value ?? emitTickVector(action, "RelativeLocation", operand);
+            const rotate = target => action.kind === "composeFace" ? `rotateToPoint(${target})` : `rotateToWithAngle(${target}, ${angle})`;
+            return operand || inputs?.value ? `run<Unit> { val direction = ${direction}; if (direction.length() > 0.0) ${rotate("direction")} }` : rotate(direction);
+        }
     }
 
     buildRemoveMethod() {
@@ -1488,21 +1568,12 @@ export function installKotlinCodegenMethods(CompositionBuilderApp, deps = {}) {
             { sequenced: this.state.compositionType === "sequenced" });
         if (tickProgram.errors.length) throw new Error(tickProgram.errors.join("\n"));
         const hasFlow = tickProgram.actions[0]?.kind === "entry";
-        const hasTickRange = hasFlow || tickProgram.actions.some(action => action.from > 0 || action.until !== -1
-            || (action.kind === "branch" && !action.target));
+        const hasTickRange = tickActionsReadTick(tickProgram.actions);
         const writesCodec = action => this.state.globalVars.some(variable => variable.name === action.target && variable.codec);
         const reference = name => `this@${className}.${name}`;
         const emitDisplayAction = (action, operand, inputs) => {
-            const angle = inputs?.angle
-                ? `${inputs.angle}.toDouble() * ${tickDouble(Math.PI / 180)}`
-                : tickDouble(action.amount * (Math.PI / 180));
             if (action.kind === "composeReveal") return `if (!client) this@${className}.addMultiple(${inputs?.value ?? operand ?? action.amount})`;
-            if (action.kind === "composeFace" || action.kind === "composeFaceSpin") {
-                const direction = inputs?.value ?? emitTickVector(action, "RelativeLocation", operand);
-                const rotate = target => action.kind === "composeFace" ? `rotateToPoint(${target})` : `rotateToWithAngle(${target}, ${angle})`;
-                return operand || inputs?.value ? `run<Unit> { val direction = ${direction}; if (direction.length() > 0.0) ${rotate("direction")} }` : rotate(direction);
-            }
-            return `rotateAsAxis(${angle})`;
+            return this.emitCompositionDisplayTransform(action, operand, inputs);
         };
         bodyLines.push(...emitTickActions(tickProgram.actions, "visualTickIndex", reference,
             emitDisplayAction, hasFlow ? action => writesCodec(action) ? "markDirty()" : "" : undefined, vec3Type).map(line => `            ${line}`));

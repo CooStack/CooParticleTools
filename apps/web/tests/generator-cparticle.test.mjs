@@ -1019,10 +1019,10 @@ test('generator UI separates CPU and GPU particle forces', () => {
   const resourceEditor = readFileSync(new URL('../src/components/CParticleResourceEditor.vue', import.meta.url), 'utf8');
   const maskEditor = readFileSync(new URL('../src/components/CParticleMaskEditor.vue', import.meta.url), 'utf8');
   const settings = readFileSync(new URL('../src/components/GeneratorSettingsModal.vue', import.meta.url), 'utf8');
-  const maskSidebarStart = page.indexOf(`<section v-else-if="project.leftTab === 'cparticle_masks'" class="left-block">`);
+  const maskSidebarStart = page.indexOf(`<section v-else-if="activeWorkspace === 'cparticle_masks'" class="left-block">`);
   const maskSidebarEnd = page.indexOf('</section>', maskSidebarStart);
   const maskSidebar = page.slice(maskSidebarStart, maskSidebarEnd);
-  const projectGroupStart = page.indexOf("id: 'project_declarations'");
+  const projectGroupStart = page.indexOf("id: 'project',\n    label:");
   const projectGroupEnd = page.indexOf('const emitterTypes', projectGroupStart);
   const projectGroup = page.slice(projectGroupStart, projectGroupEnd);
   const compactMediaStart = page.indexOf('@media (max-width: 1180px)');
@@ -1041,9 +1041,9 @@ test('generator UI separates CPU and GPU particle forces', () => {
   assert.doesNotMatch(page, /hydrateCParticleTexturePreviews\([^\n]+\.then\(\(\) => restartPreview\(\)\)/);
   assert.ok(maskSidebarStart >= 0 && maskSidebarEnd > maskSidebarStart);
   assert.ok(projectGroupStart >= 0 && projectGroupEnd > projectGroupStart);
-  assert.ok(projectGroup.indexOf("id: 'resources'") < projectGroup.indexOf("id: 'cparticle_masks'"));
-  assert.ok(projectGroup.indexOf("id: 'cparticle_masks'") < projectGroup.indexOf("id: 'tick'"));
-  assert.ok(projectGroup.indexOf("id: 'tick'") < projectGroup.indexOf("id: 'project'"));
+  assert.deepEqual([...projectGroup.matchAll(/\{ id: '([^']+)'/g)].map(match => match[1]), [
+    'project', 'tick', 'resources', 'cparticle_masks'
+  ]);
   assert.doesNotMatch(projectGroup, /id: 'settings'/);
   assert.match(page, /CParticleMaskEditor/);
   assert.match(maskSidebar, /addCParticleSignFromSidebar">增加一个 sign/);
@@ -1053,13 +1053,13 @@ test('generator UI separates CPU and GPU particle forces', () => {
   assert.match(page, /v-model="selectedEmitter\.useGPU" type="checkbox"/);
   assert.doesNotMatch(page, /v-model="selectedEmitter\.useGPU" type="checkbox" @change="restartPreview"/);
   assert.match(page, /GPU 方块碰撞/);
-  assert.match(page, /v-if="!selectedEmitter\.useGPU" class="field">\s*<span>粒子碰撞目标<\/span>/);
+  assert.match(page, /v-if="!usesGpu\(selectedEmitter\)" class="field">\s*<span>粒子碰撞目标<\/span>/);
   assert.doesNotMatch(page, /v-model="selectedEmitter\.physics\.collision" class="input" :disabled="selectedEmitter\.useGPU"/);
   assert.match(page, /ControlableCParticleData\.blockCollision/);
-  assert.match(page, /v-model="selectedEmitter\.render\.relativeRotation"[^>]*\/>相对出生位置旋转/);
+  assert.match(page, /<span>相对出生位置旋转<\/span>\s*<input v-model="selectedEmitter\.render\.relativeRotation"/);
   assert.match(page, /<option value="spawn_inward">从发射点朝内<\/option>/);
-  assert.match(page, /v-model="selectedEmitter\.particle\.colorGradientEnabled"[^>]*\/>颜色渐变/);
-  assert.match(page, /v-model="selectedEmitter\.gpu\.useDataColorCurve"[^>]*\/>引用 simpleData 颜色/);
+  assert.match(page, /<span>颜色渐变<\/span>\s*<input v-model="selectedEmitter\.particle\.colorGradientEnabled"/);
+  assert.match(page, /<span>引用 simpleData 颜色<\/span>\s*<input v-model="selectedEmitter\.gpu\.useDataColorCurve"/);
   assert.match(page, /起始颜色/);
   assert.match(page, /最终颜色/);
   assert.doesNotMatch(page, /render\.baseScale\.z|curves\.size\.z|深度倍率|大小 Z \/ 深度|usesDepthScale/);
@@ -1069,8 +1069,8 @@ test('generator UI separates CPU and GPU particle forces', () => {
   assert.match(page, /NumericInput v-model="selectedEmitter\.gpu\.radius"/);
   assert.match(page, /粒子物理半径（Lennard-Jones）/);
   assert.doesNotMatch(compactMedia, /bindable-axis-grid/);
-  assert.match(page, /为 CParticle GPU compute 定义粒子处理力与 Selector/);
-  assert.doesNotMatch(forceEditor, /为 CParticle GPU compute 定义粒子处理力与 Selector|当前没有 GPU 粒子处理力/);
+  assert.match(page, /当前没有 GPU 粒子处理力/);
+  assert.doesNotMatch(forceEditor, /当前没有 GPU 粒子处理力/);
   assert.match(forceEditor, /GeneratorParameterValueEditor/);
   assert.match(forceEditor, /type: 'Vec3'/);
   assert.match(forceEditor, /parameters\[`\$\{field\.prefix\}X`\] = vector\.x/);
@@ -1096,7 +1096,7 @@ test('generator UI separates CPU and GPU particle forces', () => {
   assert.doesNotMatch(maskEditor, />\+ sign<|>\+ commandMask</);
   assert.match(page, /hasEnabledFluidFlowForce/);
   assert.match(page, /CParticleForceResourceRegistry 注册 CParticleForceResourceBinding/);
-  assert.match(page, /v-if="!selectedEmitter\.useGPU" class="field-pack sign-field-wrap"/);
+  assert.match(page, /v-if="!usesGpu\(selectedEmitter\)" class="field-pack sign-field-wrap"/);
   assert.doesNotMatch(page, /project\.particleBackend/);
   assert.doesNotMatch(settings, /particleBackend|粒子后端/);
 });

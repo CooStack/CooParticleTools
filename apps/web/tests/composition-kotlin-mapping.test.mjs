@@ -5,6 +5,7 @@ import { documentDefinition, documentShell } from './editor-migration-helpers.mj
 
 import { createExpressionRuntime } from '../src/modules/composition/editor/expression_runtime.ts';
 import { installKotlinCodegenMethods } from '../src/modules/composition/editor/kotlin_codegen_mixin.ts';
+import { migrateShapeDisplayActions, shapeTickScopeVariables } from '../src/modules/composition/editor/shape_tick_flow.ts';
 import {
   getCompositionKotlinTarget,
   mapCompositionKotlinType,
@@ -107,8 +108,68 @@ test('Composition emits facing, spin and sequential reveal from the same tick fl
   ];
   const body = app.buildOnDisplayMethod('ExportedName', 'Vec3d');
   assert.match(body, /val direction = RelativeLocation\(this@ExportedName\.direction\.x\.toDouble\(\),/);
-  assert.match(body, /rotateToWithAngle\(direction, this@ExportedName\.spinDegrees\.toDouble\(\) \* 0\.017453292519943295\)/);
+  assert.match(body, /rotateToWithAngle\(direction, Math\.toRadians\(\(this@ExportedName\.spinDegrees\)\.toDouble\(\)\)\)/);
   assert.match(body, /if \(visualTickIndex >= 2 && visualTickIndex <= 5\) \{ if \(!client\) this@ExportedName\.addMultiple\(this@ExportedName\.batch\) \}/);
+});
+
+test('Composition exports a single rotation directly and leaves an empty Tick callback empty', () => {
+  const app = new CompositionCodegenFixture('mojmap');
+  const entry = { id: 'entry', kind: 'entry', next: 'rotate' };
+  const end = { id: 'end', kind: 'end' };
+  const rotate = { id: 'rotate', kind: 'composeRotate', next: 'end', expressions: { angle: '3.14 / 32' } };
+  app.state.tickActions = [entry, end, rotate];
+  assert.equal(app.buildOnDisplayMethod('ExportedName'), [
+    '    override fun onDisplay() {',
+    '        addPreTickAction {',
+    '            rotateAsAxis(Math.toRadians((3.14 / 32.0)))',
+    '        }',
+    '    }'
+  ].join('\n'));
+  rotate.expressions.angle = 'tick + PI / 32 + 1e2';
+  assert.match(app.buildOnDisplayMethod('ExportedName'), /visualTickIndex.*[\s\S]*rotateAsAxis\(Math\.toRadians\(.*visualTickIndex.*kotlin\.math\.PI.*100\.0/);
+  app.state.tickActions = [
+    { ...entry, next: 'branch' }, end,
+    { id: 'branch', kind: 'branch', next: 'rotate', otherwise: 'reverse', expressions: { condition: 'tick % 2 == 0' } },
+    { ...rotate, expressions: { angle: 'PI / 32' }, angleUnit: 'rad' },
+    { id: 'reverse', kind: 'composeRotate', amount: -0.125, angleUnit: 'rad', next: 'end' }
+  ];
+  const kotlin = app.buildOnDisplayMethod('ExportedName');
+  assert.match(kotlin, /if \(\(visualTickIndex % 2\) == 0\) \{\n\s+rotateAsAxis\(\(kotlin\.math\.PI \/ 32\.0\)\)\n\s+\} else \{\n\s+rotateAsAxis\(-0\.125\)\n\s+}\n\s+if \(visualTickIndex < Int\.MAX_VALUE\) visualTickIndex\+\+/);
+  assert.doesNotMatch(kotlin, /visualFlowNode|Math\.toRadians/);
+  app.state.tickActions = [{ ...entry, next: 'end' }, end, rotate];
+  assert.equal(app.buildOnDisplayMethod('ExportedName'), '    override fun onDisplay() {\n    }');
+});
+
+test('nested Composition exports its own display flow using captured scope', () => {
+  const app = new CompositionCodegenFixture('mojmap');
+  app.emitBuilderExprFromState = () => 'PointsBuilder()';
+  const leaf = { id: 'leaf', type: 'single', point: {}, particleInit: [], controllerVars: [], controllerActions: [] };
+  const shape = {
+    id: 'card', dataType: 'sequenced_shape', shapeScale: { type: 'none' },
+    shapeTickActions: [{ kind: 'composeRotate', expressions: { angle: 'rel.x + order' } }],
+    shapeChildren: [leaf, {
+      id: 'shape', type: 'particle_shape', point: {}, axisExpr: 'RelativeLocation.yAxis()', scale: { type: 'none' },
+      tickActions: [{ kind: 'composeRotate', expressions: { angle: 'shapeRel1.x + shapeOrder1 + order + tick' } }],
+      children: [leaf]
+    }]
+  };
+  const kotlin = app.buildShapeDisplayerExpr(shape, 'ExportedName', 'sequenced_shape', null, null, true);
+  assert.equal((kotlin.match(/rotateAsAxis\(/g) || []).length, 2);
+  assert.match(kotlin, /val shapeOrder1 = order[\s\S]*?ParticleShapeComposition\(it\)\.apply[\s\S]*?var visualTickIndex = 0[\s\S]*?rotateAsAxis\(Math\.toRadians\([^\n]*\(shapeRel1\)\.x[^\n]*shapeOrder1[^\n]*shapeOrder1[^\n]*visualTickIndex/);
+  assert.match(kotlin, /rotateAsAxis\(Math\.toRadians\([^\n]*this@ExportedName\.position - this\.position[^\n]*rootCompositionOrder/);
+  assert.doesNotMatch(app.applyCardCompositionActions({ shapeTickActions: [
+    { id: 'entry', kind: 'entry', next: 'end' }, { id: 'end', kind: 'end' }
+  ] }, 'ExportedName'), /applyDisplayAction|visualTickIndex/);
+});
+
+test('legacy child rotations only migrate when the whole list can be represented in the graph', () => {
+  const scope = shapeTickScopeVariables({ allowOrder: true, maxShapeDepth: 1, sequencedDepths: [1] });
+  assert.deepEqual(scope.map(variable => variable.name), ['rel', 'order', 'shapeRel1', 'shapeOrder1']);
+  assert.equal(scope.every(variable => variable.mutable === false), true);
+  const rotate = { type: 'rotateAsAxis', angleMode: 'expr', angleExpr: 'shapeOrder1 * PI / 2' };
+  assert.equal(migrateShapeDisplayActions([rotate], scope)[0].expressions.angle, 'shapeOrder1 * PI / 2');
+  assert.equal(migrateShapeDisplayActions([rotate], scope)[0].angleUnit, 'rad');
+  assert.deepEqual(migrateShapeDisplayActions([rotate, { type: 'expression', expression: 'setSize(2)' }], scope), []);
 });
 
 test('Sequenced Composition emits cards directly in visible card order', () => {
@@ -150,7 +211,7 @@ test('Sequenced Composition assigns one local cardOrder entry to each of 11 shap
 
   const source = buildCompositionParticlesMethod.call(app, 'MappedComposition', true);
   assert.match(source, /val result: SortedMap<CompositionData, RelativeLocation> = TreeMap\(\)\s*var cardOrder = 0/);
-  assert.match(source, /result\[\s*CompositionData\(\)\.apply \{ order = cardOrder\+\+ \}/);
+  assert.match(source, /result\[\s*CompositionData\(\)\.apply \{\s+order = cardOrder\+\+\s+val rootCompositionOrder = this\.order\s+setDisplayerSupplier/);
   assert.equal((source.match(/order = cardOrder\+\+/g) || []).length, 11);
   assert.equal((source.match(/^\s*\/\/ 卡片 \d+$/gm) || []).length, 11);
   assert.doesNotMatch(source, /cardEntries\d+|orderCounter|\.forEach \{ \(data, relative\)/);
@@ -187,7 +248,7 @@ test('Sequenced Composition increments cardOrder for every data emitted by Build
 
   const source = buildCompositionParticlesMethod.call(app, 'MappedComposition', true);
   assert.match(source, /result\.putAll\([\s\S]*?\.createWithCompositionData \{ rel ->\s*CompositionData\(\)\.apply \{ order = cardOrder\+\+ \}/);
-  assert.match(source, /repeat\(2\) \{ index ->[\s\S]*?result\[\s*CompositionData\(\)\.apply \{ order = cardOrder\+\+ \}/);
+  assert.match(source, /repeat\(2\) \{ index ->[\s\S]*?result\[\s*CompositionData\(\)\.apply \{\s+order = cardOrder\+\+\s+val rootCompositionOrder = this\.order/);
   assert.doesNotMatch(source, /cardEntries\d+|orderCounter|\.forEach \{ \(data, relative\)/);
 });
 

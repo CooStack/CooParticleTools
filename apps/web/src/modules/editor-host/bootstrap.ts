@@ -1,6 +1,7 @@
 import { createApp, type Component } from 'vue';
 import { editorDocuments } from './documents';
 import { hydrateDockingWorkspaces } from '../workspace/docking-persistence.ts';
+import { applyAppTheme, watchAppTheme } from '../theme/editor/app-theme.ts';
 
 const components = import.meta.glob<{ default: Component }>('../../pages/**/*.vue');
 const entries = import.meta.glob([
@@ -28,19 +29,30 @@ async function mountEditorDocument(): Promise<void> {
   }
   const app = createApp(component, definition.props || {});
   const instance = app.mount(document.body) as { ready?: Promise<void> };
+  // Editors with a compatibility runtime already subscribe to theme updates.
+  const stopThemeWatch = definition.body['data-theme'] && !loadRuntime
+    ? watchAppTheme(applyAppTheme)
+    : undefined;
   try {
     // Async Vue integrations expose readiness instead of retaining entry shims.
     await instance?.ready;
     if (definition.router) await entries['./navigation.ts']();
-    if (loadRuntime) await loadRuntime();
+    if (loadRuntime) {
+      const runtime = await loadRuntime() as { ready?: Promise<void> } | undefined;
+      await runtime?.ready;
+    }
     if (definition.workspace) await entries['../workspace/editor-workspace.ts']();
   } catch (error) {
     app.unmount();
+    stopThemeWatch?.();
     throw error;
   }
   window.addEventListener('pagehide', event => {
-    if (!event.persisted) app.unmount();
-  }, { once: true });
+    if (!event.persisted) {
+      stopThemeWatch?.();
+      app.unmount();
+    }
+  });
   document.documentElement.dataset.editorReady = 'true';
   if (window.parent !== window) {
     window.parent.postMessage({ type: 'coo-editor-ready' }, window.location.origin);

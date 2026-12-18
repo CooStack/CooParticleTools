@@ -61,6 +61,7 @@ contextBridge.exposeInMainWorld('cooParticlesShell', {
   bindParticleModule: (payload) => ipcRenderer.invoke('shell:bindParticleModule', payload),
   createParticleWorkspacePackage: (payload) => ipcRenderer.invoke('shell:createParticleWorkspacePackage', payload),
   createParticleWorkspaceProject: (payload) => ipcRenderer.invoke('shell:createParticleWorkspaceProject', payload),
+  changeParticleWorkspaceProject: (payload) => ipcRenderer.invoke('shell:changeParticleWorkspaceProject', payload),
   getWorkspaceExportTarget: (filePath) => ipcRenderer.invoke('shell:getWorkspaceExportTarget', filePath),
   exportWorkspaceKotlin: (filePath, text, options) => ipcRenderer.invoke('shell:exportWorkspaceKotlin', filePath, text, options),
   confirmWorkspaceOverwrite: (filePath) => ipcRenderer.invoke('shell:confirmWorkspaceOverwrite', filePath),

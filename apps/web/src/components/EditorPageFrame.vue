@@ -757,7 +757,10 @@ onMounted(() => {
     });
   }
   autoSavePollTimer = window.setInterval(observeLegacyProjectChanges, AUTO_SAVE_POLL_MS);
-  void restoreDurableLegacyPreferences().then(syncRouteProject);
+  const token = projectLoadToken;
+  void restoreDurableLegacyPreferences().then(() => {
+    if (token === projectLoadToken) return syncRouteProject();
+  });
 });
 
 watch(() => [route.query.shellOpen, route.query.shellNew, route.query.projectId, route.query.workspaceProject], () => {
@@ -781,10 +784,11 @@ onBeforeUnmount(() => {
   removeLegacyReturnListener = null;
 });
 
-onBeforeRouteLeave(async () => {
+async function beforeRouteChange() {
   projectLoadToken += 1;
   try {
     window.clearTimeout(autoSaveTimer);
+    if (!runtimeReady.value && getLegacyProjectTarget()) return;
     flushLegacyProjectState();
     await saveDurableLegacyPreferences();
     if (typeof props.beforeFrameLeave === 'function') {
@@ -796,24 +800,10 @@ onBeforeRouteLeave(async () => {
     void syncRouteProject();
     return false;
   }
-});
+}
 
-onBeforeRouteUpdate(async () => {
-  projectLoadToken += 1;
-  try {
-    window.clearTimeout(autoSaveTimer);
-    flushLegacyProjectState();
-    await saveDurableLegacyPreferences();
-    if (typeof props.beforeFrameLeave === 'function') {
-      await props.beforeFrameLeave();
-    }
-    await saveActiveProject();
-  } catch (error) {
-    window.alert(error?.message || String(error));
-    void syncRouteProject();
-    return false;
-  }
-});
+onBeforeRouteLeave(beforeRouteChange);
+onBeforeRouteUpdate(beforeRouteChange);
 </script>
 
 <style scoped>

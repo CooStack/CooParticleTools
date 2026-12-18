@@ -53,8 +53,9 @@ test('generator and legacy editors autosave file-backed project changes', async 
   assert.match(legacyFrame, /shell\.readTextFile\(filePath, \{ addToRecent: false \}\);\s*if \(token !== projectLoadToken\) return false;/);
   assert.match(legacyFrame, /filePath = String\(result\.writableFilePath \|\| filePath\)/);
   assert.match(legacyFrame, /onBeforeUnmount\(\(\) => \{\s*projectLoadToken \+= 1;/);
-  assert.match(legacyFrame, /onBeforeRouteLeave\(async \(\) => \{\s*projectLoadToken \+= 1;/);
-  assert.match(legacyFrame, /onBeforeRouteUpdate\(async \(\) => \{\s*projectLoadToken \+= 1;/);
+  assert.match(legacyFrame, /async function beforeRouteChange\(\) \{\s*projectLoadToken \+= 1;/);
+  assert.match(legacyFrame, /onBeforeRouteLeave\(beforeRouteChange\)/);
+  assert.match(legacyFrame, /onBeforeRouteUpdate\(beforeRouteChange\)/);
   assert.match(legacyFrame, /catch \(error\) \{\s*window\.alert\([\s\S]*?void syncRouteProject\(\);\s*return false;/);
 });
 

@@ -2,10 +2,27 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 import { editorDocuments } from '../src/modules/editor-host/documents.ts';
+import { APP_THEME_STORAGE_KEY, DARK_THEME_ID, DEFAULT_THEME_ID, LEGACY_DARK_IDS, THEME_IDS } from '../src/modules/theme/options.js';
 
 function escapeAttribute(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
 }
+
+// A classic head script runs before styles paint, even when the editor runtime
+// is lazy-loaded. The body then owns the theme for the lifetime of the page.
+function startupThemeScript(fromQuery = false): string {
+  return `(() => {
+    let stored;
+    try { stored = localStorage.getItem(${JSON.stringify(APP_THEME_STORAGE_KEY)}); } catch {}
+    const requested = ${fromQuery ? "new URLSearchParams(location.search).get('theme') || stored" : 'stored'};
+    const id = (requested || '').trim();
+    document.documentElement.dataset.theme = ${JSON.stringify(THEME_IDS)}.includes(id) ? id
+      : ${JSON.stringify(LEGACY_DARK_IDS)}.includes(id) ? ${JSON.stringify(DARK_THEME_ID)} : ${JSON.stringify(DEFAULT_THEME_ID)};
+  })();`;
+}
+
+const adoptStartupTheme = `document.body.dataset.theme = document.documentElement.dataset.theme;
+delete document.documentElement.dataset.theme;`;
 
 export function renderEditorShell(key: string, base: string): string {
   const definition = editorDocuments[key];
@@ -13,12 +30,15 @@ export function renderEditorShell(key: string, base: string): string {
   const styles = definition.styles.map(href => `<link rel="stylesheet" href="${asset(href)}">`).join('\n');
   const scripts = (definition.scripts || []).map(src => `<script src="${asset(src)}"></script>`).join('\n');
   const attributes = Object.entries(definition.body).map(([name, value]) => `${name}="${escapeAttribute(value)}"`).join(' ');
+  const themed = Boolean(definition.body['data-theme']);
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeAttribute(definition.title)}</title>
+${themed ? `<script>${startupThemeScript(key === 'compositionBezier')}</script>` : ''}
 ${styles}
 ${scripts}
 </head><body ${attributes} data-editor-document="${key}">
+${themed ? `<script>${adoptStartupTheme}</script>` : ''}
 <script type="module" src="${base}src/modules/editor-host/bootstrap.ts"></script>
 </body></html>`;
 }
@@ -37,6 +57,16 @@ export function editorDocumentsPlugin(): Plugin {
   return {
     name: 'coo-editor-documents',
     enforce: 'pre',
+    transformIndexHtml: {
+      order: 'pre',
+      handler(_html, context) {
+        if (path.resolve(context.filename) !== path.resolve(rootDirectory, 'index.html')) return;
+        return [
+          { tag: 'script', children: startupThemeScript(), injectTo: 'head-prepend' },
+          { tag: 'script', children: adoptStartupTheme, injectTo: 'body-prepend' }
+        ];
+      }
+    },
     async resolveId(source, importer) {
       if (source === 'virtual:coo-editor-preloads') return preloadsId;
       const owner = importer?.replaceAll('\\', '/') || '';

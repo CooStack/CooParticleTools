@@ -122,22 +122,6 @@ defineExpose(api);
   min-height: 36px;
   height: 36px;
   padding: 8px;
-  border-color: var(--ct-border-strong);
-  border-radius: 8px;
-  color: var(--ct-text);
-  background: var(--ct-card);
-  font-family: "JetBrains Mono", ui-monospace, monospace;
-}
-
-/* The shared enhancer portals its popup to body, outside the component scope. */
-:global(.ct-demo-page .cp-select-panel) {
-  --panel: var(--ct-card);
-  --line2: var(--ct-border-strong);
-  --text: var(--ct-text);
-  --muted: var(--ct-muted);
-  --accent: var(--ct-accent);
-  --accent-ink: var(--ct-card);
-  --radius2: 8px;
-  --radius3: 8px;
+  font-family: var(--font-mono, ui-monospace, monospace);
 }
 </style>

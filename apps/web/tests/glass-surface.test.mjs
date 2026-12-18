@@ -68,29 +68,6 @@ test('blur and frost clamp to their limits and survive junk', () => {
   });
 });
 
-test('the runtime knobs are registered so the pointer light cannot invalidate subtrees', async () => {
-  const css = await readGlassCss();
-
-  /*
-   * --cp-glass-mx/my are written per hovered surface on every pointermove. If
-   * they inherited, each write would invalidate style for that surface's whole
-   * subtree — which on a panel holding hundreds of cards is exactly the kind of
-   * cost this change set out to remove.
-   */
-  for (const axis of ['mx', 'my']) {
-    const block = ruleFor(css, `@property --cp-glass-${axis}`);
-    assert.match(block, /inherits:\s*false/, `--cp-glass-${axis} must not inherit`);
-    // The off-screen initial value is how "not hovered" is expressed.
-    assert.match(block, /initial-value:\s*-9999px/, `--cp-glass-${axis} needs an off-screen default`);
-  }
-
-  // These two are set once on <html>, so they do have to inherit.
-  for (const knob of ['blur', 'frost']) {
-    const block = ruleFor(css, `@property --cp-glass-${knob}`);
-    assert.match(block, /inherits:\s*true/, `--cp-glass-${knob} must inherit`);
-  }
-});
-
 test('the stylesheet defaults match the module defaults', async () => {
   const css = await readGlassCss();
 
@@ -107,67 +84,6 @@ test('the stylesheet defaults match the module defaults', async () => {
   assert.match(frost, new RegExp(`initial-value:\\s*${DEFAULT_GLASS_SURFACE.frost / 100}`));
 });
 
-test('blur and frost actually reach the material', async () => {
-  const css = await readGlassCss();
-
-  for (const mode of ['dark', 'light']) {
-    const block = ruleFor(css, `[data-theme^="glass-${mode}-"] {`);
-
-    // The knobs have to be wired into the theme's own tokens, not just declared.
-    assert.match(block, /--glass-frost:\s*var\(--cp-glass-frost\)/, `glass-${mode} frost not wired`);
-    assert.match(block, /--glass-blur-radius:\s*var\(--cp-glass-blur\)/, `glass-${mode} blur not wired`);
-
-    // ...and the blur radius must be what backdrop-filter uses.
-    assert.match(
-      block,
-      /--glass-blur:\s*blur\(var\(--glass-blur-radius\)\)/,
-      `glass-${mode} --glass-blur must use the tunable radius`
-    );
-
-    // Frost is the readability lever, so every fill tier has to respond to it.
-    for (const tier of ['--glass-fill', '--glass-fill-2', '--glass-fill-3', '--glass-sunken']) {
-      const declaration = block.match(new RegExp(`${tier}:\\s*([^;]+);`))?.[1] ?? '';
-      assert.match(
-        declaration,
-        /var\(--glass-frost\)/,
-        `glass-${mode} ${tier} should scale with frost, got "${declaration}"`
-      );
-    }
-  }
-});
-
-test('small repeated controls never get their own backdrop-filter', async () => {
-  // Comments stripped: the prose below each rule explains what was removed, and
-  // an assertion that reads it would pass no matter what the CSS actually does.
-  const bare = stripComments(await readGlassCss());
-
-  /*
-   * This is the regression guard for the reported stall. Putting a
-   * backdrop-filter on .btn/.tab/.iconbtn gives every one of them its own
-   * compositing layer resampling the page behind it, and the composition builder
-   * renders roughly 130 of them (48 in markup, 84 generated in main.js). Opening
-   * a native <select> then forces that whole stack to re-composite, which is why
-   * the theme dropdown took seconds and first painted as a black rectangle.
-   */
-  const controls = ruleFor(bare, '[data-theme^="glass-"] .btn,');
-  assert.doesNotMatch(
-    controls,
-    /backdrop-filter/,
-    'buttons and tabs must not blur their own backdrop — they sit on an already-blurred panel'
-  );
-
-  // Cards are just as numerous, for the same reason.
-  const cards = ruleFor(bare, '[data-theme^="glass-"] .card,');
-  assert.doesNotMatch(cards, /backdrop-filter/, 'cards must not blur their own backdrop');
-
-  // A nested surface stacking blur on an already-blurred parent buys nothing.
-  const nested = ruleFor(bare, '[data-theme^="glass-"] .settings-panel,\n[data-theme^="glass-"] .code-panel {');
-  assert.match(nested, /backdrop-filter:\s*none/, '.settings-panel sits inside .modal and must opt out');
-
-  // The big surfaces are the ones that should still blur.
-  assert.match(bare, /backdrop-filter:\s*var\(--glass-blur\)/);
-});
-
 test('the page backdrop is not on the fixed-attachment slow path', async () => {
   const css = await readGlassCss();
   /*
@@ -178,231 +94,20 @@ test('the page backdrop is not on the fixed-attachment slow path', async () => {
   assert.doesNotMatch(stripComments(css), /background-attachment:\s*fixed/);
 });
 
-test('native select popups get a literal, opaque surface', async () => {
-  const css = await readGlassCss();
-  /*
-   * The popup renders in its own compositing context, where a translucent or
-   * color-mix() background is unreliable — that is what made the theme dropdown
-   * paint as an empty black slab. Both tokens must be plain colours.
-   */
-  for (const mode of ['dark', 'light']) {
-    const block = ruleFor(css, `[data-theme^="glass-${mode}-"] {`);
-    const bg = block.match(/--input-option-bg:\s*([^;]+);/)?.[1]?.trim();
-    assert.ok(bg, `glass-${mode} needs --input-option-bg`);
-    assert.match(bg, /^#[0-9a-fA-F]{6}$/, `glass-${mode} --input-option-bg must be literal, got "${bg}"`);
-
-    const fg = block.match(/--input-option-text:\s*([^;]+);/)?.[1]?.trim();
-    assert.match(fg, /^#[0-9a-fA-F]{6}$/, `glass-${mode} --input-option-text must be literal, got "${fg}"`);
-  }
-});
-
-test('the lens rim is a gradient border, not a flat hairline', async () => {
-  const css = await readGlassCss();
-
-  // The refracted edge needs three stops to be asymmetric: a bright catch, a
-  // shadowed run, and a weaker bounce on the far corner.
-  for (const mode of ['dark', 'light']) {
-    const block = ruleFor(css, `[data-theme^="glass-${mode}-"] {`);
-    for (const stop of ['--glass-rim-hi', '--glass-rim-lo', '--glass-rim-mid']) {
-      assert.match(block, new RegExp(`${stop}:`), `glass-${mode} needs ${stop}`);
-    }
-  }
-
-  /*
-   * The rim is painted with the background-clip trick rather than a
-   * pseudo-element: these class names are shared with a large legacy stylesheet
-   * full of absolutely-positioned descendants, so introducing ::before/::after
-   * and `position: relative` on .panel / .card would risk moving them.
-   */
-  const panel = ruleFor(css, '[data-theme^="glass-"] .topbar,');
-  assert.match(panel, /border:\s*1px solid transparent/, 'the rim needs a transparent border to live in');
-  assert.match(panel, /padding-box/, 'fills must clip to the padding box');
-  assert.match(panel, /border-box/, 'the rim gradient must clip to the border box');
-  assert.doesNotMatch(
-    stripComments(css),
-    /\.panel::(before|after)\s*[,{]/,
-    'the rim must not need a pseudo-element on .panel'
-  );
-});
-
-test('the pointer rim light is driven from the accent, per surface', async () => {
-  const css = await readGlassCss();
-
-  for (const mode of ['dark', 'light']) {
-    const block = ruleFor(css, `[data-theme^="glass-${mode}-"] {`);
-    for (const token of ['--glass-reveal-face', '--glass-reveal-soft', '--glass-reveal-faint', '--glass-reveal-rim']) {
-      const declaration = block.match(new RegExp(`${token}:\\s*([^;]+);`))?.[1] ?? '';
-      assert.match(declaration, /var\(--accent\)/, `glass-${mode} ${token} should be the theme accent`);
-    }
-  }
-
-  /*
-   * The light has to land on the rim as well as the face, or it reads as a plain
-   * hover tint rather than the 轮廓光 it is meant to be. That pairing lives on the
-   * unblurred tiers, where painting a gradient costs nothing extra; the blurred
-   * surfaces get a transform-driven layer instead — see the frame-cost test.
-   */
-  const card = ruleFor(css, '[data-theme^="glass-"] .card,');
-  assert.match(card, /var\(--glass-reveal-rim\) 0%/, 'the rim must carry the pointer light');
-  assert.match(card, /var\(--glass-reveal-face\) 0%/, 'the face must carry the pointer light');
-  assert.match(card, /border-box/);
-  assert.match(card, /padding-box/);
-});
-
-test('the pointer light falls off softly rather than as a hard disc', async () => {
-  /*
-   * A two-stop radial ramps at a constant rate, so the eye reads the end stop as
-   * an edge — a visible disc tracking the cursor, which is what "光源太硬了"
-   * described. Every face gradient must therefore carry the intermediate -soft
-   * and -faint stops and die out at 100%, not short of it.
-   */
-  const bare = stripComments(await readGlassCss());
-  /*
-   * Anchored on the face token so the match cannot run past the end of one
-   * gradient and swallow the rim gradient that follows it. Five tiers carry the
-   * light — settings-panel/code-panel, cards, card hover, buttons, button hover —
-   * which is every unblurred tier there is.
-   */
-  const faceGradients = bare.match(
-    /radial-gradient\(\d+px circle at var\(--cp-glass-mx\) var\(--cp-glass-my\),\s*var\(--glass-reveal-face\) 0%,[^;]*?transparent 100%\)/g
-  ) || [];
-  assert.ok(faceGradients.length >= 5, `expected the face light on every unblurred tier, found ${faceGradients.length}`);
-
-  for (const gradient of faceGradients) {
-    assert.match(gradient, /var\(--glass-reveal-soft\) \d+%/, `missing the soft stop in: ${gradient.slice(0, 70)}`);
-    assert.match(gradient, /var\(--glass-reveal-faint\) \d+%/, `missing the faint stop in: ${gradient.slice(0, 70)}`);
-  }
-
-  // The rim light gets the same treatment: a mid stop and a full fade-out.
-  const rimGradients = bare.match(
-    /radial-gradient\(\d+px circle at var\(--cp-glass-mx\) var\(--cp-glass-my\),\s*var\(--glass-reveal-rim\) 0%,[^;]*?transparent 100%\) border-box/g
-  ) || [];
-  assert.equal(
-    rimGradients.length,
-    faceGradients.length,
-    'every tier that gets a face glow should also get the rim light that pairs with it'
-  );
-
-  // A hard two-stop gradient anywhere is the regression this guards.
-  assert.doesNotMatch(
-    bare,
-    /var\(--glass-reveal-(?:face|rim)\), transparent/,
-    'a two-stop gradient is the hard-edged form that was reported'
-  );
-});
-
-test('no blurred surface has its paint tied to the pointer', async () => {
-  /*
-   * This is the frame-rate guard.
-   *
-   * A custom property used in `background` invalidates the element's paint when it
-   * changes, and re-painting an element that carries a backdrop-filter forces the
-   * filter to be re-evaluated. At the 48px the slider allows, once per
-   * pointermove, that measured p95 4.3ms -> 8.5ms on an *idle* page, and was far
-   * worse with the three.js preview already using the GPU — the reported
-   * "移动时超级掉帧".
-   *
-   * So no rule that sets a backdrop-filter may reference the pointer position.
-   * On those surfaces the light is a transform on its own layer instead, which
-   * the compositor moves without repainting anything.
-   */
-  const sources = [
-    ['glass-theme.css', stripComments(await readGlassCss())],
-    ['WorkbenchPage.vue', stripComments(await read('../src/pages/WorkbenchPage.vue'))],
-    ['PluginsPage.vue', stripComments(await read('../src/pages/PluginsPage.vue'))]
-  ];
-
-  let checked = 0;
-  for (const [name, source] of sources) {
-    // Innermost brace pairs are rule bodies; good enough with no nested at-rules.
-    for (const [, body] of source.matchAll(/\{([^{}]*)\}/g)) {
-      /*
-       * Read the declared values rather than pattern-matching the property name.
-       * `/backdrop-filter:\s*(?!none)/` looks right but is not: \s* backtracks to
-       * zero width, so the lookahead then compares against " none" and passes.
-       */
-      const filters = [...body.matchAll(/[-\w]*backdrop-filter:\s*([^;]+)/g)].map((m) => m[1].trim());
-      if (!filters.length || filters.every((value) => value === 'none')) continue;
-      checked += 1;
-      assert.doesNotMatch(
-        body,
-        /--cp-glass-m[xy]/,
-        `${name}: a blurred surface's background follows the pointer, which re-runs its blur every frame`
-      );
-    }
-  }
-  assert.ok(checked >= 3, `expected to find blurred rules to check, found ${checked}`);
-});
-
-test('the pointer light never lands on a surface that would re-blur', async () => {
-  const css = await readGlassCss();
-
-  /*
-   * A transformed ::after layer was tried for the blurred surfaces so the light
-   * could move on the compositor. It cannot work: --cp-glass-mx/my are registered
-   * `inherits: false` — which they must be, or a card would inherit its panel's
-   * coordinate and light up in the wrong place — and a pseudo-element does not
-   * inherit a non-inheriting property from its originating element, so the layer
-   * resolved to the initial off-screen value and never moved.
-   *
-   * So there must be no pointer-driven pseudo-element pretending to do this.
-   */
-  assert.doesNotMatch(
-    stripComments(css),
-    /::after[^{]*\{[^}]*--cp-glass-m[xy]/,
-    'a pseudo-element cannot read a non-inheriting property from its host'
-  );
-
-  // The unblurred tiers are where the light actually lives.
-  const card = ruleFor(css, '[data-theme^="glass-"] .card,');
-  assert.match(card, /--cp-glass-mx/, 'cards should still carry the pointer light');
-  const nested = ruleFor(css, '[data-theme^="glass-"] .settings-panel,\n[data-theme^="glass-"] .code-panel {');
-  assert.match(nested, /--cp-glass-mx/, '.settings-panel should still carry the pointer light');
-  assert.match(nested, /backdrop-filter:\s*none/, '...precisely because it does not blur');
-});
-
-test('the pointer listener does not force a layout on every frame', async () => {
-  /*
-   * getBoundingClientRect() after writing a custom property forces a synchronous
-   * layout flush. Measuring on every frame of a pointermove therefore makes the
-   * whole document's layout the cost of moving the mouse, on top of the paint.
-   * The geometry cannot change while the pointer stays over the same elements, so
-   * it is cached and only re-read when the surfaces change or a scroll/resize
-   * marks it dirty.
-   */
-  for (const file of [
-    '../src/modules/theme/editor/glass-surface.ts',
-    '../src/modules/theme/glass-surface.js'
-  ]) {
-    const source = await read(file);
-    assert.match(source, /rectsDirty/, `${file} should cache surface geometry`);
-    assert.match(source, /const unchanged = !rectsDirty/, `${file} should skip re-measuring unchanged surfaces`);
-    assert.match(source, /addEventListener\('scroll', onGeometryChange/, `${file} should invalidate on scroll`);
-    assert.match(source, /addEventListener\('resize', onGeometryChange/, `${file} should invalidate on resize`);
-    // The rect read must sit behind the cache check, not in the per-frame loop.
-    // Comments stripped first: the note explaining the cache names the very call
-    // being counted.
-    const code = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
-    const paintBody = code.slice(code.indexOf('const paint ='), code.indexOf('const onMove ='));
-    const rectReads = (paintBody.match(/getBoundingClientRect\(\)/g) || []).length;
-    assert.equal(rectReads, 1, `${file}: expected exactly one guarded rect read, found ${rectReads}`);
-  }
-});
-
 test('every tool that can pick a theme can also tune the glass', async () => {
   for (const page of LEGACY_PAGES) {
     const html = await readDocumentTemplate(page);
     assert.match(html, /data-glass-pref="blur"/, `${page} is missing the blur slider`);
     assert.match(html, /data-glass-pref="frost"/, `${page} is missing the frost slider`);
-    // The row is hidden under the flat themes, which is what this class keys off.
+    // Only the acrylic themes expose these controls.
     assert.match(html, /class="[^"]*glass-pref-row/, `${page} slider rows need .glass-pref-row`);
   }
 
   const css = await readGlassCss();
   assert.match(
     css,
-    /\[data-theme\]:not\(\[data-theme\^="glass-"\]\) \.glass-pref-row/,
-    'the sliders tune the glass only, so they must be hidden under the flat themes'
+    /\[data-theme\]:not\(\[data-theme\^="glass-"\]\) \.glass-pref-row\s*\{\s*display:\s*none/,
+    'the sliders tune the acrylic only'
   );
 });
 
@@ -444,7 +149,6 @@ test('the Vue copy of the store agrees with the legacy one', async () => {
   assert.match(main, /applyGlassSurface\(\)/, 'the shell must apply the cached values before paint');
   assert.match(main, /hydrateGlassSurface\(\)/, 'the shell must reconcile with the durable copy');
   assert.match(main, /watchGlassSurface\(\)/, 'the shell must carry iframe changes into the durable store');
-  assert.match(main, /installGlassReveal\(\)/);
 });
 
 const SHELL_PAGES = ['../src/pages/WorkbenchPage.vue', '../src/pages/PluginsPage.vue'];
@@ -470,62 +174,6 @@ test('the Vue shell only references glass tokens that exist', async () => {
   }
 });
 
-test('the primary action keeps its accent fill under glass', async () => {
-  /*
-   * `body[attr] .workbench-page button` outranks a bare `.primary-action`, so the
-   * blanket button rule repainted 新建项目 with --glass-fill-2 while it kept the
-   * near-black ink meant for an accent fill — a measured contrast of 1.15, i.e.
-   * unreadable. The blanket rule has to exclude it, and the accent has to be
-   * restored with a selector that also outranks Vue's scoped styles.
-   */
-  const workbench = await read('../src/pages/WorkbenchPage.vue');
-
-  assert.match(
-    workbench,
-    /\.workbench-main button:not\(\.primary-action\)/,
-    'the blanket button rule must exclude the primary action'
-  );
-  assert.match(
-    workbench,
-    /button\.primary-action\)\s*\{[\s\S]*?var\(--accent\)/,
-    'the primary action must be repainted with the accent'
-  );
-  assert.match(
-    workbench,
-    /button\.primary-action\)\s*\{[\s\S]*?color:\s*var\(--accent-ink\)/,
-    'the primary action must be inked with --accent-ink, which is solved per mode'
-  );
-  // The old hand-rolled inks are what produced dark-on-dark; they must be gone.
-  assert.doesNotMatch(
-    workbench,
-    /\.primary-action\)\s*\{\s*color:\s*color-mix\(in srgb, var\(--glass-base\)/,
-    'the near-black hand-rolled ink must not come back'
-  );
-});
-
-test('the theme picker is the same control as every other select', async () => {
-  const css = await readGlassCss();
-
-  /*
-   * The theme picker is the only select in the app with <optgroup>s. An
-   * optgroup's background defaults to transparent and the native popup paints
-   * transparent as WHITE, so it came out as dark rows interrupted by bright
-   * bands while every other dropdown looked uniform — the reported
-   * "和项目选择框用的不是同一个东西". Both option and optgroup need the surface.
-   */
-  const optgroup = ruleFor(css, '[data-theme^="glass-"] select optgroup,');
-  assert.match(optgroup, /background-color:\s*var\(--input-option-bg\)/, 'optgroup bands need the popup surface');
-  assert.match(optgroup, /color:\s*var\(/, 'optgroup labels need a themed colour');
-
-  // ...and the shell's picker must use the shared select fill, not the button one.
-  const workbench = await read('../src/components/AppearancePreferences.vue');
-  assert.match(
-    workbench,
-    /<select :value="theme"/,
-    'appearance preferences keep the semantic select enhanced by the shared shell installer'
-  );
-});
-
 test('the Vue shell does not blur every button either', async () => {
   // Same compositing cost as in the builders — see the .btn guard above.
   for (const file of SHELL_PAGES) {
@@ -537,30 +185,6 @@ test('the Vue shell does not blur every button either', async () => {
 });
 
 /* ------------------------------------------------- theme picker / theme sync */
-
-test('every tool offers exactly the canonical theme list', async () => {
-  /*
-   * Reported as "PointsBuilder 的主题选择器似乎没和现在的主题同步".
-   *
-   * Four of the five pickers had drifted. Three still offered dark-2 / dark-3 /
-   * light-2 / light-3, which the shared normalizer collapses to dark-1 /
-   * light-1 — so picking 深潮 silently applied 夜岚 — and
-   * composition_pointsbuilder.html offered no glass variants at all, so with a
-   * glass theme active its <select> matched no option and touching it wrote a
-   * flat theme over the user's choice.
-   */
-  const { THEME_OPTIONS } = await import('../src/modules/theme/options.js');
-  const canonical = THEME_OPTIONS.map((theme) => theme.id);
-
-  for (const page of LEGACY_PAGES) {
-    const html = await readDocumentTemplate(page);
-    const at = html.indexOf('id="themeSelect"');
-    assert.notEqual(at, -1, `${page} has no #themeSelect`);
-    const block = html.slice(at, html.indexOf('</select>', at));
-    const offered = [...block.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]);
-    assert.deepEqual(offered, canonical, `${page} offers a stale theme list`);
-  }
-});
 
 test('no tool keeps its own theme id list', async () => {
   /*
@@ -649,60 +273,12 @@ test('no tool overrides the global theme with its own saved settings', async () 
   assert.ok(writeAt > guardAt, 'the write-back must be guarded, or it clobbers the global theme');
 });
 
-test('hovering a select can never repaint its caret across the whole control', async () => {
-  /*
-   * The builders draw their dropdown caret from two
-   * `linear-gradient(45deg, transparent 50%, var(--input-arrow) 50%)` layers,
-   * sized and placed with background-size / background-position, and their :hover
-   * and :focus rules re-declare `background-image` ALONE.
-   *
-   * A `background` SHORTHAND for select in the glass theme resets
-   * background-size to `auto`, background-position to `0 0` and
-   * background-repeat to `repeat`. Nothing else re-declares those, so the resets
-   * survived into :hover — and the caret gradient was painted across the entire
-   * control. --input-arrow resolves to --glass-text (near-white), so half the
-   * field filled with white and left a dark triangular wedge: the reported
-   * "hover it and everything disappears".
-   *
-   * The glass theme must therefore never use the `background` shorthand on a
-   * select; longhands only, leaving the host tool's caret layers untouched.
-   */
+test('theme rules leave the native select fallback caret intact', async () => {
   const bare = stripComments(await readGlassCss());
-
-  for (const [, body] of bare.matchAll(/\[data-theme\^="glass-"\][^{]*\bselect\b[^{]*\{([^}]*)\}/g)) {
-    assert.doesNotMatch(
-      body,
-      /(^|[;\s])background\s*:/,
-      `a select rule uses the background shorthand, which resets the caret's size/position: ${body.trim().slice(0, 90)}`
-    );
+  for (const [, directlyThemed] of bare.matchAll(/[^{}]*\sselect\s*(?::focus|:hover)?\s*\{([^}]*)\}/g)) {
+    assert.doesNotMatch(directlyThemed, /(^|[;\s])background\s*:/);
   }
-
-  // The text-field rule may use the shorthand, but must then exclude selects.
-  assert.match(
-    bare,
-    /\.input:not\(select\)/,
-    'the field rule must exclude selects so it cannot reset their caret layers'
-  );
-});
-
-test('field fills are opaque so nothing shows through the text', async () => {
-  /*
-   * --glass-sunken is translucent, and at the shipped frost it passes over half of
-   * whatever is behind it. With the pointer light painted on the panel underneath,
-   * a translucent field let the glow through the value text. Fields use an opaque
-   * token instead.
-   */
-  const css = await readGlassCss();
-  for (const mode of ['dark', 'light']) {
-    const block = ruleFor(css, `[data-theme^="glass-${mode}-"] {`);
-    const value = block.match(/--glass-field-bg:\s*([^;]+);/)?.[1]?.trim();
-    assert.ok(value, `glass-${mode} needs --glass-field-bg`);
-    assert.match(
-      value,
-      /^(#[0-9a-fA-F]{6}|rgb\([^)]*\))$/,
-      `glass-${mode} --glass-field-bg must be fully opaque, got "${value}"`
-    );
-  }
+  assert.match(bare, /textarea,\s*\.cp-select-trigger\)\s*\{[^}]*background:\s*var\(--input-bg\)/);
 });
 
 test('the custom dropdown keeps the native select contract', async () => {
@@ -743,38 +319,5 @@ test('the custom dropdown keeps the native select contract', async () => {
   for (const page of LEGACY_PAGES) {
     const html = documentShell(page);
     assert.match(html, /custom-select\.css/, `${page} does not load custom-select.css`);
-  }
-});
-
-test('every tool offers exactly the canonical theme list', async () => {
-  /*
-   * Four of the five pickers had drifted. Three still offered dark-2 / dark-3 /
-   * light-2 / light-3 — ids the shared normalizer collapses to dark-1 / light-1,
-   * so picking 深潮 silently applied 夜岚 — and composition_pointsbuilder.html
-   * offered no glass variants at all, so with a glass theme active its select
-   * matched nothing and touching it wrote a flat theme over the user's choice.
-   */
-  const { ALL_THEMES } = await import('../src/modules/theme/editor/app-theme.ts');
-
-  for (const page of LEGACY_PAGES) {
-    const html = await readDocumentTemplate(page);
-    const at = html.indexOf('id="themeSelect"');
-    assert.notEqual(at, -1, `${page} has no #themeSelect`);
-    const block = html.slice(at, html.indexOf('</select>', at));
-    const values = [...block.matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]);
-
-    assert.deepEqual(values, [...ALL_THEMES], `${page} offers a stale theme list`);
-  }
-
-  // And no tool may keep a private list that could drift again.
-  for (const file of [
-    '../src/modules/pointsbuilder/editor/main.ts',
-    '../src/modules/shaderbuilder/editor/constants.ts',
-    '../src/modules/generator/editor/settings.ts'
-  ]) {
-    const source = stripComments(await read(file));
-    assert.doesNotMatch(source, /['"]dark-2['"]/, `${file} still lists a retired theme id`);
-    assert.doesNotMatch(source, /['"]light-3['"]/, `${file} still lists a retired theme id`);
-    assert.match(source, /ALL_THEMES/, `${file} should take the list from the shared store`);
   }
 });

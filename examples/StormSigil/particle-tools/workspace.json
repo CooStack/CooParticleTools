@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "modules": [
+    {
+      "path": "",
+      "packageName": "effects.storm"
+    }
+  ]
+}

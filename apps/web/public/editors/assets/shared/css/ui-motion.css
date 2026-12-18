@@ -1,0 +1,185 @@
+/* Interaction motion only. Themes own the resting appearance of each surface. */
+:root {
+  --ui-motion-quick: 110ms;
+  --ui-motion-popover: 150ms;
+  --ui-motion-dialog: 185ms;
+  --ui-motion-fold: 220ms;
+  --ui-motion-fold-close: 175ms;
+  --ui-motion-enter: cubic-bezier(.16, 1, .3, 1);
+  --ui-motion-exit: cubic-bezier(.3, 0, .65, 1);
+  --ui-motion-fold-ease: cubic-bezier(.2, .75, .25, 1);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .editor-fold {
+    transition: grid-template-rows var(--ui-motion-fold) var(--ui-motion-fold-ease),
+      opacity var(--ui-motion-popover) ease-out;
+  }
+
+  .editor-fold--closed {
+    transition-duration: var(--ui-motion-fold-close), var(--ui-motion-quick);
+  }
+
+  .particle-workspace:not(.resizing) {
+    transition: grid-template-columns var(--ui-motion-fold) var(--ui-motion-fold-ease);
+  }
+
+  :is(.collapsible-card__chevron, .explorer-handle .shared-icon,
+      .project-tree-row .tree-disclosure .shared-icon, .composition-tree-row .tree-disclosure span,
+      .subgroup-toggle .shared-icon, .cp-select-caret) {
+    transition: transform var(--ui-motion-popover) var(--ui-motion-fold-ease);
+  }
+
+  /* Keep pointer-anchored menus in place: their bounds may be read for submenus. */
+  :is(.particle-workspace-menu, .timeline-menu, .pb-context-menu, .preset-context-menu,
+      .tick-menu-panel, .dv-tabs-overflow-container, .app-titlebar-dropdown--nested) {
+    animation: ui-motion-fade-in var(--ui-motion-quick) ease-out;
+  }
+
+  :is(.app-titlebar-dropdown:not(.app-titlebar-dropdown--nested), .topbar-submenu,
+      .wl-popover, .snap-render-popover, .tick-completions, .expression-completions) {
+    animation: ui-motion-dropdown-in var(--ui-motion-popover) var(--ui-motion-enter);
+  }
+
+  .cp-select-panel {
+    --ui-select-offset: -4px;
+    transition: opacity var(--ui-motion-quick) var(--ui-motion-exit),
+      translate var(--ui-motion-quick) var(--ui-motion-exit),
+      display var(--ui-motion-quick) allow-discrete;
+  }
+
+  .cp-select-panel[data-placement="above"] {
+    --ui-select-offset: 4px;
+  }
+
+  .cp-select-panel[data-state="closed"] {
+    opacity: 0;
+    translate: 0 var(--ui-select-offset);
+    pointer-events: none;
+  }
+
+  .cp-select-panel[data-state="open"] {
+    transition-duration: var(--ui-motion-popover);
+    transition-timing-function: var(--ui-motion-enter);
+  }
+
+  @starting-style {
+    .cp-select-panel[data-state="open"] {
+      opacity: 0;
+      translate: 0 var(--ui-select-offset);
+    }
+  }
+
+  /* Runtime-driven masks and the flow editor retain their existing display state. */
+  :is(.modal-mask, .tick-dialog-backdrop) {
+    animation: ui-motion-fade-in var(--ui-motion-popover) ease-out;
+  }
+
+  .modal[aria-modal="true"] {
+    animation: ui-motion-dialog-in var(--ui-motion-dialog) var(--ui-motion-enter);
+  }
+
+  /* Vue retains these overlays for the exit frames; they are already inert. */
+  :is(.ui-overlay-enter-active, .ui-overlay-leave-active) {
+    transition: opacity var(--ui-motion-dialog) ease-out;
+  }
+
+  .ui-overlay-leave-active {
+    transition-duration: var(--ui-motion-quick);
+    pointer-events: none;
+  }
+
+  :is(.ui-overlay-enter-active, .ui-overlay-leave-active) > :is([aria-modal="true"], .overlay-panel) {
+    transition: translate var(--ui-motion-dialog) var(--ui-motion-enter),
+      scale var(--ui-motion-dialog) var(--ui-motion-enter);
+  }
+
+  .ui-overlay-leave-active > :is([aria-modal="true"], .overlay-panel) {
+    transition-duration: var(--ui-motion-quick);
+    transition-timing-function: var(--ui-motion-exit);
+  }
+
+  :is(.ui-overlay-enter-from, .ui-overlay-leave-to) {
+    opacity: 0;
+  }
+
+  :is(.ui-overlay-enter-from, .ui-overlay-leave-to) > :is([aria-modal="true"], .overlay-panel) {
+    translate: 0 5px;
+    scale: .985;
+  }
+
+  .composition-tree-menu[popover] {
+    transition: opacity var(--ui-motion-quick) var(--ui-motion-exit),
+      display var(--ui-motion-quick) allow-discrete,
+      overlay var(--ui-motion-quick) allow-discrete;
+  }
+
+  dialog {
+    transition: opacity var(--ui-motion-quick) var(--ui-motion-exit),
+      translate var(--ui-motion-quick) var(--ui-motion-exit),
+      scale var(--ui-motion-quick) var(--ui-motion-exit),
+      display var(--ui-motion-quick) allow-discrete,
+      overlay var(--ui-motion-quick) allow-discrete;
+  }
+
+  dialog:not([open]),
+  .composition-tree-menu[popover]:not(:popover-open) {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  dialog:not([open]) {
+    translate: 0 5px;
+    scale: .985;
+  }
+
+  dialog[open] {
+    transition-duration: var(--ui-motion-dialog);
+    transition-timing-function: var(--ui-motion-enter);
+  }
+
+  dialog::backdrop {
+    transition: opacity var(--ui-motion-quick, 110ms) ease-out,
+      display var(--ui-motion-quick, 110ms) allow-discrete,
+      overlay var(--ui-motion-quick, 110ms) allow-discrete;
+  }
+
+  dialog:not([open])::backdrop {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  @starting-style {
+    dialog[open], dialog[open]::backdrop, .composition-tree-menu[popover]:popover-open {
+      opacity: 0;
+    }
+
+    dialog[open] {
+      translate: 0 5px;
+      scale: .985;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.editor-fold, .particle-workspace, .collapsible-card__chevron, .explorer-handle .shared-icon,
+      .project-tree-row .tree-disclosure .shared-icon, .composition-tree-row .tree-disclosure span,
+      .subgroup-toggle .shared-icon, .cp-select-caret, .cp-select-panel, .composition-tree-menu[popover],
+      dialog, .ui-overlay-enter-active, .ui-overlay-leave-active),
+  :is(.ui-overlay-enter-active, .ui-overlay-leave-active) > :is([aria-modal="true"], .overlay-panel),
+  dialog::backdrop {
+    transition-property: none;
+  }
+}
+
+@keyframes ui-motion-fade-in {
+  from { opacity: 0; }
+}
+
+@keyframes ui-motion-dropdown-in {
+  from { opacity: 0; translate: 0 -4px; }
+}
+
+@keyframes ui-motion-dialog-in {
+  from { opacity: 0; translate: 0 5px; scale: .985; }
+}

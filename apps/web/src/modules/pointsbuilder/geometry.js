@@ -329,6 +329,16 @@ export function getCubeSurfaceLocations(width, height, depth, count) {
   });
 }
 
+export function getCubeSolidLocations(width, height, depth, count) {
+  const dimensions = [num(width), num(height), num(depth)];
+  if (dimensions.some(size => size < 0)) return [];
+  return Array.from({ length: Math.max(1, int(count, 1)) }, (_, index) => v(
+    ((index * 0.7548776662466927) % 1 - 0.5) * dimensions[0],
+    ((index * 0.5698402909980532) % 1 - 0.5) * dimensions[1],
+    ((index * 0.4385790219242876) % 1 - 0.5) * dimensions[2]
+  ));
+}
+
 export function getDiscreteCircleXZ(radius, count, discrete, seed = null) {
   const total = Math.max(1, int(count, 1));
   const r = num(radius);

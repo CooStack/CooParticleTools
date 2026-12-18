@@ -904,7 +904,61 @@ test('Sequenced shape applyBuilder receives order and assigns it to CompositionD
   });
   const kotlin = new CompositionCodegenFixture(card).generateKotlin();
 
-  assert.match(kotlin, /\) \{ shapeRel1, order ->\s+CompositionData\(\)\.apply \{ this\.order = order \}/);
+  assert.match(kotlin, /\) \{ shapeRel1, order ->\s+val shapeOrder1 = order\s+CompositionData\(\)\.apply \{ this\.order = order \}/);
+});
+
+test('nested preTick and single actions bind indexes from the actual sequenced ancestor', () => {
+  const card = normalizeCompositionCard({
+    ...createCompositionCard(0),
+    id: 'outer',
+    bindMode: 'point',
+    dataType: 'particle_shape',
+    shapeChildren: [{
+      id: 'unrelated',
+      type: 'particle_shape',
+      bindMode: 'point'
+    }, {
+      id: 'outer-sequence',
+      type: 'sequenced_shape',
+      bindMode: 'point',
+      displayActions: [{
+        type: 'expression',
+        expression: 'rotateAsAxis(order.toDouble())'
+      }, {
+        type: 'rotateToWithAngle',
+        toExpr: 'shapeRel1',
+        angleMode: 'expr',
+        angleExpr: 'order.toDouble()'
+      }],
+      children: [{
+        type: 'sequenced_shape',
+        bindMode: 'point',
+        displayActions: [{
+          type: 'expression',
+          expression: 'rotateToPoint(shapeRel2); rotateAsAxis(order.toDouble())'
+        }],
+        children: [{
+          type: 'single',
+          bindMode: 'point',
+          controllerActions: [{
+            type: 'tick_js',
+            script: 'particleAlpha = (order + shapeOrder2).toFloat()'
+          }]
+        }]
+      }]
+    }]
+  });
+  const app = new CompositionCodegenFixture(card);
+  app.state.compositionType = 'sequenced';
+  const kotlin = app.generateKotlin();
+  assert.match(kotlin, /order = cardOrder\+\+\s+val rootCompositionOrder = this\.order/);
+  assert.match(kotlin, /\{ shapeRel2, order ->\s+val shapeOrder2 = order/);
+  assert.match(kotlin, /\{ shapeRel3, order ->\s+val shapeOrder3 = order/);
+  assert.match(kotlin, /rotateAsAxis\(rootCompositionOrder\.toDouble\(\)\)/);
+  assert.match(kotlin, /rotateToWithAngle\(shapeRel1, rootCompositionOrder\.toDouble\(\)\)/);
+  assert.match(kotlin, /rotateToPoint\(shapeRel2\); rotateAsAxis\(shapeOrder2\.toDouble\(\)\)/);
+  assert.match(kotlin, /particleAlpha = \(shapeOrder3 \+ shapeOrder2\)\.toFloat\(\)/);
+  assert.doesNotMatch(kotlin, /\bval shapeOrder1\b|\bshapeRel0\b/);
 });
 
 test('direct project cards compute rel from the root composition inside preTick', () => {

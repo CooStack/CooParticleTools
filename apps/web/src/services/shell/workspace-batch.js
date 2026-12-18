@@ -1,14 +1,25 @@
 import { parseProjectText } from '../../modules/projects/project-types.js';
+import { modulePackageTrees } from '../../modules/projects/particle-project-tree.js';
 
-export function workspaceProjectFiles(modules) {
+export function workspaceProjectFiles(modules, target) {
   function filesOf(tree) {
-    return tree ? [...tree.files, ...tree.folders.flatMap(filesOf)] : [];
+    const inside = !target || tree.packageName === target.packageName || tree.packageName.startsWith(`${target.packageName}.`);
+    if (!inside && !target.packageName.startsWith(`${tree.packageName}.`)) return [];
+    return [...(inside ? tree.files : []), ...tree.folders.flatMap(filesOf)];
   }
-  return modules.flatMap((module) => filesOf(module.tree));
+  return modules.flatMap((module) => !target || module.path === target.modulePath ? modulePackageTrees(module).flatMap(filesOf) : []);
 }
 
-async function generateKotlin(type, payload, target) {
+async function generateKotlin(type, payload, target, shell, root) {
   switch (type) {
+    case 'animation': {
+      const { assetCatalog, resolveAssets } = await import('../../modules/animation/assets.js');
+      const { animationKotlin } = await import('../../modules/animation/kotlin.js');
+      const catalog = await assetCatalog(shell, null, root);
+      const { sources, errors } = await resolveAssets(payload, catalog, shell, null);
+      if (errors.length) throw new Error(errors.join('\n'));
+      return animationKotlin(payload, sources, target);
+    }
     case 'generator': {
       const { generateEmitterKotlin } = await import('../../modules/generator/codegen.js');
       return generateEmitterKotlin({ ...payload, kotlin: { ...payload.kotlin, className: target.name, packageName: target.packageName } });
@@ -26,7 +37,7 @@ async function generateKotlin(type, payload, target) {
   }
 }
 
-export async function exportWorkspaceBatch(files, shell, generate = generateKotlin) {
+export async function exportWorkspaceBatch(files, shell, { confirmOverwrite, generate = generateKotlin }) {
   const summary = { written: 0, skipped: 0, failures: [], stopped: false };
   let overwriteAll = false;
   for (const { filePath, name } of files) {
@@ -36,20 +47,19 @@ export async function exportWorkspaceBatch(files, shell, generate = generateKotl
       const lookup = await shell.getWorkspaceExportTarget(filePath);
       if (!lookup?.ok || !lookup.target) throw new Error(lookup?.message || '找不到 Kotlin 导出位置。');
       const { type, payload } = parseProjectText(file.text, filePath);
-      const text = await generate(type, payload, lookup.target);
+      const text = await generate(type, payload, lookup.target, shell, file.workspaceRoot);
       let result = await shell.exportWorkspaceKotlin(filePath, text, { overwrite: overwriteAll });
       if (result?.conflict) {
-        const answer = await shell.confirmWorkspaceOverwrite(filePath);
-        if (!answer?.ok) throw new Error(answer?.message || '无法确认覆盖。');
-        if (answer.choice === 'skip') {
+        const choice = await confirmOverwrite(lookup.target.filePath);
+        if (choice === 'skip') {
           summary.skipped++;
           continue;
         }
-        if (answer.choice !== 'once' && answer.choice !== 'all') {
+        if (choice !== 'once' && choice !== 'all') {
           summary.stopped = true;
           break;
         }
-        overwriteAll = answer.choice === 'all';
+        overwriteAll = choice === 'all';
         result = await shell.exportWorkspaceKotlin(filePath, text, { overwrite: true });
       }
       if (!result?.ok) throw new Error(result?.message || 'Kotlin 导出失败。');

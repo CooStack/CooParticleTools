@@ -104,7 +104,8 @@ const base = (process.env.COO_TEST_URL || 'http://127.0.0.1:7597').replace(/\/$/
     await page.getByRole('menuitemcheckbox', { name: '显示合成', exact: true }).click();
     const fold = page.locator('[data-tree-action="fold-card"]').last();
     await fold.click();
-    assert.equal(await page.locator('[data-tree-action="select"]').count(), 0);
+    assert.equal(await fold.getAttribute('aria-expanded'), 'false');
+    assert.equal(await page.locator('[data-tree-action="select"]:not([inert] *)').count(), 0);
     await page.locator('[data-tree-action="fold-card"]').last().click();
     await page.locator('[data-tree-action="select"]').last().click();
     fs.mkdirSync('test-results/composition-tree', { recursive: true });

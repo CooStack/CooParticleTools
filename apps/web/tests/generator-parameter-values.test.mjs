@@ -50,7 +50,7 @@ test('default generator schema and Kotlin output remain byte-stable after normal
 
   assert.equal(project.schemaVersion, 14);
   assert.equal(generateEmitterKotlin(normalizeGeneratorProject(project)), kotlin);
-  assert.equal(sha256(kotlin), '1362eba904390bee201b2f3de79a985fa1f855c1221d85f26759f36299189687');
+  assert.equal(sha256(kotlin), 'bdb551f5f88ad88ecdae8f4ba27f7e0dddcd2ca8b6b3c5ee7106d0e550143fc7');
 });
 
 test('single emission uses the emitter lifecycle instead of a Tick 0 guard', () => {
@@ -187,7 +187,7 @@ test('representative typed bindings keep Kotlin output byte-stable', () => {
     'render.textureSheet': 'textureValue'
   });
 
-  assert.equal(sha256(generateEmitterKotlin(project)), '5933517532621233f792447edfc850f5ce5bbd50c5a679dd4896960920ac7d23');
+  assert.equal(sha256(generateEmitterKotlin(project)), '0b16d7b8f542bcbfde3d57a17199cce1a38798625e90c14ec98d6c01ca31a20f');
 });
 
 test('generator drops unsupported emitter Z scale state and Kotlin output', () => {
@@ -828,7 +828,7 @@ test('generator Kotlin widens Int bindings to Double and preserves other exact t
 
   const kotlin = generateEmitterKotlin(project);
   assert.doesNotMatch(kotlin, /minCount = radiusValue/);
-  assert.match(kotlin, /val rr = \(countValue\)\.toDouble\(\)/);
+  assert.match(kotlin, /\.addBallSolid\(offsetValue, \(countValue\)\.toDouble\(\), data1\.getRandomCount\(\)\)/);
   assert.match(kotlin, /weightSize = scaleValue/);
   assert.match(kotlin, /offsetValue/);
 });

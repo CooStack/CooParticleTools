@@ -594,7 +594,7 @@ export class InlineCodeEditor {
     createMonacoEditor() {
         const monaco = this.monaco;
         ensureMonacoUiFixStyle();
-        const isLight = String(document.body?.dataset?.theme || "").startsWith("light");
+        const isLight = getComputedStyle(document.body).colorScheme === "light";
         const modelUri = monaco.Uri.parse(`inmemory://code-tip-inline/${Date.now()}-${Math.random().toString(16).slice(2)}.js`);
         this.model = monaco.editor.createModel(String(this.textarea.value || ""), "javascript", modelUri);
 

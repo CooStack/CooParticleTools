@@ -1,26 +1,49 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
-import { applyGeneratorExpressionCompletion } from '../modules/generator/expression-runtime.js';
-import { tickVectorTypes, type TickVariable } from '../modules/tick-actions.ts';
+// @ts-expect-error The shared completion helpers are implemented in JavaScript.
+import { applyGeneratorExpressionCompletion, filterGeneratorExpressionCompletions } from '../modules/generator/expression-runtime.js';
+import type { TickVariable } from '../modules/tick-actions.ts';
+import { compileTickExpression, scanTickPlaceholders, tickExpressionMembers, tickMathConstants, tickMathFunctions, type TickExpression } from '../modules/tick-expression.ts';
 
-const props = defineProps<{ modelValue: string; symbols: TickVariable[]; label: string }>();
+const props = defineProps<{ modelValue: string; symbols: TickVariable[]; label: string; placeholder?: string;
+  slotTypes?: Record<number, string | undefined> }>();
 const emit = defineEmits<{ commit: [value: string] }>();
 const id = useId();
 const field = ref<HTMLInputElement>();
 const value = ref(props.modelValue);
 const prefix = ref('');
-const memberOf = ref('');
+const memberType = ref<string>();
+const placeholderToken = ref(false);
 const open = ref(false);
 const active = ref(0);
 const composing = ref(false);
 const placement = ref<Record<string, string>>({});
-const choices = computed(() => {
-  const items = memberOf.value
-    ? tickVectorTypes.includes(props.symbols.find(symbol => symbol.name === memberOf.value)?.type || '')
-      ? ['x', 'y', 'z'].map(name => ({ name, type: props.symbols.find(symbol => symbol.name === memberOf.value)?.type === 'Vector3f' ? 'Float' : 'Double' }))
-      : []
-    : props.symbols;
-  return items.filter(item => item.name.toLowerCase().startsWith(prefix.value.toLowerCase()));
+type Completion = { label: string; type: string; insertText?: string; cursorOffset?: number };
+const choices = computed<Completion[]>(() => {
+  const type = memberType.value;
+  const items: Completion[] = placeholderToken.value
+    ? Array.from(new Set([1, 2, 3, ...Object.keys(props.slotTypes || {}).map(Number)]), slot => ({
+      label: String(slot), type: props.slotTypes?.[slot] || '输入', insertText: String(slot)
+    }))
+    : type !== undefined
+    ? tickExpressionMembers(type).map(label => {
+      if (['x', 'y', 'z', 'size'].includes(label)) return { label, type: label === 'size' ? 'Int' : type === 'Vector3f' ? 'Float' : 'Double' };
+      const component = type === 'Vector3f' ? 'Float' : 'Double';
+      const result = ['length', 'lengthSquared', 'dot', 'distanceTo'].includes(label) ? component
+        : ['get', 'first', 'last'].includes(label) ? type.slice(5, -1) : ['contains', 'isEmpty'].includes(label) ? 'Boolean' : type;
+      const hasArgument = ['dot', 'cross', 'distanceTo', 'get', 'contains', 'append', 'take'].includes(label);
+      return { label, type: result, insertText: `${label}()`, cursorOffset: hasArgument ? label.length + 1 : undefined };
+    })
+    : [
+      ...props.symbols.map(symbol => ({ label: symbol.name, type: symbol.type })),
+      ...Object.keys(tickMathConstants).filter(label => !props.symbols.some(symbol => symbol.name === label))
+        .map(label => ({ label, type: 'Double' })),
+      ...Object.entries(tickMathFunctions).map(([label, count]) => ({
+        label, type: 'Double', insertText: `${label}(${count === 2 ? ', ' : ''})`, cursorOffset: label.length + 1
+      })),
+      ...['Vec3', 'RelativeLocation', 'Vector3f', 'listOf'].map(label => ({ label, type: '()', insertText: `${label}()`, cursorOffset: label.length + 1 }))
+    ];
+  return filterGeneratorExpressionCompletions(items, prefix.value, 24);
 });
 const visible = computed(() => open.value && !!choices.value.length);
 watch(() => props.modelValue, next => {
@@ -46,12 +69,38 @@ function complete(force = false) {
   const input = field.value;
   if (!input || composing.value) return;
   const before = input.value.slice(0, input.selectionStart ?? 0);
-  const member = /([A-Za-z_]\w*)\.([A-Za-z_]\w*)?$/.exec(before);
-  memberOf.value = member?.[1] || '';
-  prefix.value = member ? member[2] || '' : /[A-Za-z_]\w*$/.exec(before)?.[0] || '';
-  open.value = force || !!member || !!prefix.value;
+  const withoutStrings = before.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '');
+  if (/["']/.test(withoutStrings)) {
+    open.value = false;
+    return;
+  }
+  const placeholder = props.slotTypes && /%(?:([1-9]\d?))?$/.exec(before);
+  placeholderToken.value = !!placeholder && scanTickPlaceholders(`${before.slice(0, placeholder.index)}%99`).slots.includes(99);
+  const member = /\.\s*([A-Za-z_]\w*)?$/.exec(before);
+  memberType.value = member ? receiverType(before.slice(0, member.index)) : undefined;
+  prefix.value = placeholderToken.value ? placeholder?.[1] || '' : member ? member[1] || '' : /\b[A-Za-z_]\w*$/.exec(before)?.[0] || '';
+  open.value = force || placeholderToken.value || !!member || !!prefix.value;
   active.value = 0;
   place();
+}
+
+function receiverType(source: string) {
+  const expression = source.trimEnd();
+  const symbols = new Map(props.symbols.map(symbol => [symbol.name, symbol.type]));
+  // Try the shortest complete receiver first, so "threshold + pos." resolves "pos".
+  const slots = new Set(scanTickPlaceholders(expression).slots);
+  const starts = Array.from(expression.matchAll(/%[1-9]\d?(?!\w)|\b[A-Za-z_]\w*|\(/g)).slice(-64).reverse();
+  for (const match of starts) {
+    if (match[0][0] === '%' && !slots.has(Number(match[0].slice(1)))) continue;
+    try {
+      return compileTickExpression(expression.slice(match.index), symbols, undefined, slot => {
+        const type = props.slotTypes?.[slot];
+        if (!type) throw new Error('Unknown input type');
+        return { type, kind: 'variable', name: String(slot), args: [] } satisfies TickExpression;
+      }).type;
+    } catch { /* The receiver may start earlier. */ }
+  }
+  return '';
 }
 
 function input(event: Event) {
@@ -59,10 +108,17 @@ function input(event: Event) {
   complete();
 }
 
-function insert(name: string) {
+function insert(item: Completion) {
   const input = field.value;
   if (!input) return;
-  const next = applyGeneratorExpressionCompletion(value.value, input.selectionStart, input.selectionEnd, { label: name });
+  const trailing = input.value.slice(input.selectionEnd ?? input.value.length);
+  const start = input.selectionStart ?? input.value.length;
+  const end = input.selectionEnd ?? start;
+  const from = start - prefix.value.length;
+  const to = end + (trailing.match(/^\d*/)?.[0].length || 0);
+  const next = placeholderToken.value
+    ? { value: `${input.value.slice(0, from)}${item.label}${input.value.slice(to)}`, selectionStart: from + item.label.length, selectionEnd: from + item.label.length }
+    : applyGeneratorExpressionCompletion(value.value, start, end, /^\w*\s*\(/.test(trailing) ? { label: item.label } : item);
   value.value = next.value;
   open.value = false;
   void nextTick(() => input.setSelectionRange(next.selectionStart, next.selectionEnd));
@@ -74,9 +130,9 @@ function commit() {
 }
 
 function keydown(event: KeyboardEvent) {
-  event.stopPropagation();
+  if (event.key !== 'Escape' || visible.value) event.stopPropagation();
   if (event.isComposing || composing.value) return;
-  if (event.ctrlKey && event.code === 'Space') {
+  if ((event.ctrlKey || event.metaKey) && event.code === 'Space') {
     event.preventDefault();
     complete(true);
   } else if (event.key === 'Escape' && visible.value) {
@@ -90,10 +146,12 @@ function keydown(event: KeyboardEvent) {
   } else if (visible.value && (event.key === 'Enter' || (event.key === 'Tab' && !event.shiftKey))) {
     event.preventDefault();
     const item = choices.value[active.value];
-    if (item) insert(item.name);
+    if (item) insert(item);
   } else if (event.key === 'Enter') {
     event.preventDefault();
     field.value?.blur();
+  } else if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+    void nextTick(() => complete());
   }
 }
 
@@ -109,15 +167,16 @@ onBeforeUnmount(() => {
 
 <template>
   <input ref="field" class="input tick-expression-field nodrag" type="text" :value="value" :aria-label="label"
+    :placeholder="placeholder"
     role="combobox" aria-autocomplete="list" :aria-expanded="visible" :aria-controls="visible ? id : undefined"
     :aria-activedescendant="visible ? `${id}-${active}` : undefined" spellcheck="false" autocomplete="off"
     @input="input" @keydown="keydown" @click="complete()" @blur="commit"
     @compositionstart="composing = true; open = false" @compositionend="composing = false; input($event)" />
   <Teleport to="body">
     <div v-if="visible" :id="id" class="tick-completions" :style="placement" role="listbox" aria-label="表达式补全">
-      <button v-for="(item, index) in choices" :id="`${id}-${index}`" :key="item.name" class="tick-completion" type="button"
+      <button v-for="(item, index) in choices" :id="`${id}-${index}`" :key="item.label" class="tick-completion" type="button"
         role="option" tabindex="-1" :aria-selected="active === index" @pointerenter="active = index"
-        @mousedown.prevent @click="insert(item.name)"><span>{{ item.name }}</span><small>{{ item.type }}</small></button>
+        @mousedown.prevent @click="insert(item)"><span>{{ placeholderToken ? `%${item.label}` : item.insertText || item.label }}</span><small>{{ item.type }}</small></button>
     </div>
   </Teleport>
 </template>

@@ -1,4 +1,5 @@
 import { makeId } from '../../utils/id.js';
+import { DEFAULT_THEME_ID } from '../theme/options.js';
 import { createPointsBuilderBaseProject } from '../pointsbuilder/schema.js';
 
 export const DEFAULT_COMPOSITION_EFFECT_CLASS = 'ControlableEndRodEffect';
@@ -341,7 +342,7 @@ export function createCompositionProject(overrides = {}) {
     settings: {
       previewTicks: 70,
       realtimeCode: true,
-      theme: 'dark-1',
+      theme: DEFAULT_THEME_ID,
       autoplay: true,
       pointSize: 0.08,
       previewCacheWorkerCount: 0,

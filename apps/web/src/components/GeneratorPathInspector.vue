@@ -260,7 +260,7 @@ nav.path-heading { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr
 .anchor-parts { display: flex; gap: 6px; flex-wrap: wrap; }
 .muted, small { color: var(--text-soft); font-size: 12px; }
 p { margin: 0; line-height: 1.5; }
-.path-error { color: var(--danger, #ef8591); white-space: pre-line; }
+.path-error { color: var(--danger-text, var(--danger)); white-space: pre-line; }
 .path-confirm { border-left: 2px solid var(--accent); padding: 8px; display: grid; gap: 8px; }
 .path-presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .path-preset { color: var(--text); background: var(--glass-bg, var(--card)); border: 1px solid var(--line); border-radius: min(8px, var(--radius2, 8px)); display: grid; padding: 6px; text-align: left; min-width: 0; cursor: pointer; }

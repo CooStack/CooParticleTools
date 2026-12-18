@@ -5,6 +5,7 @@ import {
   POINTS_BUILDER_SHARED_STORAGE_KEYS,
   setOptionalStorage,
 } from "./storage-context.ts";
+import { COMPOSITION_BUILDER_RETURN_KEY } from "./io.ts";
 
 window.__PB_STORAGE_PREFIX = "cpb_";
 try {
@@ -52,6 +53,7 @@ initStandaloneOrEmbeddedReturn({
   messageType: "cpb-builder-return",
   defaultReturnPage: "composition_builder.html",
   queryReturnKey: "return",
+  onStorageError: () => window.alert("无法交回 PointsBuilder 草稿。编辑器未关闭，请重试或导出 JSON。"),
   writeStorage(params, storage) {
     const cardId = params.get("card") || "";
     const rawTarget = String(params.get("target") || "").trim();
@@ -63,7 +65,12 @@ initStandaloneOrEmbeddedReturn({
       ? rawTarget
       : "root";
 
-    setOptionalStorage(storage, "cpb_return_card_v1", cardId);
-    setOptionalStorage(storage, "cpb_return_target_v1", target);
+    if (cardId) return setOptionalStorage(storage, COMPOSITION_BUILDER_RETURN_KEY, JSON.stringify({
+      cardId,
+      target,
+      workspaceProject: params.get("workspaceProject") || "",
+      compositionRevision: params.get("compositionRevision") || "",
+      ts: Date.now()
+    }));
   },
 });

@@ -108,7 +108,7 @@ const builderTools = createBuilderTools({
     getKotlinEndMode: () => "builder",
 });
 
-const { evalBuilderWithMeta, emitKotlin: emitPointsBuilderKotlin } = builderTools;
+const { evalBuilderWithMeta, emitKotlinParts } = builderTools;
 
 export function evaluateBuilderState(builderState) {
     const old = builderEvalState;
@@ -124,15 +124,6 @@ export function evaluateBuilderState(builderState) {
     }
 }
 
-export function emitBuilderKotlinFromState(builderState) {
-    const old = builderEvalState;
-    try {
-        builderEvalState = normalizeBuilderState(builderState);
-        return emitPointsBuilderKotlin() || "PointsBuilder()";
-    } catch (err) {
-        console.warn("emit builder kotlin failed:", err);
-        return "PointsBuilder()";
-    } finally {
-        builderEvalState = old;
-    }
+export function emitBuilderKotlinPartsFromState(builderState, options = {}) {
+    return emitKotlinParts(normalizeBuilderState(builderState), options);
 }

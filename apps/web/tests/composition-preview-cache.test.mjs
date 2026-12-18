@@ -5,6 +5,11 @@ import test from 'node:test';
 import { createExpressionRuntime } from '../src/modules/composition/editor/expression_runtime.ts';
 import { computeAngleAnimatorAngle } from '../src/modules/composition/editor/preview_angle_animator.ts';
 import { translatedPoint } from '../src/modules/composition/editor/translation.ts';
+import { compileTickActions, runTickActions } from '../src/modules/tick-actions.ts';
+import { compileShapeTickActions } from '../src/modules/composition/editor/shape_tick_flow.ts';
+import { installUtilsGlobal } from '../src/modules/editor-host/utils-global.ts';
+import { trackPreviewRandom, withPreviewRandom } from '../src/modules/preview/random-context.js';
+import { Quaternion, Vector3 } from 'three';
 
 const sourceUrl = new URL(
   '../src/modules/composition/editor/preview_runtime_mixin.ts',
@@ -22,7 +27,7 @@ const projectInspectorSource = readFileSync(
 const executableSource = stripTypeScriptTypes(source)
   .replace(
     /^import\s+\*\s+as\s+THREE[^\n]*\n/m,
-    'const THREE = { BufferAttribute: class BufferAttribute { constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.needsUpdate = false; } } };\n'
+    'const THREE = { Quaternion, Vector3, BufferAttribute: class BufferAttribute { constructor(array, itemSize) { this.array = array; this.itemSize = itemSize; this.needsUpdate = false; } } };\n'
   )
   .replace(/^import\s+\{[\s\S]*?\}\s+from\s+"[^"]+";\r?\n/gm, '')
   .replaceAll('import.meta.url', '"file:///preview_runtime_mixin.js"')
@@ -30,8 +35,14 @@ const executableSource = stripTypeScriptTypes(source)
 const installPreviewRuntimeMethods = new Function(
   'computeAngleAnimatorAngle',
   'translatedPoint',
+  'compileTickActions',
+  'runTickActions',
+  'compileShapeTickActions',
+  'trackPreviewRandom',
+  'Quaternion',
+  'Vector3',
   `${executableSource}\nreturn installPreviewRuntimeMethods;`
-)(computeAngleAnimatorAngle, translatedPoint);
+)(computeAngleAnimatorAngle, translatedPoint, compileTickActions, runTickActions, compileShapeTickActions, trackPreviewRandom, Quaternion, Vector3);
 
 class PreviewHarness {}
 
@@ -125,6 +136,20 @@ function createHarness(pointCount) {
   });
   return app;
 }
+
+test('render frames between tick samples blend geometry without moving a newly visible leaf or editing the cache', () => {
+  const app = createHarness(2);
+  const start = {pointCount:2, positions:[2,0,0,0,0,0], sizes:[1,0], visibleMask:[1,0]};
+  const end = {pointCount:2, positions:[6,0,0,9,0,0], sizes:[3,4], visibleMask:[1,1]};
+  const position = {array: Float32Array.from(end.positions)}, aSize = {array: Float32Array.from(end.sizes)};
+  app.pointsGeom = {getAttribute:key=>({position,aSize})[key]};
+  for (const t of [0,.25,.5,.75,1]) {
+    app.blendPreviewGeometry(start,end,t);
+    assert.deepEqual([...position.array],[2+4*t,0,0,9,0,0]);
+    assert.deepEqual([...aSize.array],[1+2*t,4]);
+  }
+  assert.deepEqual(start.sizes,[1,0]);assert.deepEqual(end.sizes,[3,4]);
+});
 
 function createVisualHarness(card, stateOverrides = {}) {
   const app = new PreviewHarness();
@@ -1332,6 +1357,46 @@ test('Sequenced preview keeps root angle-offset order aligned with generated rep
   assert.equal(app.previewRootVirtualTotal, 6);
 });
 
+test('Composition replay refreshes unseeded root and nested PointsBuilder shapes only', () => {
+  const replayPreviewSource = mainSource.slice(
+    mainSource.indexOf('    replayPreview() {'),
+    mainSource.indexOf('    jumpPreviewToPreFade() {')
+  );
+  const replayPreview = new Function(`return ({ ${replayPreviewSource} }).replayPreview;`)();
+  const utils = installUtilsGlobal();
+  for (const nested of [false, true]) {
+    for (const seed of [null, 0]) {
+      const app = createSequencedRebuildHarness();
+      const card = app.state.cards[nested ? 1 : 0];
+      if (nested) {
+        card.bindMode = 'point';
+        card.point = U.v();
+      }
+      let evaluations = 0;
+      const lightning = () => {
+        evaluations += 1;
+        return utils.getLightningNodesEffectAttenuation(U.v(), U.v(6, 2, 0), 3, 1.2, 0.8, seed);
+      };
+      if (nested) {
+        app.buildShapeLocalTuplesForPreview = () => lightning().map((sum) => ({ sum, levels: [] }));
+      } else {
+        const original = app.evaluateBuilderPoints;
+        app.evaluateBuilderPoints = (state) => state === card.builderState ? { points: lightning() } : original(state);
+      }
+      withPreviewRandom(123, () => app.rebuildPreview());
+      const first = app.previewBasePoints;
+      withPreviewRandom(456, () => replayPreview.call(app));
+      if (seed === null) {
+        assert.equal(evaluations, 2);
+        assert.notDeepEqual(app.previewBasePoints, first);
+      } else {
+        assert.equal(evaluations, 1);
+        assert.strictEqual(app.previewBasePoints, first);
+      }
+    }
+  }
+});
+
 test('preview rebuild requests coalesce and freeze lifecycle timing while queued', (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let now = 500;
@@ -1862,7 +1927,7 @@ test('GPU nested angle-offset keeps child repeats aligned after replay', () => {
   assert.deepEqual(Array.from(attributes.aGpuTransformVector.array), firstPass);
 });
 
-test('GPU root order expressions keep per-point rotation semantics', () => {
+test('GPU root order expressions distinguish sequenced project entries', () => {
   const { card, leaf } = createGpuShapeCard({}, {
     shapeDisplayActions: [{
       type: 'expression',
@@ -1870,6 +1935,10 @@ test('GPU root order expressions keep per-point rotation semantics', () => {
     }]
   });
   const { app, attributes } = prepareGpuParticlePathHarness(card, leaf);
+  app.state.compositionType = 'sequenced';
+  app.state.compositionAnimates = [{ count: 2, condition: 'true' }];
+  app.previewRootVirtualIndex = [0, 1];
+  app.previewRootVirtualTotal = 2;
   app.previewBasePoints = [U.v(0, 1, 0), U.v(0, 1, 0)];
   app.previewOwners = [card.id, card.id];
   app.previewBirthOffsets = [0, 0];
@@ -1992,6 +2061,15 @@ test('GPU preview keeps project scale on a uniform transform instead of rebuildi
   assert.ok(Math.abs(app._pointsShaderRef.uniforms.uGpuPreviewGlobalTransform.value.elements[0] - 1.25) < 1e-6);
   assert.ok(Math.abs(app._pointsShaderRef.uniforms.uGpuPreviewGlobalTransform.value.elements[5] - 1.25) < 1e-6);
   assert.ok(Math.abs(app._pointsShaderRef.uniforms.uGpuPreviewGlobalTransform.value.elements[10] - 1.25) < 1e-6);
+});
+
+test('disable reverses partial scale growth at the helper rate, not over the retention window', () => {
+  const app = createHarness(1);
+  const cfg = {type: 'linear', min: 0, max: 1, tick: 10, reversedOnDisable: true};
+  const cycle = {play: 3, fade: 20};
+  assert.equal(app.resolveScaleFactor(cfg, 3, cycle), 0.3);
+  assert.equal(app.resolveScaleFactor(cfg, 4, cycle), 0.2);
+  assert.equal(app.resolveScaleFactor(cfg, 6, cycle), 0);
 });
 
 test('GPU preview applies manual project scale helper state to the global transform', () => {
@@ -2378,6 +2456,187 @@ test('CParticle teleportTo updates preview position and keeps later controller s
   assert.equal(visual.alpha, 0.4);
 });
 
+test('nested preview binds supplier offsets and sequence orders from the actual branch', () => {
+  const script = 'setSize(shapeRel1.x + shapeRel2.x + shapeOrder2 + order - rel.x);';
+  const leaf = {
+    id: 'leaf', type: 'single', bindMode: 'builder',
+    controllerActions: [{ type: 'tick_js', script }],
+    builderState: { points: [U.v(1, 0, 0), U.v(2, 0, 0)] }
+  };
+  const node = (id, type, x, children) => ({ id, type, bindMode: 'point', point: U.v(x, 0, 0), children });
+  const { card } = createGpuShapeCard({}, { shapeChildren: [
+    node('ordinary', 'particle_shape', 3, [{ ...leaf, id: 'ordinary-leaf' }]),
+    node('sequenced', 'sequenced_shape', 7, [node('first', 'single', 0), leaf])
+  ] });
+  const app = createVisualHarness(card, { compositionType: 'particle' });
+  app.evaluateBuilderPoints = state => state;
+  app.resolvePreviewAngleOffsetConfig = source => source === leaf ? { count: 2 } : null;
+  const tuples = app.buildShapeLocalTuplesForPreview(card);
+  app.previewLevelBases = tuples.map(tuple => tuple.levels.map(level => level.vec));
+  app.previewLevelMetas = tuples.map(tuple => tuple.levels);
+
+  assert.deepEqual(app.getShapeScopeInfoByRuntimeLevel(card, 2, [0, 0]).sequencedDepths, []);
+  assert.deepEqual(app.getShapeScopeInfoByRuntimeLevel(card, 2, [1, 1]).sequencedDepths, [2]);
+  assert.deepEqual(tuples.filter(tuple => tuple.visualSource === leaf).map(tuple => tuple.levels[1].order), [1, 3, 2, 4]);
+  const index = tuples.findIndex(tuple => tuple.visualSource === leaf && tuple.levels[1].order === 3);
+  const position = U.v(11, 0, 0);
+  const vars = {};
+  app.applyPreviewNestedScope(vars, app.resolvePreviewNestedScope(index, 2, position));
+  assert.deepEqual(Object.keys(vars).sort(), ['order', 'rel', 'shapeOrder2', 'shapeRel1', 'shapeRel2']);
+  assert.equal(vars.shapeRel1.x, 7);
+  assert.equal(vars.shapeRel2.x, 1);
+  assert.equal(vars.rel.x, -11);
+  assert.equal(vars.order, 3);
+  assert.equal(app.compilePreviewControllerScript(app.makePreviewControllerScriptCompileKey(leaf.id, 0), script).ok, true);
+  assert.equal(app.resolveCardPreviewVisual(card.id, { visualSource: leaf, position, previewPointIndex: index }).size, 25);
+  const rotation = app.buildPreviewRuntimeActions(1, [{
+    type: 'rotateAsAxis', angleMode: 'expr', angleExpr: 'shapeOrder2 * Math.PI / 6'
+  }], { scope: 'shape_level_display', scopeLevel: 2 });
+  assert.equal(app.isPreviewActionsPointDependent(rotation), true);
+  const rotated = app.applyRuntimeActionsToPoint(U.v(1, 0, 0), rotation, 1, 1, index, U.v(0, 1, 0), {
+    shapeScope: app.resolvePreviewNestedScope(index, 2, position)
+  });
+  assert.ok(Math.abs(rotated.x) < 1e-6 && Math.abs(Math.abs(rotated.z) - 1) < 1e-6, JSON.stringify(rotated));
+
+  app.state.compositionType = 'sequenced';
+  app.previewRootVirtualIndex = [9];
+  assert.equal(app.resolvePreviewNestedScope(0, 2, position).order, 9);
+});
+
+test('nested display flow rotates relative to each receiver only once per tick', () => {
+  const actions = [{ kind: 'composeRotate', expressions: { angle: 'shapeOrder2 * 90 + rel.x - shapeRel1.x' } }];
+  const node = { id: 'nested', type: 'particle_shape', tickActions: actions };
+  const sequence = { id: 'sequence', type: 'sequenced_shape', children: [node] };
+  const { card } = createGpuShapeCard({}, { shapeChildren: [{ id: 'first', type: 'single' }, sequence] });
+  const app = createVisualHarness(card);
+  const axis = U.v(0, 1, 0);
+  app.previewRootVirtualIndex = [0, 0, 1];
+  app.previewLevelMetas = [
+    [{ node: sequence }, { node, order: 1 }],
+    [{ node: sequence }, { node, order: 1 }],
+    [{ node: sequence }, { node, order: 2 }]
+  ];
+  app.previewLevelRefs = [[0, 0], [0, 0], [0, 1]];
+  app.previewLevelOffsetRefs = [[0, 0], [0, 0], [0, 0]];
+  app.previewLevelBases = Array.from({ length: 3 }, () => [U.v(2, 0, 0), U.v(0, 0, 0)]);
+  const runtime = { scopeLevel: 2, axis, tickActions: app.getPreviewShapeTickProgram(card, actions, [1, 0]) };
+  assert.equal(runtime.tickActions.length, 1);
+  const rootVars = {};
+  const apply = (pointIndex, tick) =>
+    app.applyPreviewShapeTickTransform(U.v(1, 0, 0), runtime, U.v(-2, 0, 0), pointIndex, tick, rootVars, axis);
+  const near = (point, x, z) => assert.ok(Math.abs(point.x - x) < 1e-6 && Math.abs(point.z - z) < 1e-6, JSON.stringify(point));
+  near(apply(0, 1), 0, -1);
+  near(apply(1, 1), 0, -1);
+  near(apply(2, 1), -1, 0);
+  near(apply(0, 2), -1, 0);
+  near(apply(0, 1), 0, -1);
+  assert.deepEqual(rootVars, {});
+});
+
+test('child display flow interpolates between committed tick positions and resets on replay', () => {
+  const { card } = createGpuShapeCard({}, {
+    shapeTickActions: [{ kind: 'composeRotate', expressions: { angle: '90' } }]
+  });
+  const app = createVisualHarness(card);
+  const axis = U.v(0, 1, 0);
+  const runtime = { scopeLevel: 0, axis, tickActions: app.getPreviewShapeTickProgram(card, card.shapeTickActions, []) };
+  const apply = (tick) =>
+    app.applyPreviewShapeTickTransform(U.v(2, 1, 0), runtime, U.v(0, 0, 0), 0, tick, {}, axis);
+  const near = (point, x, z) => {
+    assert.ok(Math.abs(point.x - x) < 1e-6 && Math.abs(point.z - z) < 1e-6, JSON.stringify(point));
+    assert.ok(Math.abs(point.y - 1) < 1e-6, JSON.stringify(point));
+  };
+
+  near(apply(0), 2, 0);
+  near(apply(0.5), 1, -1);
+  near(apply(0.75), 0.5, -1.5);
+  near(apply(1), 0, -2);
+  near(apply(1.5), -1, -1);
+  near(apply(2), -2, 0);
+  near(apply(0), 2, 0);
+  near(apply(0.5), 1, -1);
+});
+
+test('nested display flow interpolates the rendered position around its own center', () => {
+  const { card, leaf } = createGpuShapeCard({ bindMode: 'point', point: U.v(2, 1, 0) });
+  card.shapeChildren = [{
+    id: 'nested-rotation',
+    type: 'particle_shape',
+    bindMode: 'point',
+    point: U.v(3, 0, 0),
+    useCParticle: true,
+    tickActions: [
+      { id: 'entry', kind: 'entry', next: 'rotate' },
+      { id: 'rotate', kind: 'composeRotate', expressions: { angle: '90' }, next: 'stop' },
+      { id: 'stop', kind: 'end' }
+    ],
+    children: [leaf]
+  }];
+  const { app } = prepareGpuParticlePathHarness(card, leaf);
+  const [tuple] = app.buildShapeLocalTuplesForPreview(card);
+  app.previewBasePoints = [U.v(15, 1, 0)];
+  app.previewPoints = [U.v(15, 1, 0)];
+  app.previewAnchorBase = [U.v(10, 0, 0)];
+  app.previewLocalBase = [tuple.sum];
+  app.previewUseLocalOps = [true];
+  app.previewLevelBases = [tuple.levels.map(level => level.vec)];
+  app.previewLevelRefs = [tuple.levels.map(level => level.ref)];
+  app.previewLevelOffsetRefs = [tuple.levels.map(level => level.offsetIndex)];
+  app.previewLevelMetas = [tuple.levels];
+  const cycleCfg = { appear: 0, live: 4, fade: 0, play: 4, total: 4 };
+
+  assert.equal(app.canUsePreviewGpuParticlePath(), false);
+  const frame = app.computePreviewFrame({ elapsedTick: 0.5, cycleCfg });
+  assert.equal(frame.visible, 1);
+  assert.deepEqual(Array.from(frame.positions), [14, 1, -1]);
+});
+
+test('child display flow catches up using project variables from the corresponding ticks', () => {
+  const { card } = createGpuShapeCard({}, {
+    shapeTickActions: [{ kind: 'composeRotate', expressions: { angle: 'spin' } }]
+  });
+  const vars = [{ name: 'spin', type: 'Double', value: '0.0', mutable: true }];
+  const app = createVisualHarness(card, { globalVars: vars });
+  app.resolveCompositionAxisDirection = () => U.v(0, 1, 0);
+  const axis = app.resolveCompositionAxisDirection();
+  const globalActions = [];
+  globalActions.__tickActions = compileTickActions([{ kind: 'add', target: 'spin', amount: 30 }], vars).actions;
+  const scope = { cycleCfg: { play: 10 }, tickStep: 2, actions: globalActions };
+  const runtime = { scopeLevel: 0, axis, tickActions: app.getPreviewShapeTickProgram(card, card.shapeTickActions, []) };
+  const point = app.applyPreviewShapeTickTransform(U.v(1, 0, 0), runtime, U.v(0, 0, 0), 0, 2.5, { spin: 90 }, axis, scope);
+  assert.ok(Math.abs(point.x + 0.5) < 1e-6 && Math.abs(point.z + 0.5) < 1e-6, JSON.stringify(point));
+});
+
+test('project display flow interpolates preview frames without advancing variables on subframes', () => {
+  const { card, leaf } = createGpuShapeCard();
+  const { app } = prepareGpuParticlePathHarness(card, leaf);
+  app.state.globalVars = [{ name: 'spin', type: 'Double', value: '0.0', mutable: true }];
+  app.state.tickActions = [
+    { kind: 'add', target: 'spin', amount: 90 },
+    { kind: 'composeRotate', until: 0, expressions: { angle: 'spin' } }
+  ];
+  app.resolveCompositionAxisDirection = () => U.v(0, 1, 0);
+  app.previewBasePoints = [U.v(2, 1, 0)];
+  app.previewAnchorBase = app.previewBasePoints;
+  app.previewUseLocalOps = [false];
+  app.previewPoints = [U.v(2, 1, 0)];
+  const cycleCfg = { appear: 0, live: 4, fade: 0, play: 4, total: 4 };
+  const near = (elapsedTick, x, z, spin) => {
+    const frame = app.computePreviewFrame({ elapsedTick, cycleCfg });
+    assert.equal(frame.visible, 1);
+    assert.equal(frame.runtimeGlobals.spin, spin);
+    assert.ok(Math.abs(frame.positions[0] - x) < 1e-6
+      && Math.abs(frame.positions[1] - 1) < 1e-6
+      && Math.abs(frame.positions[2] - z) < 1e-6, JSON.stringify(Array.from(frame.positions)));
+  };
+
+  near(0.5, 1, -1, 90);
+  near(0.75, 0.5, -1.5, 90);
+  near(1, 0, -2, 180);
+  near(1.5, 0, -2, 180);
+  near(4.5, 1, -1, 90);
+});
+
 test('manual CParticle alpha transition advances without restarting on repeated play calls', () => {
   const { card } = createGpuShapeCard();
   const app = createVisualHarness(card, {
@@ -2562,8 +2821,8 @@ test('GPU random birth age keeps its initial texture frame static', () => {
     Math.random = originalRandom;
   }
   assert.equal(app.previewGpuHasLifecycleData, false);
-  assert.deepEqual(Array.from(app.previewGpuLifecycleFlags), [0]);
   assert.equal(app.configurePreviewGpuParticlePath(), true);
+  assert.deepEqual(Array.from(app.previewGpuLifecycleFlags), [0]);
   assert.deepEqual(Array.from(attributes.aGpuLifecycle.array), [50, -100]);
   assert.match(mainSource, /float textureProgress = clamp\(lifecycleAge \/ lifecycleLifetime, 0\.0, 1\.0\);/);
   assert.doesNotMatch(mainSource, /textureProgress = clamp\(previewAge \/ max\(uGpuPreviewCycleTicks, 1\.0\)/);

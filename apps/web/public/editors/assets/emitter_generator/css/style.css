@@ -355,20 +355,15 @@
         transform: translateY(1px);
       }
       .btn.primary {
-        border-color: color-mix(in srgb, var(--accent) 52%, #b49363 48%);
-        background:
-          linear-gradient(
-            135deg,
-            color-mix(in srgb, var(--accent) 72%, white 8%),
-            color-mix(in srgb, #b49363 78%, var(--accent) 22%)
-          );
-        color: #171513;
-        box-shadow: 0 16px 32px color-mix(in srgb, #b49363 18%, transparent);
+        border-color: var(--focus-color, var(--accent));
+        background: var(--selection-fill, var(--btn-bg-hover));
+        color: var(--accent-text, var(--text));
         font-weight: 700;
       }
       .btn.danger {
-        border-color: color-mix(in srgb, var(--danger) 55%, var(--line2));
-        background: color-mix(in srgb, var(--danger) 16%, var(--btn-bg));
+        border-color: var(--danger-border, var(--danger));
+        background: var(--danger-wash, var(--btn-bg));
+        color: var(--danger-text, var(--text));
       }
       .smallBtn {
         padding: 8px 10px;
@@ -499,21 +494,63 @@
         margin-top: 6px;
         color: color-mix(in srgb, var(--accent2) 70%, var(--text));
       }
+      .panel.left {
+        container: emitter-settings / inline-size;
+      }
+      .emitter-preview-rate {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) clamp(88px, 36%, 144px);
+        align-items: center;
+        gap: var(--control-gap, 8px);
+        padding: var(--island-gap, 12px) 14px;
+        border-bottom: 1px solid var(--line);
+      }
+      .emitter-preview-rate > label,
+      .panel .field > label:first-child {
+        color: var(--text-soft, var(--text));
+        font-weight: 500;
+        line-height: 1.45;
+        overflow-wrap: anywhere;
+      }
+      .panel .field {
+        min-width: 0;
+      }
+      .panel .field :is(input[type="text"], input[type="number"], .cp-select-trigger) {
+        box-sizing: border-box;
+        height: var(--editor-field-height, 34px);
+        padding-block: 0;
+        padding-inline-start: var(--editor-field-inset, 10px);
+        border: 1px solid var(--line2);
+        border-radius: var(--radius3, var(--radius2));
+      }
+      .panel .field :is(input[type="text"], input[type="number"], .cp-select-trigger):focus {
+        border-color: var(--focus-color, var(--accent));
+      }
       .grid1,
       .grid2,
       .grid3 {
         display: grid;
-        gap: 10px;
-        padding: 0 14px 10px 14px;
+        gap: var(--island-gap, 12px);
+        padding: 0 14px var(--island-gap, 12px);
       }
       .grid1 {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
       }
       .grid2 {
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
       }
       .grid3 {
-        grid-template-columns: 1fr 1fr 1fr;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+      @container emitter-settings (max-width: 340px) {
+        #cfgPageKotlin > :is(.grid2, .grid3) {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+      @container emitter-settings (max-width: 240px) {
+        .emitter-preview-rate {
+          grid-template-columns: minmax(0, 1fr);
+        }
       }
       .field label {
         display: block;
@@ -888,15 +925,9 @@
         transition: border-color 0.12s ease, background 0.12s ease;
       }
       .kotlin-tab.active {
-        border-color: color-mix(in srgb, var(--accent) 52%, #b49363 48%);
-        background:
-          linear-gradient(
-            135deg,
-            color-mix(in srgb, var(--accent) 72%, white 8%),
-            color-mix(in srgb, #b49363 78%, var(--accent) 22%)
-          );
-        color: #171513;
-        box-shadow: 0 16px 32px color-mix(in srgb, #b49363 18%, transparent);
+        border-color: var(--focus-color, var(--accent));
+        background: var(--selection-fill, var(--btn-bg-hover));
+        color: var(--accent-text, var(--text));
         font-weight: 700;
       }
       .config-tab {
@@ -911,21 +942,14 @@
         transition: border-color 0.12s ease, background 0.12s ease;
       }
       .config-tab.active {
-        border-color: color-mix(in srgb, var(--accent) 52%, #b49363 48%);
-        background:
-          linear-gradient(
-            135deg,
-            color-mix(in srgb, var(--accent) 72%, white 8%),
-            color-mix(in srgb, #b49363 78%, var(--accent) 22%)
-          );
-        color: #171513;
-        box-shadow: 0 16px 32px color-mix(in srgb, #b49363 18%, transparent);
+        border-color: var(--focus-color, var(--accent));
+        background: var(--selection-fill, var(--btn-bg-hover));
+        color: var(--accent-text, var(--text));
         font-weight: 700;
       }
-      body[data-theme^="light"] .btn.primary,
-      body[data-theme^="light"] .kotlin-tab.active,
-      body[data-theme^="light"] .config-tab.active {
-        color: #1f2833;
+      :is(.btn, .kotlin-tab, .config-tab):focus-visible {
+        outline: 2px solid var(--focus-color, var(--accent));
+        outline-offset: 2px;
       }
       .cfg-page {
         display: none;
@@ -1846,10 +1870,10 @@
         margin-top: 4px;
       }
       .tick-expression-compile-state.ok {
-        color: #68d391;
+        color: var(--ok, var(--code-str, var(--text)));
       }
       .tick-expression-compile-state.error {
-        color: var(--danger);
+        color: var(--danger-text, var(--text));
       }
       .editor-field {
         gap: 8px;
@@ -1885,9 +1909,9 @@
       }
       .editor-error {
         padding: 5px 10px;
-        border-bottom: 1px solid color-mix(in srgb, var(--danger) 42%, var(--line));
-        background: color-mix(in srgb, var(--danger) 12%, var(--panel));
-        color: color-mix(in srgb, #ffd0d0 78%, white);
+        border-bottom: 1px solid var(--danger-border, var(--line2));
+        background: var(--danger-wash, var(--panel));
+        color: var(--danger-text, var(--text));
         font-size: 11px;
         line-height: 1.3;
       }
@@ -2111,7 +2135,6 @@
       }
       .tok-comment { color: #7d8aa5; }
       .tok-string { color: #8fe3c0; }
-      .tok-num { color: #9ac6ff; }
       .tok-key { color: #ffc37a; }
       .tok-builtin { color: #90e1ff; }
       .tok-id { color: var(--text); }
@@ -2451,7 +2474,7 @@
       .calcExprError {
         display: none;
         margin-top: 4px;
-        color: var(--danger);
+        color: var(--danger-text, var(--text));
       }
       .filter-wrap {
         position: relative;
@@ -2504,7 +2527,8 @@
         color: var(--text);
       }
       .filter-menu .input::placeholder {
-        color: color-mix(in srgb, var(--muted) 65%, transparent);
+        color: var(--muted);
+        opacity: 1;
       }
       .filter-menu .input:focus {
         outline: none;
@@ -2798,10 +2822,12 @@
         border-color: color-mix(in srgb, var(--accent) 40%, var(--line2));
       }
       .toast.success {
-        border-color: color-mix(in srgb, #35c759 55%, var(--line2));
+        border-color: var(--ok, var(--line2));
+        color: var(--ok, var(--text));
       }
       .toast.error {
-        border-color: color-mix(in srgb, #ff6b6b 60%, var(--line2));
+        border-color: var(--danger-border, var(--danger));
+        color: var(--danger-text, var(--text));
       }
       body.fullscreen-lock {
         overflow: hidden;
@@ -2864,8 +2890,7 @@
       }
 /* ---------- New: history/import/export/reset + modal ---------- */
 .top-actions .sep { margin: 0 10px; }
-.btn.danger { border-color: color-mix(in srgb, var(--danger) 70%, transparent); }
-.btn.danger:hover { background: color-mix(in srgb, var(--danger) 20%, var(--btn-bg-hover)); }
+.btn.danger:hover:not(:disabled) { background: var(--danger-wash-hover, var(--btn-bg-hover)); }
 
 .hidden {
   display: none !important;

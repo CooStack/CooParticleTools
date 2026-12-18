@@ -1,0 +1,1692 @@
+{
+  "tool": "composition",
+  "schemaVersion": 1,
+  "projectName": "EarthSeal",
+  "packageName": "effects.storm",
+  "mapping": "mojmap",
+  "compositionType": "particle",
+  "cards": [
+    {
+      "id": "rim",
+      "name": "双环",
+      "bindMode": "builder",
+      "dataType": "single",
+      "singleEffectClass": "ControlableWhiteAshEffect",
+      "builderState": {
+        "root": {
+          "id": "root",
+          "kind": "ROOT",
+          "children": [
+            {
+              "id": "n1",
+              "kind": "add_circle",
+              "label": "环线",
+              "params": {
+                "r": 1.28,
+                "count": 176,
+                "ox": 0,
+                "oy": 0,
+                "oz": 0
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n2",
+              "kind": "add_circle",
+              "label": "环线",
+              "params": {
+                "r": 1.0624,
+                "count": 148,
+                "ox": 0,
+                "oy": 0,
+                "oz": 0
+              },
+              "children": [],
+              "terms": []
+            }
+          ]
+        },
+        "guides": []
+      },
+      "particleInit": [
+        {
+          "target": "color",
+          "expr": "Vector3f(0.64f, 0.92f, 1f)",
+          "id": "edf04ffc6962d81a",
+          "exprPreset": "",
+          "codegenExpr": "",
+          "codegenExprPreset": ""
+        },
+        {
+          "target": "size",
+          "expr": "0.08",
+          "id": "f89c0129ca0131a2",
+          "exprPreset": "",
+          "codegenExpr": "",
+          "codegenExprPreset": ""
+        }
+      ],
+      "folded": false,
+      "previewVisible": true,
+      "previewSolo": false,
+      "sectionCollapse": {
+        "base": false,
+        "source": false,
+        "single_particle_init": false,
+        "single_controller_init": false,
+        "shape_base": false,
+        "shape_child_params": false,
+        "shape_axis": false,
+        "shape_display": false,
+        "shape_scale": false,
+        "shape_controller": false,
+        "growth": false
+      },
+      "translation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "point": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "builderKotlinOverride": "",
+      "particleBackend": "single",
+      "globalCParticleAuto": false,
+      "useCParticle": false,
+      "singleUseTexture": true,
+      "cparticleRenderLayer": "ADDITION_BLEND_TRANSLUCENT",
+      "randomAgePreTick": false,
+      "cparticleAlpha": {
+        "fadeIn": {
+          "enabled": false,
+          "durationTicks": 10,
+          "fromAlpha": 0,
+          "toAlpha": 1
+        },
+        "fadeOut": {
+          "enabled": false,
+          "durationTicks": 10,
+          "fromAlpha": 1,
+          "toAlpha": 0
+        }
+      },
+      "controllerVars": [],
+      "controllerActions": [],
+      "controllerTickScript": "",
+      "controllerInitScript": "",
+      "rotateToWithAngle": false,
+      "rotateToUsePreset": false,
+      "rotateToPreset": "RelativeLocation.yAxis()",
+      "rotateToExpr": "RelativeLocation.yAxis()",
+      "rotateToManualCtor": "RelativeLocation",
+      "rotateToManualX": 0,
+      "rotateToManualY": 1,
+      "rotateToManualZ": 0,
+      "rotateAngleMode": "numeric",
+      "rotateAngleValue": 0.05,
+      "rotateAngleUnit": "rad",
+      "rotateAngleExpr": "speed / 180 * PI",
+      "rotateAnglePreset": "speed / 180 * PI",
+      "angleOffsetEnabled": false,
+      "angleOffsetCount": 1,
+      "angleOffsetGlowTick": 20,
+      "angleOffsetEase": "outCubic",
+      "angleOffsetEaseOvershoot": 1.70158,
+      "angleOffsetEasePeriod": 2.0943951023931953,
+      "angleOffsetEaseDecay": 10,
+      "angleOffsetEaseShift": 0.75,
+      "angleOffsetEaseN1": 7.5625,
+      "angleOffsetEaseD1": 2.75,
+      "angleOffsetEaseBezierStartX": 0.17106,
+      "angleOffsetEaseBezierStartY": 0.49026,
+      "angleOffsetEaseBezierEndX": -0.771523,
+      "angleOffsetEaseBezierEndY": -0.116883,
+      "angleOffsetReverseOnDisable": false,
+      "angleOffsetAngleMode": "numeric",
+      "angleOffsetAngleValue": 360,
+      "angleOffsetAngleUnit": "deg",
+      "angleOffsetAngleExpr": "PI * 2",
+      "angleOffsetAnglePreset": "PI * 2",
+      "growthAnimates": [],
+      "sequencedAnimates": [],
+      "shapeAxisPreset": "RelativeLocation.yAxis()",
+      "shapeAxisExpr": "RelativeLocation.yAxis()",
+      "shapeAxisManualCtor": "RelativeLocation",
+      "shapeAxisManualX": 0,
+      "shapeAxisManualY": 1,
+      "shapeAxisManualZ": 0,
+      "shapeDisplayActions": [],
+      "shapeTickActions": [],
+      "shapeScale": {
+        "type": "none",
+        "runMode": "auto",
+        "min": 0.01,
+        "max": 1,
+        "tick": 18,
+        "c1x": 0.17106,
+        "c1y": 0.49026,
+        "c1z": 0,
+        "c2x": -0.771523,
+        "c2y": -0.116883,
+        "c2z": 0,
+        "reversedOnDisable": false
+      },
+      "shapeChildren": [],
+      "viewPath": []
+    },
+    {
+      "id": "ink",
+      "name": "符文",
+      "bindMode": "builder",
+      "dataType": "single",
+      "singleEffectClass": "ControlableWhiteAshEffect",
+      "builderState": {
+        "root": {
+          "id": "root",
+          "kind": "ROOT",
+          "children": [
+            {
+              "id": "n3",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 1.03906,
+                "sy": 0,
+                "sz": -0.22147,
+                "ex": 0.512,
+                "ey": 0,
+                "ez": 0,
+                "count": 20
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n4",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.512,
+                "sy": 0,
+                "sz": 0,
+                "ex": 1.03906,
+                "ey": 0,
+                "ez": 0.22147,
+                "count": 20
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n9",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.832,
+                "sy": 0,
+                "sz": 0,
+                "ex": 0.93103,
+                "ey": 0,
+                "ez": -0.07933,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n10",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.93103,
+                "sy": 0,
+                "sz": -0.07933,
+                "ex": 1.0496,
+                "ey": 0,
+                "ez": 0,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n11",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 1.0496,
+                "sy": 0,
+                "sz": 0,
+                "ex": 0.93103,
+                "ey": 0,
+                "ez": 0.07933,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n12",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.93103,
+                "sy": 0,
+                "sz": 0.07933,
+                "ex": 0.832,
+                "ey": 0,
+                "ez": 0,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n13",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.71133,
+                "sy": 0,
+                "sz": 0.78912,
+                "ex": 0.256,
+                "ey": 0,
+                "ez": 0.44341,
+                "count": 20
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n14",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.256,
+                "sy": 0,
+                "sz": 0.44341,
+                "ex": 0.32773,
+                "ey": 0,
+                "ez": 1.01059,
+                "count": 20
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n19",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.416,
+                "sy": 0,
+                "sz": 0.72053,
+                "ex": 0.53421,
+                "ey": 0,
+                "ez": 0.76663,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n20",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.53421,
+                "sy": 0,
+                "sz": 0.76663,
+                "ex": 0.5248,
+                "ey": 0,
+                "ez": 0.90898,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n21",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.5248,
+                "sy": 0,
+                "sz": 0.90898,
+                "ex": 0.39681,
+                "ey": 0,
+                "ez": 0.84596,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n22",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.39681,
+                "sy": 0,
+                "sz": 0.84596,
+                "ex": 0.416,
+                "ey": 0,
+                "ez": 0.72053,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n23",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.32773,
+                "sy": 0,
+                "sz": 1.01059,
+                "ex": -0.256,
+                "ey": 0,
+                "ez": 0.44341,
+                "count": 20
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n24",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.256,
+                "sy": 0,
+                "sz": 0.44341,
+                "ex": -0.71133,
+                "ey": 0,
+                "ez": 0.78912,
+                "count": 20
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n29",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.416,
+                "sy": 0,
+                "sz": 0.72053,
+                "ex": -0.39681,
+                "ey": 0,
+                "ez": 0.84596,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n30",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.39681,
+                "sy": 0,
+                "sz": 0.84596,
+                "ex": -0.5248,
+                "ey": 0,
+                "ez": 0.90898,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n31",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.5248,
+                "sy": 0,
+                "sz": 0.90898,
+                "ex": -0.53421,
+                "ey": 0,
+                "ez": 0.76663,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n32",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.53421,
+                "sy": 0,
+                "sz": 0.76663,
+                "ex": -0.416,
+                "ey": 0,
+                "ez": 0.72053,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n33",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -1.03906,
+                "sy": 0,
+                "sz": 0.22147,
+                "ex": -0.512,
+                "ey": 0,
+                "ez": 0,
+                "count": 20
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n34",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.512,
+                "sy": 0,
+                "sz": 0,
+                "ex": -1.03906,
+                "ey": 0,
+                "ez": -0.22147,
+                "count": 20
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n39",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.832,
+                "sy": 0,
+                "sz": 0,
+                "ex": -0.93103,
+                "ey": 0,
+                "ez": 0.07933,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n40",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.93103,
+                "sy": 0,
+                "sz": 0.07933,
+                "ex": -1.0496,
+                "ey": 0,
+                "ez": 0,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n41",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -1.0496,
+                "sy": 0,
+                "sz": 0,
+                "ex": -0.93103,
+                "ey": 0,
+                "ez": -0.07933,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n42",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.93103,
+                "sy": 0,
+                "sz": -0.07933,
+                "ex": -0.832,
+                "ey": 0,
+                "ez": 0,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n43",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.71133,
+                "sy": 0,
+                "sz": -0.78912,
+                "ex": -0.256,
+                "ey": 0,
+                "ez": -0.44341,
+                "count": 20
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n44",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.256,
+                "sy": 0,
+                "sz": -0.44341,
+                "ex": -0.32773,
+                "ey": 0,
+                "ez": -1.01059,
+                "count": 20
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n49",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.416,
+                "sy": 0,
+                "sz": -0.72053,
+                "ex": -0.53421,
+                "ey": 0,
+                "ez": -0.76663,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n50",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.53421,
+                "sy": 0,
+                "sz": -0.76663,
+                "ex": -0.5248,
+                "ey": 0,
+                "ez": -0.90898,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n51",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.5248,
+                "sy": 0,
+                "sz": -0.90898,
+                "ex": -0.39681,
+                "ey": 0,
+                "ez": -0.84596,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n52",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.39681,
+                "sy": 0,
+                "sz": -0.84596,
+                "ex": -0.416,
+                "ey": 0,
+                "ez": -0.72053,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n53",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.32773,
+                "sy": 0,
+                "sz": -1.01059,
+                "ex": 0.256,
+                "ey": 0,
+                "ez": -0.44341,
+                "count": 20
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n54",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.256,
+                "sy": 0,
+                "sz": -0.44341,
+                "ex": 0.71133,
+                "ey": 0,
+                "ez": -0.78912,
+                "count": 20
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n59",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.416,
+                "sy": 0,
+                "sz": -0.72053,
+                "ex": 0.39681,
+                "ey": 0,
+                "ez": -0.84596,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n60",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.39681,
+                "sy": 0,
+                "sz": -0.84596,
+                "ex": 0.5248,
+                "ey": 0,
+                "ez": -0.90898,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n61",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.5248,
+                "sy": 0,
+                "sz": -0.90898,
+                "ex": 0.53421,
+                "ey": 0,
+                "ez": -0.76663,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n62",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.53421,
+                "sy": 0,
+                "sz": -0.76663,
+                "ex": 0.416,
+                "ey": 0,
+                "ez": -0.72053,
+                "count": 5
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n63",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.6144,
+                "sy": 0,
+                "sz": 0,
+                "ex": -0.3072,
+                "ey": 0,
+                "ez": 0.53209,
+                "count": 30
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n64",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.3072,
+                "sy": 0,
+                "sz": 0.53209,
+                "ex": -0.3072,
+                "ey": 0,
+                "ez": -0.53209,
+                "count": 30
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n65",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.3072,
+                "sy": 0,
+                "sz": -0.53209,
+                "ex": 0.6144,
+                "ey": 0,
+                "ez": 0,
+                "count": 30
+              },
+              "children": [],
+              "terms": []
+            }
+          ]
+        },
+        "guides": []
+      },
+      "particleInit": [
+        {
+          "target": "color",
+          "expr": "Vector3f(0.76f, 0.7f, 1f)",
+          "id": "20beee0920c0881a",
+          "exprPreset": "",
+          "codegenExpr": "",
+          "codegenExprPreset": ""
+        },
+        {
+          "target": "size",
+          "expr": "0.072",
+          "id": "d4bfca4642e3181a",
+          "exprPreset": "",
+          "codegenExpr": "",
+          "codegenExprPreset": ""
+        }
+      ],
+      "folded": false,
+      "previewVisible": true,
+      "previewSolo": false,
+      "sectionCollapse": {
+        "base": false,
+        "source": false,
+        "single_particle_init": false,
+        "single_controller_init": false,
+        "shape_base": false,
+        "shape_child_params": false,
+        "shape_axis": false,
+        "shape_display": false,
+        "shape_scale": false,
+        "shape_controller": false,
+        "growth": false
+      },
+      "translation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "point": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "builderKotlinOverride": "",
+      "particleBackend": "single",
+      "globalCParticleAuto": false,
+      "useCParticle": false,
+      "singleUseTexture": true,
+      "cparticleRenderLayer": "ADDITION_BLEND_TRANSLUCENT",
+      "randomAgePreTick": false,
+      "cparticleAlpha": {
+        "fadeIn": {
+          "enabled": false,
+          "durationTicks": 10,
+          "fromAlpha": 0,
+          "toAlpha": 1
+        },
+        "fadeOut": {
+          "enabled": false,
+          "durationTicks": 10,
+          "fromAlpha": 1,
+          "toAlpha": 0
+        }
+      },
+      "controllerVars": [],
+      "controllerActions": [],
+      "controllerTickScript": "",
+      "controllerInitScript": "",
+      "rotateToWithAngle": false,
+      "rotateToUsePreset": false,
+      "rotateToPreset": "RelativeLocation.yAxis()",
+      "rotateToExpr": "RelativeLocation.yAxis()",
+      "rotateToManualCtor": "RelativeLocation",
+      "rotateToManualX": 0,
+      "rotateToManualY": 1,
+      "rotateToManualZ": 0,
+      "rotateAngleMode": "numeric",
+      "rotateAngleValue": 0.05,
+      "rotateAngleUnit": "rad",
+      "rotateAngleExpr": "speed / 180 * PI",
+      "rotateAnglePreset": "speed / 180 * PI",
+      "angleOffsetEnabled": false,
+      "angleOffsetCount": 1,
+      "angleOffsetGlowTick": 20,
+      "angleOffsetEase": "outCubic",
+      "angleOffsetEaseOvershoot": 1.70158,
+      "angleOffsetEasePeriod": 2.0943951023931953,
+      "angleOffsetEaseDecay": 10,
+      "angleOffsetEaseShift": 0.75,
+      "angleOffsetEaseN1": 7.5625,
+      "angleOffsetEaseD1": 2.75,
+      "angleOffsetEaseBezierStartX": 0.17106,
+      "angleOffsetEaseBezierStartY": 0.49026,
+      "angleOffsetEaseBezierEndX": -0.771523,
+      "angleOffsetEaseBezierEndY": -0.116883,
+      "angleOffsetReverseOnDisable": false,
+      "angleOffsetAngleMode": "numeric",
+      "angleOffsetAngleValue": 360,
+      "angleOffsetAngleUnit": "deg",
+      "angleOffsetAngleExpr": "PI * 2",
+      "angleOffsetAnglePreset": "PI * 2",
+      "growthAnimates": [],
+      "sequencedAnimates": [],
+      "shapeAxisPreset": "RelativeLocation.yAxis()",
+      "shapeAxisExpr": "RelativeLocation.yAxis()",
+      "shapeAxisManualCtor": "RelativeLocation",
+      "shapeAxisManualX": 0,
+      "shapeAxisManualY": 1,
+      "shapeAxisManualZ": 0,
+      "shapeDisplayActions": [],
+      "shapeTickActions": [],
+      "shapeScale": {
+        "type": "none",
+        "runMode": "auto",
+        "min": 0.01,
+        "max": 1,
+        "tick": 18,
+        "c1x": 0.17106,
+        "c1y": 0.49026,
+        "c1z": 0,
+        "c2x": -0.771523,
+        "c2y": -0.116883,
+        "c2z": 0,
+        "reversedOnDisable": false
+      },
+      "shapeChildren": [],
+      "viewPath": []
+    },
+    {
+      "id": "marks",
+      "name": "方位刻度",
+      "bindMode": "builder",
+      "dataType": "single",
+      "singleEffectClass": "ControlableElectricSparkEffect",
+      "builderState": {
+        "root": {
+          "id": "root",
+          "kind": "ROOT",
+          "children": [
+            {
+              "id": "n5",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 1.13748,
+                "sy": 0,
+                "sz": -0.06262,
+                "ex": 1.3568,
+                "ey": 0,
+                "ez": 0,
+                "count": 8
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n6",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 1.3568,
+                "sy": 0,
+                "sz": 0,
+                "ex": 1.13748,
+                "ey": 0,
+                "ez": 0.06262,
+                "count": 8
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n7",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 1.14598,
+                "sy": 0,
+                "sz": -0.20853,
+                "ex": 1.22154,
+                "ey": 0,
+                "ez": -0.22228,
+                "count": 3
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n8",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 1.14598,
+                "sy": 0,
+                "sz": 0.20853,
+                "ex": 1.22154,
+                "ey": 0,
+                "ez": 0.22228,
+                "count": 3
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n15",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.62297,
+                "sy": 0,
+                "sz": 0.95377,
+                "ex": 0.6784,
+                "ey": 0,
+                "ez": 1.17502,
+                "count": 8
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n16",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.6784,
+                "sy": 0,
+                "sz": 1.17502,
+                "ex": 0.5145,
+                "ey": 0,
+                "ez": 1.0164,
+                "count": 8
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n17",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.75359,
+                "sy": 0,
+                "sz": 0.88818,
+                "ex": 0.80327,
+                "ey": 0,
+                "ez": 0.94674,
+                "count": 3
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n18",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.3924,
+                "sy": 0,
+                "sz": 1.09672,
+                "ex": 0.41827,
+                "ey": 0,
+                "ez": 1.16903,
+                "count": 3
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n25",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.5145,
+                "sy": 0,
+                "sz": 1.0164,
+                "ex": -0.6784,
+                "ey": 0,
+                "ez": 1.17502,
+                "count": 8
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n26",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.6784,
+                "sy": 0,
+                "sz": 1.17502,
+                "ex": -0.62297,
+                "ey": 0,
+                "ez": 0.95377,
+                "count": 8
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n27",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.3924,
+                "sy": 0,
+                "sz": 1.09672,
+                "ex": -0.41827,
+                "ey": 0,
+                "ez": 1.16903,
+                "count": 3
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n28",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.75359,
+                "sy": 0,
+                "sz": 0.88818,
+                "ex": -0.80327,
+                "ey": 0,
+                "ez": 0.94674,
+                "count": 3
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n35",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -1.13748,
+                "sy": 0,
+                "sz": 0.06262,
+                "ex": -1.3568,
+                "ey": 0,
+                "ez": 0,
+                "count": 8
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n36",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -1.3568,
+                "sy": 0,
+                "sz": 0,
+                "ex": -1.13748,
+                "ey": 0,
+                "ez": -0.06262,
+                "count": 8
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n37",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -1.14598,
+                "sy": 0,
+                "sz": 0.20853,
+                "ex": -1.22154,
+                "ey": 0,
+                "ez": 0.22228,
+                "count": 3
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n38",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -1.14598,
+                "sy": 0,
+                "sz": -0.20853,
+                "ex": -1.22154,
+                "ey": 0,
+                "ez": -0.22228,
+                "count": 3
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n45",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.62297,
+                "sy": 0,
+                "sz": -0.95377,
+                "ex": -0.6784,
+                "ey": 0,
+                "ez": -1.17502,
+                "count": 8
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n46",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.6784,
+                "sy": 0,
+                "sz": -1.17502,
+                "ex": -0.5145,
+                "ey": 0,
+                "ez": -1.0164,
+                "count": 8
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n47",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.75359,
+                "sy": 0,
+                "sz": -0.88818,
+                "ex": -0.80327,
+                "ey": 0,
+                "ez": -0.94674,
+                "count": 3
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n48",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": -0.3924,
+                "sy": 0,
+                "sz": -1.09672,
+                "ex": -0.41827,
+                "ey": 0,
+                "ez": -1.16903,
+                "count": 3
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n55",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.5145,
+                "sy": 0,
+                "sz": -1.0164,
+                "ex": 0.6784,
+                "ey": 0,
+                "ez": -1.17502,
+                "count": 8
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n56",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.6784,
+                "sy": 0,
+                "sz": -1.17502,
+                "ex": 0.62297,
+                "ey": 0,
+                "ez": -0.95377,
+                "count": 8
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n57",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.3924,
+                "sy": 0,
+                "sz": -1.09672,
+                "ex": 0.41827,
+                "ey": 0,
+                "ez": -1.16903,
+                "count": 3
+              },
+              "children": [],
+              "terms": []
+            },
+            {
+              "id": "n58",
+              "kind": "add_line",
+              "label": "刻线",
+              "params": {
+                "sx": 0.75359,
+                "sy": 0,
+                "sz": -0.88818,
+                "ex": 0.80327,
+                "ey": 0,
+                "ez": -0.94674,
+                "count": 3
+              },
+              "children": [],
+              "terms": []
+            }
+          ]
+        },
+        "guides": []
+      },
+      "particleInit": [
+        {
+          "target": "color",
+          "expr": "Vector3f(1f, 0.89f, 0.61f)",
+          "id": "b7708c24884871a2",
+          "exprPreset": "",
+          "codegenExpr": "",
+          "codegenExprPreset": ""
+        },
+        {
+          "target": "size",
+          "expr": "0.065",
+          "id": "7fce286b12adc81a",
+          "exprPreset": "",
+          "codegenExpr": "",
+          "codegenExprPreset": ""
+        }
+      ],
+      "folded": false,
+      "previewVisible": true,
+      "previewSolo": false,
+      "sectionCollapse": {
+        "base": false,
+        "source": false,
+        "single_particle_init": false,
+        "single_controller_init": false,
+        "shape_base": false,
+        "shape_child_params": false,
+        "shape_axis": false,
+        "shape_display": false,
+        "shape_scale": false,
+        "shape_controller": false,
+        "growth": false
+      },
+      "translation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "point": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "builderKotlinOverride": "",
+      "particleBackend": "single",
+      "globalCParticleAuto": false,
+      "useCParticle": false,
+      "singleUseTexture": true,
+      "cparticleRenderLayer": "ADDITION_BLEND_TRANSLUCENT",
+      "randomAgePreTick": false,
+      "cparticleAlpha": {
+        "fadeIn": {
+          "enabled": false,
+          "durationTicks": 10,
+          "fromAlpha": 0,
+          "toAlpha": 1
+        },
+        "fadeOut": {
+          "enabled": false,
+          "durationTicks": 10,
+          "fromAlpha": 1,
+          "toAlpha": 0
+        }
+      },
+      "controllerVars": [],
+      "controllerActions": [],
+      "controllerTickScript": "",
+      "controllerInitScript": "",
+      "rotateToWithAngle": false,
+      "rotateToUsePreset": false,
+      "rotateToPreset": "RelativeLocation.yAxis()",
+      "rotateToExpr": "RelativeLocation.yAxis()",
+      "rotateToManualCtor": "RelativeLocation",
+      "rotateToManualX": 0,
+      "rotateToManualY": 1,
+      "rotateToManualZ": 0,
+      "rotateAngleMode": "numeric",
+      "rotateAngleValue": 0.05,
+      "rotateAngleUnit": "rad",
+      "rotateAngleExpr": "speed / 180 * PI",
+      "rotateAnglePreset": "speed / 180 * PI",
+      "angleOffsetEnabled": false,
+      "angleOffsetCount": 1,
+      "angleOffsetGlowTick": 20,
+      "angleOffsetEase": "outCubic",
+      "angleOffsetEaseOvershoot": 1.70158,
+      "angleOffsetEasePeriod": 2.0943951023931953,
+      "angleOffsetEaseDecay": 10,
+      "angleOffsetEaseShift": 0.75,
+      "angleOffsetEaseN1": 7.5625,
+      "angleOffsetEaseD1": 2.75,
+      "angleOffsetEaseBezierStartX": 0.17106,
+      "angleOffsetEaseBezierStartY": 0.49026,
+      "angleOffsetEaseBezierEndX": -0.771523,
+      "angleOffsetEaseBezierEndY": -0.116883,
+      "angleOffsetReverseOnDisable": false,
+      "angleOffsetAngleMode": "numeric",
+      "angleOffsetAngleValue": 360,
+      "angleOffsetAngleUnit": "deg",
+      "angleOffsetAngleExpr": "PI * 2",
+      "angleOffsetAnglePreset": "PI * 2",
+      "growthAnimates": [],
+      "sequencedAnimates": [],
+      "shapeAxisPreset": "RelativeLocation.yAxis()",
+      "shapeAxisExpr": "RelativeLocation.yAxis()",
+      "shapeAxisManualCtor": "RelativeLocation",
+      "shapeAxisManualX": 0,
+      "shapeAxisManualY": 1,
+      "shapeAxisManualZ": 0,
+      "shapeDisplayActions": [],
+      "shapeTickActions": [],
+      "shapeScale": {
+        "type": "none",
+        "runMode": "auto",
+        "min": 0.01,
+        "max": 1,
+        "tick": 18,
+        "c1x": 0.17106,
+        "c1y": 0.49026,
+        "c1z": 0,
+        "c2x": -0.771523,
+        "c2y": -0.116883,
+        "c2z": 0,
+        "reversedOnDisable": false
+      },
+      "shapeChildren": [],
+      "viewPath": []
+    },
+    {
+      "id": "iris",
+      "name": "阵心",
+      "bindMode": "builder",
+      "dataType": "single",
+      "singleEffectClass": "ControlableWhiteAshEffect",
+      "builderState": {
+        "root": {
+          "id": "root",
+          "kind": "ROOT",
+          "children": [
+            {
+              "id": "n66",
+              "kind": "add_circle",
+              "label": "环线",
+              "params": {
+                "r": 0.2944,
+                "count": 56,
+                "ox": 0,
+                "oy": 0,
+                "oz": 0
+              },
+              "children": [],
+              "terms": []
+            }
+          ]
+        },
+        "guides": []
+      },
+      "particleInit": [
+        {
+          "target": "color",
+          "expr": "Vector3f(0.91f, 0.98f, 1f)",
+          "id": "b4a11f5b9b26181a",
+          "exprPreset": "",
+          "codegenExpr": "",
+          "codegenExprPreset": ""
+        },
+        {
+          "target": "size",
+          "expr": "0.065",
+          "id": "8b0baac665891a24",
+          "exprPreset": "",
+          "codegenExpr": "",
+          "codegenExprPreset": ""
+        }
+      ],
+      "folded": false,
+      "previewVisible": true,
+      "previewSolo": false,
+      "sectionCollapse": {
+        "base": false,
+        "source": false,
+        "single_particle_init": false,
+        "single_controller_init": false,
+        "shape_base": false,
+        "shape_child_params": false,
+        "shape_axis": false,
+        "shape_display": false,
+        "shape_scale": false,
+        "shape_controller": false,
+        "growth": false
+      },
+      "translation": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "point": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "builderKotlinOverride": "",
+      "particleBackend": "single",
+      "globalCParticleAuto": false,
+      "useCParticle": false,
+      "singleUseTexture": true,
+      "cparticleRenderLayer": "ADDITION_BLEND_TRANSLUCENT",
+      "randomAgePreTick": false,
+      "cparticleAlpha": {
+        "fadeIn": {
+          "enabled": false,
+          "durationTicks": 10,
+          "fromAlpha": 0,
+          "toAlpha": 1
+        },
+        "fadeOut": {
+          "enabled": false,
+          "durationTicks": 10,
+          "fromAlpha": 1,
+          "toAlpha": 0
+        }
+      },
+      "controllerVars": [],
+      "controllerActions": [],
+      "controllerTickScript": "",
+      "controllerInitScript": "",
+      "rotateToWithAngle": false,
+      "rotateToUsePreset": false,
+      "rotateToPreset": "RelativeLocation.yAxis()",
+      "rotateToExpr": "RelativeLocation.yAxis()",
+      "rotateToManualCtor": "RelativeLocation",
+      "rotateToManualX": 0,
+      "rotateToManualY": 1,
+      "rotateToManualZ": 0,
+      "rotateAngleMode": "numeric",
+      "rotateAngleValue": 0.05,
+      "rotateAngleUnit": "rad",
+      "rotateAngleExpr": "speed / 180 * PI",
+      "rotateAnglePreset": "speed / 180 * PI",
+      "angleOffsetEnabled": false,
+      "angleOffsetCount": 1,
+      "angleOffsetGlowTick": 20,
+      "angleOffsetEase": "outCubic",
+      "angleOffsetEaseOvershoot": 1.70158,
+      "angleOffsetEasePeriod": 2.0943951023931953,
+      "angleOffsetEaseDecay": 10,
+      "angleOffsetEaseShift": 0.75,
+      "angleOffsetEaseN1": 7.5625,
+      "angleOffsetEaseD1": 2.75,
+      "angleOffsetEaseBezierStartX": 0.17106,
+      "angleOffsetEaseBezierStartY": 0.49026,
+      "angleOffsetEaseBezierEndX": -0.771523,
+      "angleOffsetEaseBezierEndY": -0.116883,
+      "angleOffsetReverseOnDisable": false,
+      "angleOffsetAngleMode": "numeric",
+      "angleOffsetAngleValue": 360,
+      "angleOffsetAngleUnit": "deg",
+      "angleOffsetAngleExpr": "PI * 2",
+      "angleOffsetAnglePreset": "PI * 2",
+      "growthAnimates": [],
+      "sequencedAnimates": [],
+      "shapeAxisPreset": "RelativeLocation.yAxis()",
+      "shapeAxisExpr": "RelativeLocation.yAxis()",
+      "shapeAxisManualCtor": "RelativeLocation",
+      "shapeAxisManualX": 0,
+      "shapeAxisManualY": 1,
+      "shapeAxisManualZ": 0,
+      "shapeDisplayActions": [],
+      "shapeTickActions": [],
+      "shapeScale": {
+        "type": "none",
+        "runMode": "auto",
+        "min": 0.01,
+        "max": 1,
+        "tick": 18,
+        "c1x": 0.17106,
+        "c1y": 0.49026,
+        "c1z": 0,
+        "c2x": -0.771523,
+        "c2y": -0.116883,
+        "c2z": 0,
+        "reversedOnDisable": false
+      },
+      "shapeChildren": [],
+      "viewPath": []
+    }
+  ],
+  "previewPlayTicks": 42,
+  "projectScale": {
+    "type": "linear",
+    "runMode": "auto",
+    "min": 0.035,
+    "max": 1,
+    "tick": 17,
+    "c1x": 0.17106,
+    "c1y": 0.49026,
+    "c1z": 0,
+    "c2x": -0.771523,
+    "c2y": -0.116883,
+    "c2z": 0,
+    "reversedOnDisable": false
+  },
+  "projectAlpha": {
+    "type": "alpha",
+    "runMode": "auto",
+    "min": 0,
+    "max": 1,
+    "tick": 8,
+    "startMax": false,
+    "decreaseOnDisable": true
+  },
+  "displayActions": [
+    {
+      "id": "turn",
+      "type": "rotateAsAxis",
+      "angleMode": "numeric",
+      "angleUnit": "deg",
+      "angleValue": 2.1,
+      "toUsePreset": false,
+      "toPreset": "RelativeLocation.yAxis()",
+      "toExpr": "RelativeLocation.yAxis()",
+      "toManualCtor": "RelativeLocation",
+      "toManualX": 0,
+      "toManualY": 1,
+      "toManualZ": 0,
+      "angleExpr": "speed / 180 * PI",
+      "angleExprPreset": "speed / 180 * PI",
+      "expression": ""
+    }
+  ],
+  "globalVars": [],
+  "globalConsts": [],
+  "compositionAnimates": [],
+  "tickActions": [],
+  "enableRemoveStatusOverride": false,
+  "useCParticle": false,
+  "disabledInterval": 0,
+  "compositionAxisPreset": "RelativeLocation.yAxis()",
+  "compositionAxisExpr": "RelativeLocation.yAxis()",
+  "compositionAxisManualCtor": "RelativeLocation",
+  "compositionAxisManualX": 0,
+  "compositionAxisManualY": 1,
+  "compositionAxisManualZ": 0
+}

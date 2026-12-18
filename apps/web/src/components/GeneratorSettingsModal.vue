@@ -1,4 +1,5 @@
 <template>
+  <Transition name="ui-overlay" @before-leave="el => el.inert = true">
   <div v-if="open" class="generator-settings-mask" @click.self="$emit('close')">
     <section ref="modalRef" class="generator-settings-modal" role="dialog" aria-modal="true" aria-labelledby="generator-settings-title" tabindex="-1">
       <header class="generator-settings-head">
@@ -7,6 +8,7 @@
       </header>
 
       <div class="generator-settings-body">
+        <div class="generator-settings-column">
         <section class="generator-settings-panel">
           <h3>数值</h3>
           <label class="generator-settings-row"><span>Tick / 秒</span><NumericInput v-model="project.ticksPerSecond" :min="1" :max="200" :step="1" /></label>
@@ -29,6 +31,16 @@
         </section>
 
         <section class="generator-settings-panel">
+          <h3>项目</h3>
+          <label class="generator-settings-row"><span>类名</span><input v-model="project.kotlin.className" class="input" type="text" /></label>
+          <label class="generator-settings-row"><span>包名</span><input v-model="project.kotlin.packageName" class="input" type="text" placeholder="cn.coostack.generated.emitters" /></label>
+          <label class="generator-settings-row"><span>映射</span><select v-model="project.kotlin.mapping" class="input"><option value="mojmap">Mojang / Mojmap</option><option value="yarn">Yarn / Fabric</option></select></label>
+          <label class="generator-settings-row"><span>基类</span><input v-model="project.kotlin.baseClass" class="input" type="text" /></label>
+        </section>
+        </div>
+
+        <div class="generator-settings-column">
+        <section class="generator-settings-panel">
           <h3>显示</h3>
           <label class="generator-settings-row"><span>视口工具背景不透明度 %</span><NumericInput v-model="project.settings.viewportToolbarOpacity" :min="25" :max="100" :step="1" aria-label="视口工具背景不透明度" /></label>
           <label class="generator-settings-row"><span>主题</span><select :value="activeTheme" class="input" @change="$emit('update-theme', $event.target.value)"><template v-for="group in themeGroups" :key="group.name"><optgroup v-if="group.name" :label="group.name"><option v-for="theme in group.items" :key="theme.id" :value="theme.id">{{ theme.label }}</option></optgroup><option v-for="theme in group.name ? [] : group.items" :key="theme.id" :value="theme.id">{{ theme.label }}</option></template></select></label>
@@ -40,14 +52,6 @@
         </section>
 
         <section class="generator-settings-panel">
-          <h3>项目</h3>
-          <label class="generator-settings-row"><span>类名</span><input v-model="project.kotlin.className" class="input" type="text" /></label>
-          <label class="generator-settings-row"><span>包名</span><input v-model="project.kotlin.packageName" class="input" type="text" placeholder="cn.coostack.generated.emitters" /></label>
-          <label class="generator-settings-row"><span>映射</span><select v-model="project.kotlin.mapping" class="input"><option value="mojmap">Mojang / Mojmap</option><option value="yarn">Yarn / Fabric</option></select></label>
-          <label class="generator-settings-row"><span>基类</span><input v-model="project.kotlin.baseClass" class="input" type="text" /></label>
-        </section>
-
-        <section class="generator-settings-panel">
           <h3>生命周期</h3>
           <label class="generator-settings-row"><span>运行模式</span><select v-model="project.rootLifecycle.mode" class="input" @change="$emit('lifecycle-change')"><option value="once">只运行一次</option><option value="interval">持续运行</option><option value="interval_n_tick">按总 Tick 运行</option></select></label>
           <label class="generator-settings-row"><span>发射间隔 Tick</span><NumericInput v-model="project.rootLifecycle.intervalTick" :min="1" :step="1" @change="$emit('lifecycle-change')" /></label>
@@ -56,7 +60,7 @@
           <label class="generator-settings-toggle"><input v-model="project.deathBehavior.enabled" type="checkbox" /><span>启用死亡行为</span></label>
         </section>
 
-        <section class="generator-settings-panel generator-settings-panel-wide">
+        <section class="generator-settings-panel">
           <h3>快捷键</h3>
           <div class="generator-settings-actions">
             <button class="generator-settings-btn primary" type="button" @click="$emit('open-hotkeys')">打开快捷键设置</button>
@@ -66,14 +70,24 @@
           </div>
           <p v-if="message" class="generator-settings-message" :class="{ error: messageIsError }" role="status">{{ message }}</p>
         </section>
+        <section class="generator-settings-panel">
+          <h3>重置</h3>
+          <div class="generator-settings-actions">
+            <button class="generator-settings-btn" type="button" @click="$emit('reset-layout')">重置工作区布局</button>
+            <button class="generator-settings-btn" type="button" @click="$emit('reset-project')">重置发射器项目</button>
+          </div>
+        </section>
+        </div>
       </div>
     </section>
   </div>
+  </Transition>
 </template>
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import NumericInput from './NumericInput.vue';
+import { DEFAULT_THEME_ID } from '../modules/theme/options.js';
 import {
   GLASS_SURFACE_LIMITS,
   onGlassSurfaceChange,
@@ -86,13 +100,15 @@ const props = defineProps({
   project: { type: Object, required: true },
   themeOptions: { type: Array, default: () => [] },
   // The app-wide theme; shared with every other tool rather than stored per project.
-  activeTheme: { type: String, default: 'dark-1' },
+  activeTheme: { type: String, default: DEFAULT_THEME_ID },
   message: { type: String, default: '' },
   messageIsError: { type: Boolean, default: false }
 });
 
 const emit = defineEmits([
   'close',
+  'reset-layout',
+  'reset-project',
   'lifecycle-change',
   'open-hotkeys',
   'export-settings',
@@ -249,8 +265,11 @@ function onSettingsFileChange(event) {
   background: color-mix(in srgb, var(--panel2, #12171d) 72%, transparent);
 }
 
-.generator-settings-panel-wide {
-  grid-column: 1 / -1;
+.generator-settings-column {
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: var(--editor-island-gap, 10px);
 }
 
 .generator-settings-panel h3 {
@@ -328,14 +347,13 @@ function onSettingsFileChange(event) {
 }
 
 .generator-settings-btn.primary:hover {
-  background: color-mix(in srgb, var(--accent, #8fa7b8) 88%, white 12%);
+  background: var(--accent-hover, var(--accent));
 }
 
 .generator-settings-btn:focus-visible,
 .generator-settings-close:focus-visible {
-  outline: none;
-  border-color: color-mix(in srgb, var(--accent, #8fa7b8) 58%, transparent);
-  box-shadow: var(--focus-ring, 0 0 0 3px rgba(143, 167, 184, 0.22));
+  outline: 2px solid var(--focus-color, var(--accent));
+  outline-offset: 2px;
 }
 
 .generator-settings-message {
@@ -345,13 +363,12 @@ function onSettingsFileChange(event) {
 }
 
 .generator-settings-message.error {
-  color: color-mix(in srgb, var(--danger, #c96f62) 78%, white 22%);
+  color: var(--danger-text, var(--danger));
 }
 
 @media (max-width: 680px) {
   .generator-settings-mask { padding: 10px; }
   .generator-settings-body { grid-template-columns: 1fr; }
-  .generator-settings-panel-wide { grid-column: auto; }
   .generator-settings-row { grid-template-columns: 1fr; gap: 5px; }
 }
 </style>

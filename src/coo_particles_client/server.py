@@ -53,6 +53,12 @@ def make_handler(runtime):
     class CooToolsRequestHandler(BaseHTTPRequestHandler):
         server_version = "CooParticlesToolsClient/0.1"
 
+        def handle_one_request(self):
+            try:
+                super().handle_one_request()
+            except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+                self.close_connection = True
+
         def do_OPTIONS(self):
             self.send_response(HTTPStatus.NO_CONTENT)
             self._send_common_headers()

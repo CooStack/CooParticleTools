@@ -1,4 +1,4 @@
-import { APP_THEME_KEY } from "../../theme/editor/app-theme.ts";
+import { APP_THEME_KEY, DEFAULT_THEME } from "../../theme/editor/app-theme.ts";
 
 export const STORAGE_KEYS = {
     project: "sb_project_v1",
@@ -133,7 +133,7 @@ export const DEFAULT_HOTKEYS = {
 };
 
 export const DEFAULT_SETTINGS = {
-    theme: "dark-1",
+    theme: DEFAULT_THEME,
     paramStep: 0.1,
     cameraFov: 60,
     showAxes: true,

@@ -1,10 +1,12 @@
 import * as THREE from "three";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
+import { animateEditorFold } from "../../workspace/editor-fold.ts";
 import { createCardInputs, initCardSystem } from "./cards.ts";
 import { initFilterSystem } from "./filters.ts";
 import { initHotkeysSystem } from "./hotkeys.ts";
 import { createKindDefs } from "./kinds.ts";
-import { ALL_THEMES, APP_THEME_KEY, normalizeTheme, watchAppTheme } from "../../theme/editor/app-theme.ts";
+import { ALL_THEMES, APP_THEME_KEY, DEFAULT_THEME, normalizeTheme, watchAppTheme } from "../../theme/editor/app-theme.ts";
+import { onPreviewColorsChange, readPreviewColors } from "../../theme/preview-colors.js";
 import { createBuilderTools } from "./builder.ts";
 import { evaluateExpressionWithMap, isIdentifier, isNumericLiteral, makeVectorProxy, stripNumericSuffix, transpileKotlinThisQualifierToJs } from "./numeric-expressions.ts";
 import { sampleAdaptiveBezierNodes } from "./bezier-sampling.ts";
@@ -426,7 +428,7 @@ function initPointsBuilderMain() {
         for (let i = submenus.length - 1; i >= Math.max(0, depth); i--) {
             const entry = submenus[i];
             if (entry?.anchor) {
-                entry.anchor.classList.remove("active");
+                entry.anchor.classList.remove("active", "submenu-opens-left");
                 entry.anchor.setAttribute("aria-expanded", "false");
             }
             if (entry?.el) entry.el.remove();
@@ -568,13 +570,13 @@ function initPointsBuilderMain() {
         const margin = 8;
         const vw = window.innerWidth || document.documentElement.clientWidth || 0;
         const vh = window.innerHeight || document.documentElement.clientHeight || 0;
-        panelEl.style.left = "-9999px";
-        panelEl.style.top = "-9999px";
+        panelEl.style.left = `${margin}px`;
+        panelEl.style.top = `${margin}px`;
         const rect = panelEl.getBoundingClientRect();
         const maxLeft = Math.max(margin, vw - rect.width - margin);
         const maxTop = Math.max(margin, vh - rect.height - margin);
-        const left = Math.max(margin, Math.min(clientX, maxLeft));
-        const top = Math.max(margin, Math.min(clientY, maxTop));
+        const left = Math.max(margin, Math.min(Number.isFinite(clientX) ? clientX : margin, maxLeft));
+        const top = Math.max(margin, Math.min(Number.isFinite(clientY) ? clientY : margin, maxTop));
         panelEl.style.left = `${Math.round(left)}px`;
         panelEl.style.top = `${Math.round(top)}px`;
     }
@@ -591,13 +593,22 @@ function initPointsBuilderMain() {
         let renderSubmenu = null;
         const renderMenuButton = (item, parent, depth) => {
             if (!item || !item.label) return;
-            const hasChildren = Array.isArray(item.children) && item.children.length;
+            const hasChildren = Array.isArray(item.children) && item.children.length > 0;
             if (!hasChildren && typeof item.onSelect !== "function") return;
             const btn = document.createElement("button");
             btn.type = "button";
             btn.className = `pb-context-menu-item${item.danger ? " danger" : ""}${hasChildren ? " has-children" : ""}${item.muted ? " muted" : ""}`;
-            btn.textContent = hasChildren ? `${item.label} ›` : item.label;
-            btn.title = String(item.label || "");
+            const label = document.createElement("span");
+            label.className = "pb-context-menu-label";
+            label.textContent = item.label;
+            btn.appendChild(label);
+            if (hasChildren) {
+                const indicator = document.createElement("span");
+                indicator.className = "pb-context-menu-indicator";
+                indicator.setAttribute("aria-hidden", "true");
+                btn.appendChild(indicator);
+            }
+            btn.title = item.label;
             const openChildren = () => {
                 if (!hasChildren || typeof renderSubmenu !== "function") return false;
                 return renderSubmenu(item.children, btn, depth);
@@ -628,6 +639,7 @@ function initPointsBuilderMain() {
             parent.appendChild(btn);
         };
         renderSubmenu = (submenuItems, anchorBtn, depth = 0) => {
+            if (wrap.__pbSubmenus?.[depth]?.anchor === anchorBtn) return true;
             removeActionSubmenusFrom(wrap, depth);
             const sub = document.createElement("div");
             sub.className = "pb-context-menu pb-context-submenu";
@@ -646,8 +658,13 @@ function initPointsBuilderMain() {
             wrap.__pbSubmenus = submenus;
             anchorBtn.classList.add("active");
             anchorBtn.setAttribute("aria-expanded", "true");
-            const rect = anchorBtn.getBoundingClientRect();
-            positionFloatingPanel(sub, rect.right + 6, rect.top);
+            const anchor = anchorBtn.getBoundingClientRect();
+            const parent = anchorBtn.closest(".pb-context-menu").getBoundingClientRect();
+            const width = sub.getBoundingClientRect().width;
+            const viewportWidth = window.innerWidth || document.documentElement.clientWidth;
+            const opensLeft = parent.right + width > viewportWidth - 8 && parent.left - width >= 8;
+            anchorBtn.classList.toggle("submenu-opens-left", opensLeft);
+            positionFloatingPanel(sub, opensLeft ? parent.left - width : parent.right, anchor.top);
             return true;
         };
         const renderItems = (menuItems) => {
@@ -1151,7 +1168,14 @@ function initPointsBuilderMain() {
             hideActionMenu();
             hideQuickSyncPanel();
         });
-        window.addEventListener("scroll", () => {
+        window.addEventListener("scroll", (ev) => {
+            const menu = ev.target?.closest?.(".pb-context-menu");
+            if (menu && actionMenuEl && !actionMenuEl.classList.contains("hidden")) {
+                const submenus = actionMenuEl.__pbSubmenus;
+                const depth = menu === actionMenuEl ? 0 : (submenus?.findIndex((entry) => entry.el === menu) ?? -1) + 1;
+                removeActionSubmenusFrom(actionMenuEl, depth);
+                return;
+            }
             hideActionMenu();
             hideQuickSyncPanel();
         }, true);
@@ -1417,13 +1441,14 @@ function initPointsBuilderMain() {
         const v = getComputedStyle(document.body).getPropertyValue(name).trim();
         return v || fallback;
     };
+    const previewGridColor = () => readPreviewColors(document.body.dataset.theme).grid || readCssColor("--grid-color", "#617d9b");
     const applySceneTheme = () => {
-        const gridColor = readCssColor("--grid-color", "#617d9b");
+        const gridColor = previewGridColor();
         const pointColor = readCssColor("--point-color", "#ffffff");
         const focusColor = readCssColor("--point-focus", "#ffcc33");
         const syncColor = readCssColor("--point-sync", "#5dd6ff");
         const offsetColor = readCssColor("--point-offset", "#ff6ad5");
-        const previewSceneColor = readCssColor("--wb-preview-scene", "#0b1017");
+        const previewSceneColor = readPreviewColors(document.body.dataset.theme).background || readCssColor("--wb-preview-scene", "#0b1017");
 
         defaultPointColor.set(pointColor);
         focusPointColor.set(focusColor);
@@ -1458,8 +1483,9 @@ function initPointsBuilderMain() {
     const initTheme = () => {
         // Another tool (or the shell) changing the theme applies here live.
         watchAppTheme((next) => applyTheme(next));
+        onPreviewColorsChange(applySceneTheme);
         const saved = localStorage.getItem(THEME_KEY) || "";
-        const initial = normalizeTheme(saved || "dark-1");
+        const initial = normalizeTheme(saved);
         applyTheme(initial);
         localStorage.setItem(THEME_KEY, initial);
         if (!themeSelect) return;
@@ -1471,7 +1497,7 @@ function initPointsBuilderMain() {
         });
     };
     const cycleTheme = (dir) => {
-        const cur = document.body.getAttribute("data-theme") || "dark-1";
+        const cur = normalizeTheme(document.body.getAttribute("data-theme"));
         const idx = Math.max(0, THEME_ORDER.indexOf(cur));
         const next = THEME_ORDER[(idx + dir + THEME_ORDER.length) % THEME_ORDER.length];
         applyTheme(next);
@@ -3550,7 +3576,7 @@ function initPointsBuilderMain() {
         showGeometryCenters: true,
         autoSelectCompleteGroups: false,
         lineDivisionPoints: 0,
-        theme: "dark-1",
+        theme: DEFAULT_THEME,
         pointSize: 0.5,
         offsetPreviewLimit: -1,
         snapGridKeyToggleMode: false,
@@ -4068,7 +4094,7 @@ function initPointsBuilderMain() {
             (themeSelect && themeSelect.value) ||
             document.body.getAttribute("data-theme") ||
             localStorage.getItem(THEME_KEY) ||
-            "dark-1"
+            DEFAULT_THEME
         );
         return {
             paramStep,
@@ -10171,12 +10197,13 @@ function initPointsBuilderMain() {
         if (!ctx || !ctx.node) return false;
         const card = elCardsRoot.querySelector(`.card[data-id="${id}"]`);
         if (!card) return false;
-        const body = card.querySelector(".card-body");
+        const body = card.querySelector<HTMLElement>(":scope > .card-body");
         const btn = card.querySelector('.iconbtn[data-collapse-btn="1"]');
         const collapsed = !!ctx.node.collapsed;
         const wasCollapsed = card.classList.contains("collapsed");
 
         if (btn) {
+            btn.setAttribute("aria-expanded", String(!collapsed));
             btn.innerHTML = collapsed
                 ? '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg>'
                 : '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 9 6 6 6-6"/></svg>';
@@ -10190,49 +10217,18 @@ function initPointsBuilderMain() {
             return true;
         }
 
-        const token = String(Date.now() + Math.random());
-        if (body) body.dataset.animToken = token;
-
-        if (collapsed) {
-            // 先测量当前高度，再折叠（避免先加 collapsed 导致高度变成 0）
-            if (body) {
-                const current = body.getBoundingClientRect().height || 0;
-                body.style.height = `${current}px`;
-                body.style.maxHeight = `${current}px`;
-            }
-            card.classList.add("collapsed");
-            if (body) {
-                requestAnimationFrame(() => {
-                    if (body.dataset.animToken !== token) return;
-                    body.style.height = "0px";
-                    body.style.maxHeight = "0px";
-                });
-            }
-        } else {
-            // 先取消 collapsed，再动画展开到内容高度
-            card.classList.remove("collapsed");
-            if (body) {
-                const targetH = Number.isFinite(ctx.node.bodyHeight)
-                    ? ctx.node.bodyHeight
-                    : body.scrollHeight || 0;
-                body.style.height = "0px";
-                body.style.maxHeight = "0px";
-                requestAnimationFrame(() => {
-                    if (body.dataset.animToken !== token) return;
-                    body.style.height = `${targetH}px`;
-                    body.style.maxHeight = `${targetH}px`;
-                });
-                if (!Number.isFinite(ctx.node.bodyHeight)) {
-                    setTimeout(() => {
-                        if (body.dataset.animToken !== token) return;
-                        if (!ctx.node.collapsed) {
-                            body.style.height = "";
-                            body.style.maxHeight = "";
-                        }
-                    }, 460);
+        const children = body ? card.parentElement?.querySelector<HTMLElement>(":scope > .pb-tree-children") ?? null : null;
+        animateEditorFold(children, collapsed, () => {
+            children?.classList.toggle("collapsed", collapsed);
+            animateEditorFold(body, collapsed, () => {
+                card.classList.toggle("collapsed", collapsed);
+                if (body) {
+                    const height = !collapsed && Number.isFinite(ctx.node.bodyHeight) ? `${ctx.node.bodyHeight}px` : "";
+                    body.style.height = height;
+                    body.style.maxHeight = height;
                 }
-            }
-        }
+            });
+        });
         scheduleAutoSave();
         return true;
     }
@@ -11460,7 +11456,7 @@ function initPointsBuilderMain() {
     }
 
     function getMirrorHintGridColor() {
-        const base = new THREE.Color(readCssColor("--grid-color", "#617d9b"));
+        const base = new THREE.Color(previewGridColor());
         return base.lerp(new THREE.Color(1, 1, 1), MIRROR_HINT_GRID_COLOR_MIX);
     }
 
@@ -12241,7 +12237,7 @@ function initPointsBuilderMain() {
             camera,
             controls,
             renderer,
-            color: readCssColor("--grid-color", "#617d9b"),
+            color: previewGridColor(),
             visible: chkGrid ? chkGrid.checked : true,
             plane: snapPlane,
             offset: -0.01,
@@ -19966,6 +19962,12 @@ function collectSyntheticVecTargetsForNode(node) {
     if (new URLSearchParams(window.location.search || "").get("pb_debug") === "1") {
         globalThis.__pointsBuilderDebug = Object.freeze({
             getState: () => state,
+            openActionMenuForTargets: (clientX, clientY, ids) => openActionMenuForTargets({
+                clientX,
+                clientY,
+                preventDefault() {},
+                stopPropagation() {}
+            }, ids),
             getPresetList: () => getPresetList(),
             applyPresetAtPoint,
             saveCurrentAsPreset,

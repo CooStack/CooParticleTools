@@ -49,6 +49,17 @@ function defineProject(definition) {
 
 export const PROJECT_DEFINITIONS = Object.freeze([
   defineProject({
+    type: 'animation', route: 'animation', defaultName: 'NewAnimation', initial: 'A',
+    label: 'Animation', shortLabel: 'Animation', description: '编排粒子素材、运动路径和实例变量。',
+    create(name, config = {}) {
+      return { tool: 'animation', schemaVersion: 1, projectName: safeProjectName(name, 'NewAnimation'),
+        packageName: config.packageName || '', mapping: config.mapping || 'yarn',
+        playSide: 'server', assets: [], paths: [], clips: [], variables: [], previewEnd: 100 };
+    },
+    nameOf(payload, fallback = 'NewAnimation') { return safeProjectName(payload?.projectName, fallback); },
+    detect(payload) { return Array.isArray(payload?.clips) && Array.isArray(payload?.assets) && Array.isArray(payload?.paths); }
+  }),
+  defineProject({
     type: 'generator',
     route: 'generator',
     aliases: ['emitter', 'emitter-generator'],
@@ -222,6 +233,7 @@ export const PROJECT_DEFINITIONS = Object.freeze([
 export const PROJECT_TYPES = PROJECT_DEFINITIONS;
 
 export const PARTICLE_PROJECT_EXTENSIONS = Object.freeze({
+  animation: '.cpa',
   generator: '.cpe',
   composition: '.cpc',
   pointsbuilder: '.cpb'

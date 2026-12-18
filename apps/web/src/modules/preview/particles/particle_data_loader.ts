@@ -80,20 +80,20 @@ export function setBasePath(base: string) {
  * 构建纹理 atlas（横条拼接到 canvas）
  */
 function buildAtlas(entry: ParticleDataEntry, onDone?: (entry: ParticleDataEntry) => void) {
-    if (!entry.textures.length) {
+    const canvas = entry.textures.length ? document.createElement("canvas") : null;
+    const ctx = canvas?.getContext("2d");
+    if (!canvas || !ctx) {
         entry.atlas = null;
         entry.loadedFrames = 0;
-        entry.failedFrames = 0;
+        entry.failedFrames = entry.frames;
         entry.textureLoadOk = false;
         entry.atlasReady = true;
-        if (onDone) onDone(entry);
+        onDone?.(entry);
         return;
     }
     const FRAME_SIZE = 64;
-    const canvas = document.createElement("canvas");
     canvas.width = FRAME_SIZE * entry.frames;
     canvas.height = FRAME_SIZE;
-    const ctx = canvas.getContext("2d");
     ctx.imageSmoothingEnabled = false;
     let loadedCount = 0;
     let successCount = 0;

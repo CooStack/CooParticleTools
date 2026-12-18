@@ -93,15 +93,6 @@ defineExpose(api);
 
 <style scoped>
 :global(body[data-composition-bezier]), .composition-bezier {
-            --bg: #101317;
-            --panel: #171d23;
-            --line: rgba(255, 255, 255, 0.08);
-            --line2: rgba(255, 255, 255, 0.14);
-            --text: #ecf0f5;
-            --muted: #98a6b5;
-            --accent: #8fa7b8;
-            --danger: #c96f62;
-            --ok: #b49363;
             --bezier-chart-bg: #0b1017;
             --bezier-chart-border: rgba(255, 255, 255, 0.14);
             --bezier-chart-grid: rgba(255, 255, 255, 0.08);
@@ -126,15 +117,6 @@ defineExpose(api);
 
         :global(body[data-composition-bezier][data-theme="light-1"]),
         :global([data-theme="light-1"]) .composition-bezier {
-            --bg: #edf1f4;
-            --panel: #f7f8fa;
-            --line: rgba(79, 93, 109, 0.12);
-            --line2: rgba(79, 93, 109, 0.18);
-            --text: rgba(34, 42, 52, 0.92);
-            --muted: rgba(92, 103, 118, 0.64);
-            --accent: #70879b;
-            --danger: #b36358;
-            --ok: #a07f52;
             --bezier-chart-bg: #fbfcfd;
             --bezier-chart-border: rgba(79, 93, 109, 0.24);
             --bezier-chart-grid: rgba(79, 93, 109, 0.14);
@@ -214,7 +196,7 @@ defineExpose(api);
             padding: 0 10px;
             border-radius: var(--radius2, 10px);
             border: 1px solid var(--line2);
-            background: rgba(0, 0, 0, 0.2);
+            background: var(--card2, var(--panel2));
             font-size: 12px;
             color: var(--muted);
             font-family: var(--mono);
@@ -235,18 +217,19 @@ defineExpose(api);
         :deep(.numeric-input__field) {
             height: 30px;
             border-radius: var(--radius3, 9px);
-            border: 1px solid var(--line2);
-            background: rgba(0, 0, 0, 0.24);
+            border: 1px solid var(--control-border, var(--line2));
+            background: var(--input-bg);
             color: var(--text);
-            outline: none;
             padding: 0 27px 0 8px;
             font-family: var(--mono);
             font-size: 12px;
         }
 
-        :deep(.numeric-input__field:focus) {
-            border-color: color-mix(in srgb, var(--accent) 70%, transparent);
-            box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 26%, transparent);
+        :deep(.numeric-input__field:focus-visible),
+        button:focus-visible,
+        #chart:focus-visible {
+            outline: 2px solid var(--focus-color, var(--accent));
+            outline-offset: -2px;
         }
 
         button {
@@ -266,13 +249,13 @@ defineExpose(api);
         }
 
         button.primary {
-            border-color: color-mix(in srgb, var(--accent) 48%, var(--ok) 52%);
-            background: linear-gradient(
-                135deg,
-                color-mix(in srgb, var(--accent) 74%, white 8%),
-                color-mix(in srgb, var(--ok) 78%, var(--accent) 22%)
-            );
-            color: #171513;
+            border-color: var(--accent);
+            background: var(--accent);
+            color: var(--accent-ink);
+        }
+
+        button.primary:hover {
+            background: var(--accent-hover, var(--accent));
         }
 
         .canvas-wrap {
@@ -305,7 +288,7 @@ defineExpose(api);
         }
 
         .warn {
-            color: var(--danger);
+            color: var(--danger-text, var(--danger));
         }
 
         .ok {
@@ -332,7 +315,7 @@ defineExpose(api);
             display: flex;
             align-items: center;
             justify-content: center;
-            background: rgba(4, 10, 18, 0.56);
+            background: var(--scrim);
             backdrop-filter: blur(4px);
             z-index: 9999;
         }
@@ -348,7 +331,7 @@ defineExpose(api);
         }
         .cb-y-dialog-title { font-size: 13px; }
         .cb-y-dialog-input :deep(input) { height: 34px; }
-        .cb-y-dialog-input.invalid :deep(input) { border-color: var(--danger); }
+        .cb-y-dialog-input.invalid :deep(input) { border-color: var(--danger-border, var(--danger)); }
         .cb-y-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
         @media (max-width: 480px) {
             .handle-vector :deep(.vector-input__cell) {

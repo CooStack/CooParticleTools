@@ -10,6 +10,7 @@ import {
 test('offers the requested project type filters', () => {
   assert.deepEqual(PROJECT_TYPE_FILTERS, [
     { value: '', label: '全部类型' },
+    { value: 'animation', label: 'Animation' },
     { value: 'composition', label: 'Composition' },
     { value: 'generator', label: 'Emitter' },
     { value: 'pointsbuilder', label: 'PointsBuilder' }
@@ -59,15 +60,17 @@ test('keeps projects without a file path as separate records', () => {
   assert.deepEqual(items.map((item) => item.id), ['one', 'two']);
 });
 
-test('filters the project index by the three requested editor types', () => {
+test('filters the project index by editor type', () => {
   const items = [
+    { id: 'a', tool: 'animation' },
     { id: 'c', tool: 'composition' },
     { id: 'e', tool: 'generator' },
     { id: 'p', tool: 'pointsbuilder' },
     { id: 's', tool: 'shader-builder' }
   ];
 
-  assert.deepEqual(filterProjectItems(items, '').map((item) => item.id), ['c', 'e', 'p', 's']);
+  assert.deepEqual(filterProjectItems(items, '').map((item) => item.id), ['a', 'c', 'e', 'p', 's']);
+  assert.deepEqual(filterProjectItems(items, 'animation').map((item) => item.id), ['a']);
   assert.deepEqual(filterProjectItems(items, 'composition').map((item) => item.id), ['c']);
   assert.deepEqual(filterProjectItems(items, 'emitter').map((item) => item.id), ['e']);
   assert.deepEqual(filterProjectItems(items, 'pointsbuilder').map((item) => item.id), ['p']);

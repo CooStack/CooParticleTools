@@ -1,0 +1,374 @@
+/* StyleKit macOS Vibrancy: three neutral levels and a single system accent. */
+:root:has(> body[data-theme="macos-vibrancy-light"]),
+[data-theme="macos-vibrancy-light"] {
+    color-scheme: light;
+    --bg: #e8e8ed;
+    --solid: #f5f5f7;
+    --mac-toolbar: #fafafa;
+    --mac-sidebar-rgb: 232 232 237;
+    --mac-flyout-rgb: 250 250 250;
+    --input-bg: #fafafa;
+    --line: rgb(0 0 0 / 10%);
+    --line2: rgb(0 0 0 / 12%);
+    --text: #202024;
+    --muted: #53535b;
+    --muted2: #5e5e66;
+    --control-border: #7e7e88;
+    --mac-system-blue: #007aff;
+    --accent: #005fcb;
+    --accent-hover: #0066d6;
+    --mac-accent-active: #004fae;
+    --accent-ink: #fff;
+    --accent-text: #0057b8;
+    --focus-color: #005fcb;
+    --hover-veil: rgb(0 0 0 / 6%);
+    --mac-active-veil: rgb(0 0 0 / 10%);
+    --ok: #176f31;
+    --warning: #874d00;
+    --danger: #b42319;
+    --danger-ink: #fff;
+    --scrim: rgb(28 28 30 / 35%);
+    --wb-preview-scene: #e8e8ed;
+    --grid-color: #83838a;
+    --point-sync: #53535b;
+}
+
+:root:has(> body[data-theme="macos-vibrancy-dark"]),
+[data-theme="macos-vibrancy-dark"] {
+    color-scheme: dark;
+    --bg: #1c1c1e;
+    --solid: #2c2c2e;
+    --mac-toolbar: #3a3a3c;
+    --mac-sidebar-rgb: 28 28 30;
+    --mac-flyout-rgb: 58 58 60;
+    --input-bg: var(--bg);
+    --line: rgb(255 255 255 / 10%);
+    --line2: rgb(255 255 255 / 12%);
+    --text: #f1f1f3;
+    --muted: #c2c2c9;
+    --muted2: #bebec7;
+    --control-border: #898990;
+    --mac-system-blue: #0a84ff;
+    --accent: #0a84ff;
+    --accent-hover: #2993ff;
+    --mac-accent-active: #087df2;
+    --accent-ink: #141418;
+    --accent-text: #8fc5ff;
+    --focus-color: #69afff;
+    --hover-veil: rgb(255 255 255 / 8%);
+    --mac-active-veil: rgb(255 255 255 / 12%);
+    --ok: #30d158;
+    --warning: #ff9f0a;
+    --danger: #ff6960;
+    --danger-text: #ff867e;
+    --danger-ink: #190e0d;
+    --scrim: rgb(0 0 0 / 55%);
+    --wb-preview-scene: #1c1c1e;
+    --grid-color: #74747a;
+    --point-sync: #c2c2c9;
+}
+
+:root:has(> body[data-theme^="macos-vibrancy-"]),
+[data-theme^="macos-vibrancy-"] {
+    --font-sans: "SF Pro Text", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+    --font-mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --mac-title-font: Georgia, "New York", "Times New Roman", serif;
+    --wb-font-sans: var(--font-sans);
+    --wb-font-mono: var(--font-mono);
+    --panel2: var(--bg);
+    --card2: var(--mac-toolbar);
+    --radius: 10px;
+    --radius2: 8px;
+    --radius3: 6px;
+    --radius-menu-item: var(--radius3);
+    --speed: 200ms;
+    --selection-fill: color-mix(in srgb, var(--mac-system-blue) 18%, var(--solid));
+    --glass-border: var(--line);
+    --glass-flyout-border: var(--line2);
+    --glass-fill-3: var(--mac-toolbar);
+    --glass-flyout: var(--mac-toolbar);
+    --glass-shadow: none;
+    --glass-shadow-2: none;
+    --glass-shadow-hover: none;
+    --glass-shadow-modal: 0 1px 0 var(--line), 0 8px 24px rgb(0 0 0 / 16%);
+    --glass-bold-shadow: none;
+    --glass-bold-hover: none;
+    --focus-ring: 0 0 0 2px var(--solid), 0 0 0 4px var(--focus-color);
+    --mac-sidebar-fill: var(--bg);
+    --mac-material-blur: none;
+    --mac-color-transition: background-color var(--speed) ease-out,
+        color var(--speed) ease-out, border-color var(--speed) ease-out;
+    --wb-topbar-fill: var(--mac-toolbar);
+    --wb-preview-frame: var(--bg);
+    --wb-preview-surface: var(--bg);
+    --wb-preview-shadow: none;
+    --wb-preview-border: var(--line);
+    --point-color: var(--text);
+    --point-focus: var(--focus-color);
+    --point-offset: var(--danger);
+    --code-kw: var(--accent-text);
+    --code-str: var(--ok);
+    --code-num: var(--warning);
+    --code-fn: var(--accent-text);
+    --code-type: var(--text);
+    --ui-motion-quick: 0ms;
+    --ui-motion-popover: 0ms;
+    --ui-motion-dialog: 0ms;
+    --ui-motion-fold: 0ms;
+    --ui-motion-fold-close: 0ms;
+}
+
+@supports (backdrop-filter: blur(1px)) {
+    [data-theme^="macos-vibrancy-"] {
+        --mac-sidebar-fill: rgb(var(--mac-sidebar-rgb) / 80%);
+        --mac-material-blur: blur(40px);
+        --glass-flyout: rgb(var(--mac-flyout-rgb) / 94%);
+        --glass-flyout-blur: var(--mac-material-blur);
+    }
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+    [data-theme^="macos-vibrancy-"] {
+        --mac-sidebar-fill: var(--bg);
+        --mac-material-blur: none;
+        --glass-flyout: var(--mac-toolbar);
+        --glass-flyout-blur: none;
+    }
+}
+
+body[data-theme^="macos-vibrancy-"] {
+    background: var(--bg);
+    color: var(--text);
+    font: 400 13px/1.5 var(--font-sans);
+    letter-spacing: 0;
+}
+
+[data-theme^="macos-vibrancy-"] :is(.plugins-page, .generator-loading) {
+    background: var(--bg);
+}
+
+[data-theme^="macos-vibrancy-"] .generator-loading::before {
+    animation: none;
+    box-shadow: none;
+}
+
+body[data-theme^="macos-vibrancy-"] :is(.workspace-nav, .explorer-drawer, .composition-layer-sidebar.panel) {
+    --panel: var(--mac-sidebar-fill);
+    --glass-blur: var(--mac-material-blur);
+    background: var(--panel);
+    border-color: var(--line);
+    box-shadow: none;
+    backdrop-filter: var(--mac-material-blur);
+}
+
+body[data-theme^="macos-vibrancy-"] .workspace-nav {
+    gap: var(--space-3);
+    padding: var(--space-3);
+    border-width: 0 1px 0 0;
+    border-radius: 0;
+}
+
+[data-theme^="macos-vibrancy-"] :is(.topbar, .generator-topbar, .animation-header, .explorer-header,
+    .app-titlebar, .coo-editor-islands .coo-dock-theme .dv-groupview > .dv-tabs-and-actions-container) {
+    background: var(--mac-toolbar);
+    border-color: var(--line);
+    box-shadow: none;
+    backdrop-filter: none;
+}
+
+[data-theme^="macos-vibrancy-"] :is(.workspace-brand, .app-titlebar-name, .brand-title,
+    .workbench-header h1, .plugins-header h1, .generator-brand h1, .dialog-head h2,
+    .app-preferences-modal .panel-head h2, .modal-title) {
+    font-family: var(--mac-title-font);
+    font-weight: 400;
+    letter-spacing: 0;
+}
+
+[data-theme^="macos-vibrancy-"] :is(.workbench-header h1, .plugins-header h1) {
+    font-size: 24px;
+    line-height: 1.25;
+}
+
+[data-theme^="macos-vibrancy-"] .workbench-main {
+    --page-max-width: 1280px;
+}
+
+[data-theme^="macos-vibrancy-"] .workbench-header {
+    gap: var(--space-4);
+    padding: var(--space-4);
+    background: var(--solid);
+}
+
+[data-theme^="macos-vibrancy-"] :is(.workspace-nav nav a, .workspace-preferences, .project-open) {
+    min-height: 44px;
+    border-radius: var(--radius3);
+}
+
+[data-theme^="macos-vibrancy-"] .workspace-nav nav a.router-link-active {
+    background: var(--selection-fill);
+    color: var(--accent-text);
+    box-shadow: none;
+}
+
+[data-theme^="macos-vibrancy-"] :is(.project-list, .recent-list, .plugin-list) {
+    gap: 0;
+    background: var(--solid);
+    border-radius: var(--radius2);
+}
+
+[data-theme^="macos-vibrancy-"] :is(.project-row, .recent-row, .plugin-row) {
+    min-height: 44px;
+    border: 0;
+    border-block-end: 1px solid var(--line);
+    border-radius: var(--radius3);
+    background: var(--solid);
+    box-shadow: none;
+}
+
+[data-theme^="macos-vibrancy-"] :is(.project-row, .recent-row, .plugin-row):is(:hover, :focus-within) {
+    background: color-mix(in srgb, var(--text) 6%, var(--solid));
+    box-shadow: none;
+}
+
+[data-theme^="macos-vibrancy-"] .project-open {
+    padding-block: var(--space-1);
+}
+
+[data-theme^="macos-vibrancy-"] .project-open:hover {
+    background: transparent;
+}
+
+[data-theme^="macos-vibrancy-"] :is(.btn.primary, .primary-action, .dialog-actions > button.primary) {
+    color: var(--accent-ink);
+    background: var(--accent);
+    border-color: transparent;
+    border-radius: var(--radius3);
+    font-weight: 500;
+    box-shadow: none;
+}
+
+[data-theme^="macos-vibrancy-"] :is(.btn.primary, .primary-action, .dialog-actions > button.primary):not(:disabled):hover {
+    color: var(--accent-ink);
+    background: var(--accent-hover);
+    border-color: transparent;
+    box-shadow: none;
+    transform: none;
+}
+
+[data-theme^="macos-vibrancy-"] :is(.btn.primary, .primary-action, .dialog-actions > button.primary):not(:disabled):active {
+    color: var(--accent-ink);
+    background: var(--mac-accent-active);
+    transform: none;
+}
+
+[data-theme^="macos-vibrancy-"] :is(.btn.primary, .primary-action, .dialog-actions > button.primary):disabled {
+    color: var(--muted2);
+    background: var(--mac-active-veil);
+    opacity: 1;
+}
+
+/* The generator also uses `primary` for view switches, not only commands. */
+[data-theme^="macos-vibrancy-"] :is(.generator-actions, .inspector-categories) button.btn.primary:not(:disabled) {
+    background: var(--selection-fill);
+    color: var(--accent-text);
+    border-color: var(--line);
+}
+
+[data-theme^="macos-vibrancy-"] :is(.generator-actions, .inspector-categories) button.btn.primary:not(:disabled):hover {
+    background: color-mix(in srgb, var(--mac-system-blue) 23%, var(--solid));
+}
+
+:is(body, .generator-page)[data-theme^="macos-vibrancy-"] :is(.btn, .primary-action,
+    .workspace-nav nav a, .workspace-preferences,
+    .project-row, .recent-row, .plugin-row, .project-type-option, .project-open,
+    .cp-select-trigger, .cp-select-option, .tab, .config-tab, .right-tab,
+    .coo-dock-theme .dv-tabs-container > .dv-tab,
+    .topbar-menu-trigger, .app-window-button, .app-titlebar-menu-button) {
+    transition: var(--mac-color-transition);
+}
+
+[data-theme^="macos-vibrancy-"] :is(.btn, .project-type-option, .app-window-button):not(:disabled):is(:hover, :active) {
+    transform: none;
+}
+
+[data-theme^="macos-vibrancy-"] :is(.tab.active, .config-tab.active, .right-tab.active,
+    .coo-dock-theme .dv-groupview .dv-tabs-container > .dv-tab.dv-active-tab) {
+    background: var(--selection-fill);
+    color: var(--accent-text);
+    border-color: var(--line);
+    box-shadow: inset 0 -1px var(--focus-color);
+}
+
+[data-theme^="macos-vibrancy-"] :is(.cp-select-trigger, .input, .project-search, .name-field input) {
+    border-color: var(--control-border);
+}
+
+[data-theme^="macos-vibrancy-"] :is(.cp-select-trigger, .input, .project-search, .name-field input):focus {
+    border-color: var(--focus-color);
+    box-shadow: none;
+}
+
+[data-theme^="macos-vibrancy-"] :is(.cp-select-panel, .app-titlebar-dropdown, .topbar-submenu,
+    .dv-tabs-overflow-container, .particle-workspace-menu, .tick-menu-panel) {
+    background: var(--glass-flyout);
+    color: var(--text);
+    border: 1px solid var(--glass-flyout-border);
+    border-radius: var(--radius);
+    box-shadow: var(--glass-shadow-modal);
+    backdrop-filter: var(--glass-flyout-blur);
+}
+
+[data-theme^="macos-vibrancy-"] .cp-select-option.active:not(.disabled) {
+    background: var(--selection-fill);
+    color: var(--text);
+    box-shadow: inset 1px 0 var(--focus-color);
+}
+
+[data-theme^="macos-vibrancy-"] .cp-select-option.selected {
+    color: var(--accent-text);
+}
+
+[data-theme^="macos-vibrancy-"] :is(.code, .code-highlight, .kotlin-out, pre) {
+    font-family: var(--font-mono);
+    background: var(--bg);
+    border-color: var(--line);
+    box-shadow: none;
+}
+
+[data-theme^="macos-vibrancy-"] :is(button, a[href], input, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--focus-color) !important;
+}
+
+:root:has(> body[data-theme^="macos-vibrancy-"]) ::-webkit-scrollbar-thumb {
+    background: var(--grid-color);
+    border-width: 1px;
+    border-radius: var(--radius3);
+}
+
+@media (min-width: 821px) {
+    body[data-theme^="macos-vibrancy-"] :is(.workbench-page, .plugins-workspace) {
+        grid-template-columns: 240px minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 820px) {
+    body[data-theme^="macos-vibrancy-"] .workspace-nav {
+        border-width: 0 0 1px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    [data-theme^="macos-vibrancy-"] {
+        --speed: 0ms;
+    }
+}
+
+@media (forced-colors: active) {
+    [data-theme^="macos-vibrancy-"] {
+        --focus-color: Highlight;
+        --mac-sidebar-fill: Canvas;
+        --mac-material-blur: none;
+        --glass-flyout: Canvas;
+        --glass-flyout-blur: none;
+    }
+}

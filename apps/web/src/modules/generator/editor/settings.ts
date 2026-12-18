@@ -1,5 +1,5 @@
 import { countDecimalsFromString, safeNum } from "./utils.ts";
-import { ALL_THEMES, APP_THEME_KEY, watchAppTheme } from "../../theme/editor/app-theme.ts";
+import { ALL_THEMES, APP_THEME_KEY, normalizeTheme, watchAppTheme } from "../../theme/editor/app-theme.ts";
 
 const THEME_ORDER = ALL_THEMES;
 // Shared with every other tool so the theme is global, not per-builder.
@@ -83,16 +83,6 @@ export function initSettingsSystem(ctx = {}) {
         if (!opts.skipSave) saveSettingsToStorage();
     }
 
-    function hasTheme(id) {
-        return ALL_THEMES.includes(id);
-    }
-
-    function normalizeTheme(id) {
-        if (id === "dark") return "dark-1";
-        if (id === "light") return "light-1";
-        return hasTheme(id) ? id : "dark-1";
-    }
-
     function broadcastThemeToShell(theme) {
         try {
             if (window.parent && window.parent !== window) {
@@ -114,7 +104,7 @@ export function initSettingsSystem(ctx = {}) {
         // Another tool (or the shell) changing the theme applies here live.
         watchAppTheme((next) => applyTheme(next));
         const saved = localStorage.getItem(THEME_KEY) || "";
-        const initial = normalizeTheme(saved || "dark-1");
+        const initial = normalizeTheme(saved);
         applyTheme(initial);
         localStorage.setItem(THEME_KEY, initial);
 
@@ -129,7 +119,7 @@ export function initSettingsSystem(ctx = {}) {
     }
 
     function cycleTheme(dir) {
-        const cur = document.body.getAttribute("data-theme") || "dark-1";
+        const cur = normalizeTheme(document.body.getAttribute("data-theme"));
         const idx = Math.max(0, THEME_ORDER.indexOf(cur));
         const next = THEME_ORDER[(idx + dir + THEME_ORDER.length) % THEME_ORDER.length];
         applyTheme(next);
@@ -200,7 +190,7 @@ export function initSettingsSystem(ctx = {}) {
         const currentTheme = normalizeTheme(
             (themeSelect && themeSelect.value) ||
             document.body.getAttribute("data-theme") ||
-            "dark-1"
+            ""
         );
         return {
             version: 2,

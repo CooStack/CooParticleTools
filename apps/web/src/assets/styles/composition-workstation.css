@@ -1,0 +1,354 @@
+.composition-workstation.coo-dock-enabled .coo-docking-workspace {
+    margin: 0;
+    border-radius: 0;
+}
+
+.composition-workstation .coo-dock-theme {
+    --dv-tabs-and-actions-container-height: 34px;
+}
+
+.composition-workstation.coo-editor-islands .coo-dock-theme .dv-groupview > .dv-tabs-and-actions-container {
+    margin-block-end: 0;
+    padding: 2px 4px;
+    border: 0;
+    border-bottom: 1px solid var(--editor-island-border, var(--line));
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.composition-workstation .coo-dock-theme .dv-tabs-container > .dv-tab {
+    height: 28px;
+    margin-right: 2px;
+    border: 0;
+    border-radius: var(--radius3);
+    background: transparent;
+    font-size: 12px;
+}
+.composition-workstation .coo-dock-theme .dv-default-tab { padding-inline: 6px; }
+
+.composition-workstation.coo-editor-islands .coo-dock-theme .dv-groupview > .dv-content-container {
+    border-radius: 0;
+    background: var(--panel);
+}
+
+.composition-workstation #viewerWrap {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+
+.composition-workstation #viewerWrap > .preview-title-row {
+    right: auto;
+    max-width: calc(100% - 20px);
+    padding: 3px;
+    gap: 4px;
+}
+
+.composition-workstation #viewerWrap .composition-tools {
+    position: static;
+    display: flex;
+    flex: 0 0 auto;
+    gap: 2px;
+    padding: 0 4px 0 0;
+    border: 0;
+    border-right: 1px solid var(--line);
+    border-radius: 0;
+    background: none;
+}
+
+.composition-workstation #viewerWrap .preview-actions { gap: 2px; }
+.composition-workstation #viewerWrap .iconbtn {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-color: transparent;
+    border-radius: var(--radius3);
+    background: transparent;
+}
+.composition-workstation #viewerWrap .iconbtn:is(:hover, [aria-pressed="true"], [data-paused]) {
+    background: var(--hover-veil);
+    color: var(--text);
+}
+.composition-workstation #viewerWrap .composition-tools [aria-pressed="true"] {
+    color: var(--accent-text, var(--text));
+    box-shadow: inset 0 -2px var(--accent);
+}
+@media (forced-colors: active) {
+    .composition-workstation #viewerWrap .composition-tools [aria-pressed="true"] {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
+}
+.composition-workstation #btnPausePreview:not([data-paused]) .preview-play-icon,
+.composition-workstation #btnPausePreview[data-paused] .preview-pause-icon { display: none; }
+
+.composition-workstation #viewerWrap .viewer-hud { pointer-events: none; }
+.composition-workstation #viewerWrap .hud-left {
+    gap: 0;
+    max-width: 100%;
+    padding: 2px 4px;
+    border-radius: var(--radius3);
+    /* Status text sits over a user-configurable scene, not a theme surface. */
+    background: var(--solid, var(--card));
+}
+.composition-workstation #viewerWrap .hud-left .badge {
+    min-height: 20px;
+    padding: 0 5px;
+    border: 0;
+    background: none;
+    font-size: 11px;
+}
+
+.composition-workstation .panel.left.coo-docked-content {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: none;
+}
+.composition-workstation .panel.left.coo-docked-content,
+.composition-workstation .composition-side-workbench { padding: 0; }
+.composition-workstation .composition-layers-root { height: 100%; }
+.composition-workstation .composition-layers-panel { max-height: none; }
+.composition-workstation .composition-tree-heading {
+    flex: 0 0 auto;
+    min-height: 36px;
+    gap: 6px;
+    padding-inline: 8px 4px;
+}
+.composition-workstation .composition-tree-header-actions {
+    display: flex;
+    gap: 2px;
+    margin-inline-start: auto;
+}
+.composition-workstation #compositionLayersRoot .composition-tree-toolbar {
+    gap: 2px;
+    padding: 0;
+}
+.composition-workstation #compositionLayersRoot .layer-stack {
+    flex: 1;
+    gap: 0;
+    padding: 0;
+}
+.composition-workstation #compositionLayersRoot .composition-tree-children {
+    gap: 0;
+    margin: 0 0 0 12px;
+    padding-left: 9px;
+}
+.composition-workstation #compositionLayersRoot.composition-layers-root .composition-layers-panel
+    :is(.composition-tree-toolbar, .composition-tree-row) {
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    background: none;
+}
+.composition-workstation #compositionLayersRoot.composition-layers-root .composition-layers-panel .composition-tree-row {
+    height: 30px;
+    gap: 3px;
+    padding: 1px 4px;
+    border-bottom: 1px solid var(--line);
+}
+.composition-workstation #compositionLayersRoot.composition-layers-root .composition-tree-row:hover {
+    background: var(--hover-veil);
+}
+.composition-workstation #compositionLayersRoot.composition-layers-root .composition-tree-row.selected {
+    background: color-mix(in srgb, var(--accent) 16%, var(--panel));
+    box-shadow: inset 2px 0 var(--accent);
+}
+.composition-workstation #compositionLayersRoot.composition-layers-root .composition-tree-row.tree-drop-before {
+    box-shadow: inset 0 2px var(--accent);
+}
+.composition-workstation #compositionLayersRoot.composition-layers-root .composition-tree-row.tree-drop-after {
+    box-shadow: inset 0 -2px var(--accent);
+}
+.composition-workstation .composition-tree-pick { gap: 4px; }
+.composition-workstation .tree-handle {
+    width: 22px;
+    border: 0;
+    background: none;
+    color: var(--muted);
+}
+.composition-workstation .composition-tree-row.selected .tree-handle { color: var(--accent); }
+.composition-workstation .tree-type-badge {
+    border: 0;
+    border-radius: 0;
+    padding-inline: 0;
+    background: none;
+}
+.composition-workstation .tree-card-alias {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11px;
+    color: var(--muted);
+}
+.composition-workstation .composition-tree-actions { gap: 1px; }
+.composition-workstation :is(.tree-tool, .tree-disclosure, .composition-tree-actions .iconbtn) {
+    display: grid;
+    place-items: center;
+    flex: 0 0 auto;
+    width: 24px;
+    height: 24px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius3);
+    background: none;
+    color: var(--muted);
+}
+.composition-workstation .tree-disclosure { width: 16px; }
+.composition-workstation :is(.tree-tool, .tree-disclosure, .composition-tree-actions .iconbtn):hover {
+    background: var(--hover-veil);
+    color: var(--text);
+}
+.composition-workstation .composition-tree-actions .danger:hover { color: var(--danger); }
+.composition-workstation .composition-tree-empty {
+    padding: var(--editor-island-pad, 10px);
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.composition-workstation #cardsRoot.preview-editor-root .composition-editor-head:not([hidden]) {
+    display: flex;
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 4px;
+    min-height: 0;
+    padding: 6px 8px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+    background: none;
+}
+.composition-workstation #cardsRoot .card-head-left { flex: 1 1 120px; min-width: 0; }
+.composition-workstation #cardsRoot .card-name-input { width: 100%; }
+.composition-workstation #cardsRoot .card-head-actions { width: auto; gap: 4px; }
+.composition-workstation #cardsRoot .composition-editor-grid {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+    gap: 0;
+    padding: 0;
+}
+.composition-workstation #cardsRoot .composition-editor-grid > .workbench-panel:not([hidden]) {
+    padding: var(--editor-island-pad, 10px);
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+}
+.composition-workstation #cardsRoot .composition-editor-grid :is(.workbench-panel-title, .card-editor-panel-title) {
+    min-height: 0;
+    margin: 0;
+    padding: 0 0 6px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    background: none;
+}
+.composition-workstation #cardsRoot.preview-editor-root .composition-editor-grid .subgroup {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    padding: 0;
+}
+/* Docking can resize or move each view independently of the viewport. */
+.composition-workstation .preview-editor-view {
+    container: composition-view / inline-size;
+    min-width: 0;
+}
+.composition-workstation #projectSection .project-inspector,
+.composition-workstation #projectSection .section-block {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--editor-island-pad, 10px);
+}
+.composition-workstation #projectSection :is(.section-block, .subgroup) {
+    margin: 0;
+    padding: 0;
+    background: none;
+    border: 0;
+    border-radius: 0;
+}
+.composition-workstation #projectSection :is(.section-block + .section-block, .section-block > .subgroup),
+.composition-workstation #cardsRoot.preview-editor-root .composition-editor-grid .subgroup + .subgroup {
+    border-top: 1px solid var(--line);
+    padding-top: var(--editor-island-pad, 10px);
+}
+.composition-workstation #projectSection .section-title {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text);
+}
+.composition-workstation .preview-editor-view .subgroup-title {
+    color: var(--text);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.composition-workstation .preview-editor-view :is(.field, .grid2, .grid3, .kv-row, .subgroup-body) {
+    min-width: 0;
+}
+.composition-workstation .preview-editor-view .field > span:first-child:not(.chk) {
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+.composition-workstation .preview-editor-view :is(.grid2, .grid3) > .field > span:first-child:not(.chk) {
+    margin-bottom: auto;
+}
+.composition-workstation .preview-editor-view :is(.list-tools, .builder-actions, .row-actions, .card-editor-panel-title) {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    margin-bottom: 0;
+}
+.composition-workstation .preview-editor-view .list-tools > .btn,
+.composition-workstation #cardsRoot .builder-actions > .btn {
+    flex: none;
+}
+.composition-workstation #cardsRoot :is(.subgroup-body, .effect-stack-content) > .kv-list:not(:has(> *)),
+.composition-workstation #cardsRoot .grid-var > div:empty {
+    display: none;
+}
+.composition-workstation #projectSection .grid3 > :is(.chk, .mini-note) {
+    grid-column: 1 / -1;
+}
+.composition-workstation #projectSection .grid3:where(:has(> .field + .field + :is(.chk, .mini-note))),
+.composition-workstation #projectSection .grid-var > .grid2,
+.composition-workstation #projectSection .grid-const {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* Select enhancement can insert a sibling, so avoid positional columns. */
+.composition-workstation #projectSection .grid-const > * { grid-column: auto; }
+.composition-workstation #projectSection .grid-const > .expr-input { grid-column: 1 / -1; }
+.composition-workstation #projectSection .grid-const > button { justify-self: end; grid-column: 1 / -1; }
+.composition-workstation .preview-editor-view .grid2:has(> .field > :is(.vector-input, .grid3)) {
+    grid-template-columns: minmax(0, 1fr);
+}
+@container composition-view (max-width: 420px) {
+    .composition-workstation #cardsRoot .composition-editor-head .card-head-left { flex-basis: 100%; }
+    .composition-workstation #cardsRoot .composition-editor-head .card-head-actions { margin-inline-start: auto; }
+}
+@container composition-view (max-width: 360px) {
+    .composition-workstation #projectSection .grid3:not(.vector-axes),
+    .composition-workstation #projectSection .grid-var > .grid2,
+    .composition-workstation #projectSection .grid-const,
+    .composition-workstation .preview-editor-view .grid2 {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (hover: hover) {
+    .composition-workstation .composition-tree-row:not(.selected, :hover, :focus-within) .composition-tree-actions {
+        opacity: 0;
+    }
+}
+.composition-workstation:not([data-managed-workspace]) > .workspace-editor-toolbar {
+    margin: 0;
+    gap: 6px 12px;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    box-shadow: none;
+}
+

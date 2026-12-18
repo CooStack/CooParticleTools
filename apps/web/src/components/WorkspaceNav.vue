@@ -4,6 +4,7 @@
     <nav aria-label="工作区导航">
       <RouterLink v-if="workspaceAvailable" :to="{ name: 'project-workspace' }">项目工作区</RouterLink>
       <RouterLink :to="{ name: 'workbench' }">{{ workspaceAvailable ? '独立项目' : '项目' }}</RouterLink>
+      <RouterLink :to="{ name: 'generator' }">发射器工作台</RouterLink>
       <RouterLink :to="{ name: 'plugins' }">插件</RouterLink>
     </nav>
     <button class="workspace-preferences" type="button" @click="openAppPreferences">首选项</button>
@@ -78,7 +79,7 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outlin
   }
   .workspace-brand { font-size: 14px; }
   .workspace-brand span { display: none; }
-  nav { display: flex; }
+  nav { display: flex; flex-wrap: wrap; }
   .workspace-preferences { margin: 0 0 0 auto; }
 }
 </style>

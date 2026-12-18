@@ -1,4 +1,4 @@
-import { DEFAULT_THEME_ID, normalizeThemeId } from './options.js';
+import { APP_THEME_STORAGE_KEY as STORAGE_KEY, DEFAULT_THEME_ID, normalizeThemeId } from './options.js';
 import { getElectronShell } from '../../services/shell/electron-shell.js';
 
 /*
@@ -19,7 +19,6 @@ import { getElectronShell } from '../../services/shell/electron-shell.js';
  *     launch has to go through the shell's own store.
  */
 
-const STORAGE_KEY = 'coo-particles:app-theme';
 const PREFERENCE_KEY = 'appTheme';
 
 function readCache() {

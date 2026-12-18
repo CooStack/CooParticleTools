@@ -1,0 +1,7078 @@
+{
+  "id": "",
+  "tool": "generator",
+  "schemaVersion": 14,
+  "name": "MushroomCloud",
+  "description": "参数化粒子发射器生成器",
+  "ticksPerSecond": 20,
+  "previewTicks": 150,
+  "playing": true,
+  "selectedEmitterId": "emitter_1a26b54ce6f_31",
+  "selectedQueueId": "queue_1a26b54ce72_3e",
+  "leftTab": "emitters",
+  "pageMode": "editor",
+  "kotlin": {
+    "className": "MushroomCloud",
+    "packageName": "",
+    "baseClass": "AutoParticleEmitters",
+    "mapping": "mojmap"
+  },
+  "rootLifecycle": {
+    "mode": "interval",
+    "intervalTick": 1,
+    "maxTick": 150
+  },
+  "parameters": {
+    "variables": [],
+    "constants": []
+  },
+  "doTick": {
+    "source": "",
+    "actions": []
+  },
+  "doTickExpressions": [],
+  "deathBehavior": {
+    "enabled": true,
+    "mode": "dissipate"
+  },
+  "settings": {
+    "showGrid": true,
+    "showAxes": true,
+    "showSkybox": true,
+    "viewportToolbarOpacity": 72,
+    "pathCtrlSnapStep": 0.1,
+    "pathShiftSnapStep": 0.01,
+    "pointSize": 0.08,
+    "particleRenderScale": 1,
+    "theme": "glass-light",
+    "hotkeys": {
+      "toggleSettings": "KeyH",
+      "playPause": "Space",
+      "clearParticles": "KeyC",
+      "resetCamera": "KeyR",
+      "fullscreen": "KeyF",
+      "deleteEmitter": "Delete",
+      "undo": "Mod+KeyZ",
+      "redo": "Mod+Shift+KeyZ"
+    },
+    "leftPanelWidth": 340,
+    "rightPanelWidth": 480,
+    "collisionMoveSnap": 0.5,
+    "collisionAngleSnap": 15,
+    "collisionScaleSnap": 0.125
+  },
+  "emitters": [
+    {
+      "id": "emitter_1a26b54ce6f_31",
+      "name": "火光",
+      "enabled": true,
+      "useGPU": false,
+      "gpu": {
+        "updateMode": "static",
+        "randomSeed": null,
+        "useDataColorCurve": false,
+        "signRef": "",
+        "commandMaskRefs": [],
+        "metadataFlags": 0,
+        "charge": null,
+        "radius": 0
+      },
+      "externalData": false,
+      "externalTemplate": false,
+      "vars": {
+        "data": "",
+        "template": ""
+      },
+      "emitter": {
+        "type": "ring",
+        "offset": {
+          "x": 0,
+          "y": 0.1,
+          "z": 0
+        },
+        "builderState": {
+          "id": "",
+          "tool": "generator-pointsbuilder",
+          "schemaVersion": 3,
+          "name": "EmitterPointsBuilder",
+          "description": "Vue 重写的高保真 PointsBuilder 项目",
+          "kotlinEndMode": "builder",
+          "settings": {
+            "realtimeCode": true,
+            "pointSize": 0.07,
+            "previewAxis": "xz",
+            "paramStep": 0.1,
+            "snapGrid": true,
+            "snapParticle": true,
+            "snapPlane": "XZ",
+            "mirrorPlane": "XZ"
+          },
+          "snapshots": {
+            "version": 1,
+            "items": []
+          },
+          "state": {
+            "root": {
+              "id": "root",
+              "kind": "ROOT",
+              "children": [
+                {
+                  "id": "pointNode_14b34a94-0532-4265-90ce-59ad85755fe5",
+                  "kind": "add_circle",
+                  "folded": false,
+                  "collapsed": false,
+                  "bodyHeight": null,
+                  "subWidth": null,
+                  "subHeight": null,
+                  "params": {
+                    "r": 2,
+                    "count": 120,
+                    "ox": 0,
+                    "oy": 0,
+                    "oz": 0
+                  },
+                  "children": [],
+                  "terms": []
+                }
+              ]
+            },
+            "builderSnapshots": {},
+            "builderPresetMappings": {},
+            "selection": {
+              "focusedNodeId": "pointNode_14b34a94-0532-4265-90ce-59ad85755fe5"
+            }
+          }
+        },
+        "box": {
+          "x": 2,
+          "y": 1,
+          "z": 2,
+          "density": 0,
+          "surface": false
+        },
+        "sphere": {
+          "r": 2
+        },
+        "sphereSurface": {
+          "r": 2
+        },
+        "ring": {
+          "r": 0.35,
+          "thickness": 0.12249999999999998,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "line": {
+          "step": 0.2,
+          "dir": {
+            "x": 1,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "circle": {
+          "r": 2.5,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "arc": {
+          "r": 2.5,
+          "start": 0,
+          "end": 180,
+          "rotate": 0,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "spiral": {
+          "startR": 0.5,
+          "endR": 2.5,
+          "height": 2,
+          "rotateSpeed": 0.35,
+          "rBias": 1,
+          "hBias": 1,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        }
+      },
+      "emission": {
+        "mode": "continuous",
+        "startTick": 0,
+        "endTick": 6,
+        "burstInterval": 10
+      },
+      "particle": {
+        "countMin": 45,
+        "countMax": 45,
+        "lifeMin": 18,
+        "lifeMax": 21,
+        "sizeMin": 0.35100000000000003,
+        "sizeMax": 0.54,
+        "colorGradientEnabled": true,
+        "colorStart": "#ffb33d",
+        "colorEnd": "#615856",
+        "velocityMode": "fixed",
+        "velocity": {
+          "x": 0,
+          "y": 0.16,
+          "z": 0
+        },
+        "velocityRandom": {
+          "x": 0.095,
+          "y": 0.009,
+          "z": 0.095
+        },
+        "speedMin": 0.1,
+        "speedMax": 0.3,
+        "visibleRange": 128
+      },
+      "physics": {
+        "gravity": 0,
+        "collision": false,
+        "collisionTargets": []
+      },
+      "render": {
+        "effectClass": "ControlableEndRodEffect",
+        "textureSheet": "PARTICLE_SHEET_TRANSLUCENT",
+        "billboardMode": "face_camera",
+        "scalePivot": "CENTER",
+        "followMotion": false,
+        "axis": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "scaleMode": "xyz",
+        "baseScale": {
+          "x": 1,
+          "y": 1
+        },
+        "alpha": 75,
+        "light": 15,
+        "roll": 0,
+        "yaw": 0,
+        "pitch": 0,
+        "relativeRotation": false,
+        "sign": 1,
+        "speedLimit": 32
+      },
+      "bindings": {},
+      "curves": {
+        "size": {
+          "syncAxes": false,
+          "x": {
+            "id": "curve_1a26b54ce6f_94c",
+            "enabled": false,
+            "mode": "linear",
+            "min": 0,
+            "max": 2,
+            "defaultValue": 1,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce6f_94a",
+                "time": 0,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce6f_94b",
+                "time": 100,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "y": {
+            "id": "curve_1a26b54ce6f_951",
+            "enabled": false,
+            "mode": "linear",
+            "min": 0,
+            "max": 2,
+            "defaultValue": 1,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce6f_94f",
+                "time": 0,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce6f_950",
+                "time": 100,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        },
+        "light": {
+          "id": "curve_1a26b54ce6f_956",
+          "enabled": false,
+          "mode": "linear",
+          "min": -1,
+          "max": 15,
+          "defaultValue": 15,
+          "keyframes": [
+            {
+              "id": "kf_1a26b54ce6f_954",
+              "time": 0,
+              "value": 15,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf_1a26b54ce6f_955",
+              "time": 100,
+              "value": 15,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "opacity": {
+          "id": "curve_1a26b54ce6f_95b",
+          "enabled": true,
+          "mode": "linear",
+          "min": 0,
+          "max": 100,
+          "defaultValue": 100,
+          "keyframes": [
+            {
+              "id": "kf_1a26b54ce6f_959",
+              "time": 0,
+              "value": 100,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf_1a26b54ce6f_95a",
+              "time": 100,
+              "value": 0,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "color": {
+          "id": "curve_1a26b54ce6f_95e",
+          "enabled": false,
+          "mode": "linear",
+          "min": 0,
+          "max": 1,
+          "defaultValue": 0,
+          "keyframes": [
+            {
+              "id": "kf0_1a26b54ce6f_95f",
+              "time": 0,
+              "value": 0,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf1_1a26b54ce6f_961",
+              "time": 100,
+              "value": 1,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "rotation": {
+          "syncAxes": false,
+          "roll": {
+            "id": "curve_1a26b54ce6f_965",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce6f_963",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce6f_964",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "yaw": {
+            "id": "curve_1a26b54ce6f_96a",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce6f_968",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce6f_969",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "pitch": {
+            "id": "curve_1a26b54ce6f_96f",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce6f_96d",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce6f_96e",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        }
+      },
+      "path": {
+        "enabled": false,
+        "segmentType": "LINEAR",
+        "closed": false,
+        "selector": {
+          "type": "All",
+          "signRef": "",
+          "commandMaskRefs": []
+        },
+        "playMode": "ONCE",
+        "progressMode": "ARC_LENGTH",
+        "endMode": "HOLD",
+        "playPeriodTicks": 40,
+        "offsetRadius": 0,
+        "phaseRadians": 0,
+        "angularVelocityRadiansPerTick": 0,
+        "offsetMode": "NONE",
+        "faceMotion": false,
+        "forwardAxis": "MODEL_POSITIVE_X",
+        "customForwardAxis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "binding": null,
+        "points": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 1,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          },
+          {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": -1,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          }
+        ],
+        "mutedCommandIds": []
+      },
+      "previewMotion": {
+        "enabled": false,
+        "segmentType": "LINEAR",
+        "closed": false,
+        "selector": {
+          "type": "All",
+          "signRef": "",
+          "commandMaskRefs": []
+        },
+        "playMode": "ONCE",
+        "progressMode": "ARC_LENGTH",
+        "endMode": "HOLD",
+        "playPeriodTicks": 40,
+        "offsetRadius": 0,
+        "phaseRadians": 0,
+        "angularVelocityRadiansPerTick": 0,
+        "offsetMode": "NONE",
+        "faceMotion": false,
+        "forwardAxis": "MODEL_POSITIVE_X",
+        "customForwardAxis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "binding": null,
+        "points": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 1,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          },
+          {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": -1,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          }
+        ],
+        "mutedCommandIds": []
+      },
+      "bindingModes": {}
+    },
+    {
+      "id": "emitter_1a26b54ce6f_32",
+      "name": "烟柱",
+      "enabled": true,
+      "useGPU": false,
+      "gpu": {
+        "updateMode": "static",
+        "randomSeed": null,
+        "useDataColorCurve": false,
+        "signRef": "",
+        "commandMaskRefs": [],
+        "metadataFlags": 0,
+        "charge": null,
+        "radius": 0
+      },
+      "externalData": false,
+      "externalTemplate": false,
+      "vars": {
+        "data": "",
+        "template": ""
+      },
+      "emitter": {
+        "type": "ring",
+        "offset": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "builderState": {
+          "id": "",
+          "tool": "generator-pointsbuilder",
+          "schemaVersion": 3,
+          "name": "EmitterPointsBuilder",
+          "description": "Vue 重写的高保真 PointsBuilder 项目",
+          "kotlinEndMode": "builder",
+          "settings": {
+            "realtimeCode": true,
+            "pointSize": 0.07,
+            "previewAxis": "xz",
+            "paramStep": 0.1,
+            "snapGrid": true,
+            "snapParticle": true,
+            "snapPlane": "XZ",
+            "mirrorPlane": "XZ"
+          },
+          "snapshots": {
+            "version": 1,
+            "items": []
+          },
+          "state": {
+            "root": {
+              "id": "root",
+              "kind": "ROOT",
+              "children": [
+                {
+                  "id": "pointNode_6e0037db-88a3-4396-a075-d5bb68c61dd3",
+                  "kind": "add_circle",
+                  "folded": false,
+                  "collapsed": false,
+                  "bodyHeight": null,
+                  "subWidth": null,
+                  "subHeight": null,
+                  "params": {
+                    "r": 2,
+                    "count": 120,
+                    "ox": 0,
+                    "oy": 0,
+                    "oz": 0
+                  },
+                  "children": [],
+                  "terms": []
+                }
+              ]
+            },
+            "builderSnapshots": {},
+            "builderPresetMappings": {},
+            "selection": {
+              "focusedNodeId": "pointNode_6e0037db-88a3-4396-a075-d5bb68c61dd3"
+            }
+          }
+        },
+        "box": {
+          "x": 2,
+          "y": 1,
+          "z": 2,
+          "density": 0,
+          "surface": false
+        },
+        "sphere": {
+          "r": 2
+        },
+        "sphereSurface": {
+          "r": 2
+        },
+        "ring": {
+          "r": 0.42,
+          "thickness": 0.147,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "line": {
+          "step": 0.2,
+          "dir": {
+            "x": 1,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "circle": {
+          "r": 2.5,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "arc": {
+          "r": 2.5,
+          "start": 0,
+          "end": 180,
+          "rotate": 0,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "spiral": {
+          "startR": 0.5,
+          "endR": 2.5,
+          "height": 2,
+          "rotateSpeed": 0.35,
+          "rBias": 1,
+          "hBias": 1,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        }
+      },
+      "emission": {
+        "mode": "continuous",
+        "startTick": 0,
+        "endTick": 67,
+        "burstInterval": 10
+      },
+      "particle": {
+        "countMin": 22,
+        "countMax": 22,
+        "lifeMin": 50,
+        "lifeMax": 53,
+        "sizeMin": 0.29900000000000004,
+        "sizeMax": 0.46,
+        "colorGradientEnabled": true,
+        "colorStart": "#cca17b",
+        "colorEnd": "#615856",
+        "velocityMode": "fixed",
+        "velocity": {
+          "x": 0,
+          "y": 0.19,
+          "z": 0
+        },
+        "velocityRandom": {
+          "x": 0.014,
+          "y": 0.009,
+          "z": 0.014
+        },
+        "speedMin": 0.1,
+        "speedMax": 0.3,
+        "visibleRange": 128
+      },
+      "physics": {
+        "gravity": 0,
+        "collision": false,
+        "collisionTargets": []
+      },
+      "render": {
+        "effectClass": "ControlableEndRodEffect",
+        "textureSheet": "PARTICLE_SHEET_TRANSLUCENT",
+        "billboardMode": "face_camera",
+        "scalePivot": "CENTER",
+        "followMotion": false,
+        "axis": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "scaleMode": "xyz",
+        "baseScale": {
+          "x": 1,
+          "y": 1
+        },
+        "alpha": 75,
+        "light": 15,
+        "roll": 0,
+        "yaw": 0,
+        "pitch": 0,
+        "relativeRotation": false,
+        "sign": 2,
+        "speedLimit": 32
+      },
+      "bindings": {},
+      "curves": {
+        "size": {
+          "syncAxes": false,
+          "x": {
+            "id": "curve_1a26b54ce6f_9ac",
+            "enabled": false,
+            "mode": "linear",
+            "min": 0,
+            "max": 2,
+            "defaultValue": 1,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce6f_9aa",
+                "time": 0,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce6f_9ab",
+                "time": 100,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "y": {
+            "id": "curve_1a26b54ce6f_9b1",
+            "enabled": false,
+            "mode": "linear",
+            "min": 0,
+            "max": 2,
+            "defaultValue": 1,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce6f_9af",
+                "time": 0,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce6f_9b0",
+                "time": 100,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        },
+        "light": {
+          "id": "curve_1a26b54ce6f_9b6",
+          "enabled": false,
+          "mode": "linear",
+          "min": -1,
+          "max": 15,
+          "defaultValue": 15,
+          "keyframes": [
+            {
+              "id": "kf_1a26b54ce6f_9b4",
+              "time": 0,
+              "value": 15,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf_1a26b54ce6f_9b5",
+              "time": 100,
+              "value": 15,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "opacity": {
+          "id": "curve_1a26b54ce6f_9bb",
+          "enabled": true,
+          "mode": "linear",
+          "min": 0,
+          "max": 100,
+          "defaultValue": 100,
+          "keyframes": [
+            {
+              "id": "kf_1a26b54ce6f_9b9",
+              "time": 0,
+              "value": 100,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf_1a26b54ce6f_9ba",
+              "time": 100,
+              "value": 0,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "color": {
+          "id": "curve_1a26b54ce6f_9be",
+          "enabled": false,
+          "mode": "linear",
+          "min": 0,
+          "max": 1,
+          "defaultValue": 0,
+          "keyframes": [
+            {
+              "id": "kf0_1a26b54ce6f_9bf",
+              "time": 0,
+              "value": 0,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf1_1a26b54ce6f_9c1",
+              "time": 100,
+              "value": 1,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "rotation": {
+          "syncAxes": false,
+          "roll": {
+            "id": "curve_1a26b54ce6f_9c5",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce6f_9c3",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce6f_9c4",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "yaw": {
+            "id": "curve_1a26b54ce6f_9ca",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce6f_9c8",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce6f_9c9",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "pitch": {
+            "id": "curve_1a26b54ce6f_9cf",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce6f_9cd",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce6f_9ce",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        }
+      },
+      "path": {
+        "enabled": false,
+        "segmentType": "LINEAR",
+        "closed": false,
+        "selector": {
+          "type": "All",
+          "signRef": "",
+          "commandMaskRefs": []
+        },
+        "playMode": "ONCE",
+        "progressMode": "ARC_LENGTH",
+        "endMode": "HOLD",
+        "playPeriodTicks": 40,
+        "offsetRadius": 0,
+        "phaseRadians": 0,
+        "angularVelocityRadiansPerTick": 0,
+        "offsetMode": "NONE",
+        "faceMotion": false,
+        "forwardAxis": "MODEL_POSITIVE_X",
+        "customForwardAxis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "binding": null,
+        "points": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 1,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          },
+          {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": -1,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          }
+        ],
+        "mutedCommandIds": []
+      },
+      "previewMotion": {
+        "enabled": false,
+        "segmentType": "LINEAR",
+        "closed": false,
+        "selector": {
+          "type": "All",
+          "signRef": "",
+          "commandMaskRefs": []
+        },
+        "playMode": "ONCE",
+        "progressMode": "ARC_LENGTH",
+        "endMode": "HOLD",
+        "playPeriodTicks": 40,
+        "offsetRadius": 0,
+        "phaseRadians": 0,
+        "angularVelocityRadiansPerTick": 0,
+        "offsetMode": "NONE",
+        "faceMotion": false,
+        "forwardAxis": "MODEL_POSITIVE_X",
+        "customForwardAxis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "binding": null,
+        "points": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 1,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          },
+          {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": -1,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          }
+        ],
+        "mutedCommandIds": []
+      },
+      "bindingModes": {}
+    },
+    {
+      "id": "emitter_1a26b54ce6f_33",
+      "name": "云冠 0",
+      "enabled": true,
+      "useGPU": false,
+      "gpu": {
+        "updateMode": "static",
+        "randomSeed": null,
+        "useDataColorCurve": false,
+        "signRef": "",
+        "commandMaskRefs": [],
+        "metadataFlags": 0,
+        "charge": null,
+        "radius": 0
+      },
+      "externalData": false,
+      "externalTemplate": false,
+      "vars": {
+        "data": "",
+        "template": ""
+      },
+      "emitter": {
+        "type": "ring",
+        "offset": {
+          "x": 0,
+          "y": 6,
+          "z": 0
+        },
+        "builderState": {
+          "id": "",
+          "tool": "generator-pointsbuilder",
+          "schemaVersion": 3,
+          "name": "EmitterPointsBuilder",
+          "description": "Vue 重写的高保真 PointsBuilder 项目",
+          "kotlinEndMode": "builder",
+          "settings": {
+            "realtimeCode": true,
+            "pointSize": 0.07,
+            "previewAxis": "xz",
+            "paramStep": 0.1,
+            "snapGrid": true,
+            "snapParticle": true,
+            "snapPlane": "XZ",
+            "mirrorPlane": "XZ"
+          },
+          "snapshots": {
+            "version": 1,
+            "items": []
+          },
+          "state": {
+            "root": {
+              "id": "root",
+              "kind": "ROOT",
+              "children": [
+                {
+                  "id": "pointNode_80604c60-8f1f-4bfa-809d-acb4f7577edc",
+                  "kind": "add_circle",
+                  "folded": false,
+                  "collapsed": false,
+                  "bodyHeight": null,
+                  "subWidth": null,
+                  "subHeight": null,
+                  "params": {
+                    "r": 2,
+                    "count": 120,
+                    "ox": 0,
+                    "oy": 0,
+                    "oz": 0
+                  },
+                  "children": [],
+                  "terms": []
+                }
+              ]
+            },
+            "builderSnapshots": {},
+            "builderPresetMappings": {},
+            "selection": {
+              "focusedNodeId": "pointNode_80604c60-8f1f-4bfa-809d-acb4f7577edc"
+            }
+          }
+        },
+        "box": {
+          "x": 2,
+          "y": 1,
+          "z": 2,
+          "density": 0,
+          "surface": false
+        },
+        "sphere": {
+          "r": 2
+        },
+        "sphereSurface": {
+          "r": 2
+        },
+        "ring": {
+          "r": 0.48,
+          "thickness": 0.16799999999999998,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "line": {
+          "step": 0.2,
+          "dir": {
+            "x": 1,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "circle": {
+          "r": 2.5,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "arc": {
+          "r": 2.5,
+          "start": 0,
+          "end": 180,
+          "rotate": 0,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "spiral": {
+          "startR": 0.5,
+          "endR": 2.5,
+          "height": 2,
+          "rotateSpeed": 0.35,
+          "rBias": 1,
+          "hBias": 1,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        }
+      },
+      "emission": {
+        "mode": "continuous",
+        "startTick": 30,
+        "endTick": 44,
+        "burstInterval": 10
+      },
+      "particle": {
+        "countMin": 25,
+        "countMax": 25,
+        "lifeMin": 66,
+        "lifeMax": 69,
+        "sizeMin": 0.41600000000000004,
+        "sizeMax": 0.64,
+        "colorGradientEnabled": true,
+        "colorStart": "#ffe0a1",
+        "colorEnd": "#615856",
+        "velocityMode": "fixed",
+        "velocity": {
+          "x": 0,
+          "y": 0.083,
+          "z": 0
+        },
+        "velocityRandom": {
+          "x": 0.013,
+          "y": 0.009,
+          "z": 0.013
+        },
+        "speedMin": 0.1,
+        "speedMax": 0.3,
+        "visibleRange": 128
+      },
+      "physics": {
+        "gravity": 0,
+        "collision": false,
+        "collisionTargets": []
+      },
+      "render": {
+        "effectClass": "ControlableEndRodEffect",
+        "textureSheet": "PARTICLE_SHEET_TRANSLUCENT",
+        "billboardMode": "face_camera",
+        "scalePivot": "CENTER",
+        "followMotion": false,
+        "axis": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "scaleMode": "xyz",
+        "baseScale": {
+          "x": 1,
+          "y": 1
+        },
+        "alpha": 75,
+        "light": 15,
+        "roll": 0,
+        "yaw": 0,
+        "pitch": 0,
+        "relativeRotation": false,
+        "sign": 3,
+        "speedLimit": 32
+      },
+      "bindings": {},
+      "curves": {
+        "size": {
+          "syncAxes": false,
+          "x": {
+            "id": "curve_1a26b54ce6f_a0c",
+            "enabled": false,
+            "mode": "linear",
+            "min": 0,
+            "max": 2,
+            "defaultValue": 1,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce6f_a0a",
+                "time": 0,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce6f_a0b",
+                "time": 100,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "y": {
+            "id": "curve_1a26b54ce6f_a11",
+            "enabled": false,
+            "mode": "linear",
+            "min": 0,
+            "max": 2,
+            "defaultValue": 1,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce6f_a0f",
+                "time": 0,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce6f_a10",
+                "time": 100,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        },
+        "light": {
+          "id": "curve_1a26b54ce6f_a16",
+          "enabled": false,
+          "mode": "linear",
+          "min": -1,
+          "max": 15,
+          "defaultValue": 15,
+          "keyframes": [
+            {
+              "id": "kf_1a26b54ce6f_a14",
+              "time": 0,
+              "value": 15,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf_1a26b54ce6f_a15",
+              "time": 100,
+              "value": 15,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "opacity": {
+          "id": "curve_1a26b54ce6f_a1b",
+          "enabled": true,
+          "mode": "linear",
+          "min": 0,
+          "max": 100,
+          "defaultValue": 100,
+          "keyframes": [
+            {
+              "id": "kf_1a26b54ce6f_a19",
+              "time": 0,
+              "value": 100,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf_1a26b54ce6f_a1a",
+              "time": 100,
+              "value": 0,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "color": {
+          "id": "curve_1a26b54ce6f_a1e",
+          "enabled": false,
+          "mode": "linear",
+          "min": 0,
+          "max": 1,
+          "defaultValue": 0,
+          "keyframes": [
+            {
+              "id": "kf0_1a26b54ce6f_a1f",
+              "time": 0,
+              "value": 0,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf1_1a26b54ce6f_a21",
+              "time": 100,
+              "value": 1,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "rotation": {
+          "syncAxes": false,
+          "roll": {
+            "id": "curve_1a26b54ce6f_a25",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce6f_a23",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce6f_a24",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "yaw": {
+            "id": "curve_1a26b54ce6f_a2a",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce6f_a28",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce6f_a29",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "pitch": {
+            "id": "curve_1a26b54ce6f_a2f",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce6f_a2d",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce6f_a2e",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        }
+      },
+      "path": {
+        "enabled": false,
+        "segmentType": "LINEAR",
+        "closed": false,
+        "selector": {
+          "type": "All",
+          "signRef": "",
+          "commandMaskRefs": []
+        },
+        "playMode": "ONCE",
+        "progressMode": "ARC_LENGTH",
+        "endMode": "HOLD",
+        "playPeriodTicks": 40,
+        "offsetRadius": 0,
+        "phaseRadians": 0,
+        "angularVelocityRadiansPerTick": 0,
+        "offsetMode": "NONE",
+        "faceMotion": false,
+        "forwardAxis": "MODEL_POSITIVE_X",
+        "customForwardAxis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "binding": null,
+        "points": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 1,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          },
+          {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": -1,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          }
+        ],
+        "mutedCommandIds": []
+      },
+      "previewMotion": {
+        "enabled": false,
+        "segmentType": "LINEAR",
+        "closed": false,
+        "selector": {
+          "type": "All",
+          "signRef": "",
+          "commandMaskRefs": []
+        },
+        "playMode": "ONCE",
+        "progressMode": "ARC_LENGTH",
+        "endMode": "HOLD",
+        "playPeriodTicks": 40,
+        "offsetRadius": 0,
+        "phaseRadians": 0,
+        "angularVelocityRadiansPerTick": 0,
+        "offsetMode": "NONE",
+        "faceMotion": false,
+        "forwardAxis": "MODEL_POSITIVE_X",
+        "customForwardAxis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "binding": null,
+        "points": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 1,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          },
+          {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": -1,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          }
+        ],
+        "mutedCommandIds": []
+      },
+      "bindingModes": {}
+    },
+    {
+      "id": "emitter_1a26b54ce6f_34",
+      "name": "云冠 1",
+      "enabled": true,
+      "useGPU": false,
+      "gpu": {
+        "updateMode": "static",
+        "randomSeed": null,
+        "useDataColorCurve": false,
+        "signRef": "",
+        "commandMaskRefs": [],
+        "metadataFlags": 0,
+        "charge": null,
+        "radius": 0
+      },
+      "externalData": false,
+      "externalTemplate": false,
+      "vars": {
+        "data": "",
+        "template": ""
+      },
+      "emitter": {
+        "type": "ring",
+        "offset": {
+          "x": 0,
+          "y": 6.337,
+          "z": 0
+        },
+        "builderState": {
+          "id": "",
+          "tool": "generator-pointsbuilder",
+          "schemaVersion": 3,
+          "name": "EmitterPointsBuilder",
+          "description": "Vue 重写的高保真 PointsBuilder 项目",
+          "kotlinEndMode": "builder",
+          "settings": {
+            "realtimeCode": true,
+            "pointSize": 0.07,
+            "previewAxis": "xz",
+            "paramStep": 0.1,
+            "snapGrid": true,
+            "snapParticle": true,
+            "snapPlane": "XZ",
+            "mirrorPlane": "XZ"
+          },
+          "snapshots": {
+            "version": 1,
+            "items": []
+          },
+          "state": {
+            "root": {
+              "id": "root",
+              "kind": "ROOT",
+              "children": [
+                {
+                  "id": "pointNode_8357d58a-5405-4ea9-aefa-7a7439bd9334",
+                  "kind": "add_circle",
+                  "folded": false,
+                  "collapsed": false,
+                  "bodyHeight": null,
+                  "subWidth": null,
+                  "subHeight": null,
+                  "params": {
+                    "r": 2,
+                    "count": 120,
+                    "ox": 0,
+                    "oy": 0,
+                    "oz": 0
+                  },
+                  "children": [],
+                  "terms": []
+                }
+              ]
+            },
+            "builderSnapshots": {},
+            "builderPresetMappings": {},
+            "selection": {
+              "focusedNodeId": "pointNode_8357d58a-5405-4ea9-aefa-7a7439bd9334"
+            }
+          }
+        },
+        "box": {
+          "x": 2,
+          "y": 1,
+          "z": 2,
+          "density": 0,
+          "surface": false
+        },
+        "sphere": {
+          "r": 2
+        },
+        "sphereSurface": {
+          "r": 2
+        },
+        "ring": {
+          "r": 1,
+          "thickness": 0.35,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "line": {
+          "step": 0.2,
+          "dir": {
+            "x": 1,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "circle": {
+          "r": 2.5,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "arc": {
+          "r": 2.5,
+          "start": 0,
+          "end": 180,
+          "rotate": 0,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "spiral": {
+          "startR": 0.5,
+          "endR": 2.5,
+          "height": 2,
+          "rotateSpeed": 0.35,
+          "rBias": 1,
+          "hBias": 1,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        }
+      },
+      "emission": {
+        "mode": "continuous",
+        "startTick": 32,
+        "endTick": 46,
+        "burstInterval": 10
+      },
+      "particle": {
+        "countMin": 25,
+        "countMax": 25,
+        "lifeMin": 66,
+        "lifeMax": 69,
+        "sizeMin": 0.41600000000000004,
+        "sizeMax": 0.64,
+        "colorGradientEnabled": true,
+        "colorStart": "#ffe0a1",
+        "colorEnd": "#615856",
+        "velocityMode": "fixed",
+        "velocity": {
+          "x": 0,
+          "y": 0.07400000000000001,
+          "z": 0
+        },
+        "velocityRandom": {
+          "x": 0.013,
+          "y": 0.009,
+          "z": 0.013
+        },
+        "speedMin": 0.1,
+        "speedMax": 0.3,
+        "visibleRange": 128
+      },
+      "physics": {
+        "gravity": 0,
+        "collision": false,
+        "collisionTargets": []
+      },
+      "render": {
+        "effectClass": "ControlableEndRodEffect",
+        "textureSheet": "PARTICLE_SHEET_TRANSLUCENT",
+        "billboardMode": "face_camera",
+        "scalePivot": "CENTER",
+        "followMotion": false,
+        "axis": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "scaleMode": "xyz",
+        "baseScale": {
+          "x": 1,
+          "y": 1
+        },
+        "alpha": 75,
+        "light": 15,
+        "roll": 0,
+        "yaw": 0,
+        "pitch": 0,
+        "relativeRotation": false,
+        "sign": 4,
+        "speedLimit": 32
+      },
+      "bindings": {},
+      "curves": {
+        "size": {
+          "syncAxes": false,
+          "x": {
+            "id": "curve_1a26b54ce6f_a6c",
+            "enabled": false,
+            "mode": "linear",
+            "min": 0,
+            "max": 2,
+            "defaultValue": 1,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce6f_a6a",
+                "time": 0,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce6f_a6b",
+                "time": 100,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "y": {
+            "id": "curve_1a26b54ce6f_a71",
+            "enabled": false,
+            "mode": "linear",
+            "min": 0,
+            "max": 2,
+            "defaultValue": 1,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce6f_a6f",
+                "time": 0,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce6f_a70",
+                "time": 100,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        },
+        "light": {
+          "id": "curve_1a26b54ce6f_a76",
+          "enabled": false,
+          "mode": "linear",
+          "min": -1,
+          "max": 15,
+          "defaultValue": 15,
+          "keyframes": [
+            {
+              "id": "kf_1a26b54ce6f_a74",
+              "time": 0,
+              "value": 15,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf_1a26b54ce6f_a75",
+              "time": 100,
+              "value": 15,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "opacity": {
+          "id": "curve_1a26b54ce6f_a7b",
+          "enabled": true,
+          "mode": "linear",
+          "min": 0,
+          "max": 100,
+          "defaultValue": 100,
+          "keyframes": [
+            {
+              "id": "kf_1a26b54ce6f_a79",
+              "time": 0,
+              "value": 100,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf_1a26b54ce6f_a7a",
+              "time": 100,
+              "value": 0,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "color": {
+          "id": "curve_1a26b54ce6f_a7e",
+          "enabled": false,
+          "mode": "linear",
+          "min": 0,
+          "max": 1,
+          "defaultValue": 0,
+          "keyframes": [
+            {
+              "id": "kf0_1a26b54ce6f_a7f",
+              "time": 0,
+              "value": 0,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf1_1a26b54ce6f_a81",
+              "time": 100,
+              "value": 1,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "rotation": {
+          "syncAxes": false,
+          "roll": {
+            "id": "curve_1a26b54ce6f_a85",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce6f_a83",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce6f_a84",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "yaw": {
+            "id": "curve_1a26b54ce6f_a8a",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce6f_a88",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce6f_a89",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "pitch": {
+            "id": "curve_1a26b54ce6f_a8f",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce6f_a8d",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce6f_a8e",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        }
+      },
+      "path": {
+        "enabled": false,
+        "segmentType": "LINEAR",
+        "closed": false,
+        "selector": {
+          "type": "All",
+          "signRef": "",
+          "commandMaskRefs": []
+        },
+        "playMode": "ONCE",
+        "progressMode": "ARC_LENGTH",
+        "endMode": "HOLD",
+        "playPeriodTicks": 40,
+        "offsetRadius": 0,
+        "phaseRadians": 0,
+        "angularVelocityRadiansPerTick": 0,
+        "offsetMode": "NONE",
+        "faceMotion": false,
+        "forwardAxis": "MODEL_POSITIVE_X",
+        "customForwardAxis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "binding": null,
+        "points": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 1,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          },
+          {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": -1,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          }
+        ],
+        "mutedCommandIds": []
+      },
+      "previewMotion": {
+        "enabled": false,
+        "segmentType": "LINEAR",
+        "closed": false,
+        "selector": {
+          "type": "All",
+          "signRef": "",
+          "commandMaskRefs": []
+        },
+        "playMode": "ONCE",
+        "progressMode": "ARC_LENGTH",
+        "endMode": "HOLD",
+        "playPeriodTicks": 40,
+        "offsetRadius": 0,
+        "phaseRadians": 0,
+        "angularVelocityRadiansPerTick": 0,
+        "offsetMode": "NONE",
+        "faceMotion": false,
+        "forwardAxis": "MODEL_POSITIVE_X",
+        "customForwardAxis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "binding": null,
+        "points": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 1,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          },
+          {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": -1,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          }
+        ],
+        "mutedCommandIds": []
+      },
+      "bindingModes": {}
+    },
+    {
+      "id": "emitter_1a26b54ce70_35",
+      "name": "云冠 2",
+      "enabled": true,
+      "useGPU": false,
+      "gpu": {
+        "updateMode": "static",
+        "randomSeed": null,
+        "useDataColorCurve": false,
+        "signRef": "",
+        "commandMaskRefs": [],
+        "metadataFlags": 0,
+        "charge": null,
+        "radius": 0
+      },
+      "externalData": false,
+      "externalTemplate": false,
+      "vars": {
+        "data": "",
+        "template": ""
+      },
+      "emitter": {
+        "type": "ring",
+        "offset": {
+          "x": 0,
+          "y": 6.588,
+          "z": 0
+        },
+        "builderState": {
+          "id": "",
+          "tool": "generator-pointsbuilder",
+          "schemaVersion": 3,
+          "name": "EmitterPointsBuilder",
+          "description": "Vue 重写的高保真 PointsBuilder 项目",
+          "kotlinEndMode": "builder",
+          "settings": {
+            "realtimeCode": true,
+            "pointSize": 0.07,
+            "previewAxis": "xz",
+            "paramStep": 0.1,
+            "snapGrid": true,
+            "snapParticle": true,
+            "snapPlane": "XZ",
+            "mirrorPlane": "XZ"
+          },
+          "snapshots": {
+            "version": 1,
+            "items": []
+          },
+          "state": {
+            "root": {
+              "id": "root",
+              "kind": "ROOT",
+              "children": [
+                {
+                  "id": "pointNode_a99480bf-1312-4dfe-b1e3-a1191e6e5d4f",
+                  "kind": "add_circle",
+                  "folded": false,
+                  "collapsed": false,
+                  "bodyHeight": null,
+                  "subWidth": null,
+                  "subHeight": null,
+                  "params": {
+                    "r": 2,
+                    "count": 120,
+                    "ox": 0,
+                    "oy": 0,
+                    "oz": 0
+                  },
+                  "children": [],
+                  "terms": []
+                }
+              ]
+            },
+            "builderSnapshots": {},
+            "builderPresetMappings": {},
+            "selection": {
+              "focusedNodeId": "pointNode_a99480bf-1312-4dfe-b1e3-a1191e6e5d4f"
+            }
+          }
+        },
+        "box": {
+          "x": 2,
+          "y": 1,
+          "z": 2,
+          "density": 0,
+          "surface": false
+        },
+        "sphere": {
+          "r": 2
+        },
+        "sphereSurface": {
+          "r": 2
+        },
+        "ring": {
+          "r": 1.52,
+          "thickness": 0.38,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "line": {
+          "step": 0.2,
+          "dir": {
+            "x": 1,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "circle": {
+          "r": 2.5,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "arc": {
+          "r": 2.5,
+          "start": 0,
+          "end": 180,
+          "rotate": 0,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "spiral": {
+          "startR": 0.5,
+          "endR": 2.5,
+          "height": 2,
+          "rotateSpeed": 0.35,
+          "rBias": 1,
+          "hBias": 1,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        }
+      },
+      "emission": {
+        "mode": "continuous",
+        "startTick": 34,
+        "endTick": 48,
+        "burstInterval": 10
+      },
+      "particle": {
+        "countMin": 25,
+        "countMax": 25,
+        "lifeMin": 66,
+        "lifeMax": 69,
+        "sizeMin": 0.41600000000000004,
+        "sizeMax": 0.64,
+        "colorGradientEnabled": true,
+        "colorStart": "#ffe0a1",
+        "colorEnd": "#615856",
+        "velocityMode": "fixed",
+        "velocity": {
+          "x": 0,
+          "y": 0.065,
+          "z": 0
+        },
+        "velocityRandom": {
+          "x": 0.013,
+          "y": 0.009,
+          "z": 0.013
+        },
+        "speedMin": 0.1,
+        "speedMax": 0.3,
+        "visibleRange": 128
+      },
+      "physics": {
+        "gravity": 0,
+        "collision": false,
+        "collisionTargets": []
+      },
+      "render": {
+        "effectClass": "ControlableEndRodEffect",
+        "textureSheet": "PARTICLE_SHEET_TRANSLUCENT",
+        "billboardMode": "face_camera",
+        "scalePivot": "CENTER",
+        "followMotion": false,
+        "axis": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "scaleMode": "xyz",
+        "baseScale": {
+          "x": 1,
+          "y": 1
+        },
+        "alpha": 75,
+        "light": 15,
+        "roll": 0,
+        "yaw": 0,
+        "pitch": 0,
+        "relativeRotation": false,
+        "sign": 5,
+        "speedLimit": 32
+      },
+      "bindings": {},
+      "curves": {
+        "size": {
+          "syncAxes": false,
+          "x": {
+            "id": "curve_1a26b54ce70_acc",
+            "enabled": false,
+            "mode": "linear",
+            "min": 0,
+            "max": 2,
+            "defaultValue": 1,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_aca",
+                "time": 0,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_acb",
+                "time": 100,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "y": {
+            "id": "curve_1a26b54ce70_ad1",
+            "enabled": false,
+            "mode": "linear",
+            "min": 0,
+            "max": 2,
+            "defaultValue": 1,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_acf",
+                "time": 0,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_ad0",
+                "time": 100,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        },
+        "light": {
+          "id": "curve_1a26b54ce70_ad6",
+          "enabled": false,
+          "mode": "linear",
+          "min": -1,
+          "max": 15,
+          "defaultValue": 15,
+          "keyframes": [
+            {
+              "id": "kf_1a26b54ce70_ad4",
+              "time": 0,
+              "value": 15,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf_1a26b54ce70_ad5",
+              "time": 100,
+              "value": 15,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "opacity": {
+          "id": "curve_1a26b54ce70_adb",
+          "enabled": true,
+          "mode": "linear",
+          "min": 0,
+          "max": 100,
+          "defaultValue": 100,
+          "keyframes": [
+            {
+              "id": "kf_1a26b54ce70_ad9",
+              "time": 0,
+              "value": 100,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf_1a26b54ce70_ada",
+              "time": 100,
+              "value": 0,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "color": {
+          "id": "curve_1a26b54ce70_ade",
+          "enabled": false,
+          "mode": "linear",
+          "min": 0,
+          "max": 1,
+          "defaultValue": 0,
+          "keyframes": [
+            {
+              "id": "kf0_1a26b54ce70_adf",
+              "time": 0,
+              "value": 0,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf1_1a26b54ce70_ae1",
+              "time": 100,
+              "value": 1,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "rotation": {
+          "syncAxes": false,
+          "roll": {
+            "id": "curve_1a26b54ce70_ae5",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_ae3",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_ae4",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "yaw": {
+            "id": "curve_1a26b54ce70_aea",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_ae8",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_ae9",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "pitch": {
+            "id": "curve_1a26b54ce70_aef",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_aed",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_aee",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        }
+      },
+      "path": {
+        "enabled": false,
+        "segmentType": "LINEAR",
+        "closed": false,
+        "selector": {
+          "type": "All",
+          "signRef": "",
+          "commandMaskRefs": []
+        },
+        "playMode": "ONCE",
+        "progressMode": "ARC_LENGTH",
+        "endMode": "HOLD",
+        "playPeriodTicks": 40,
+        "offsetRadius": 0,
+        "phaseRadians": 0,
+        "angularVelocityRadiansPerTick": 0,
+        "offsetMode": "NONE",
+        "faceMotion": false,
+        "forwardAxis": "MODEL_POSITIVE_X",
+        "customForwardAxis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "binding": null,
+        "points": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 1,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          },
+          {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": -1,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          }
+        ],
+        "mutedCommandIds": []
+      },
+      "previewMotion": {
+        "enabled": false,
+        "segmentType": "LINEAR",
+        "closed": false,
+        "selector": {
+          "type": "All",
+          "signRef": "",
+          "commandMaskRefs": []
+        },
+        "playMode": "ONCE",
+        "progressMode": "ARC_LENGTH",
+        "endMode": "HOLD",
+        "playPeriodTicks": 40,
+        "offsetRadius": 0,
+        "phaseRadians": 0,
+        "angularVelocityRadiansPerTick": 0,
+        "offsetMode": "NONE",
+        "faceMotion": false,
+        "forwardAxis": "MODEL_POSITIVE_X",
+        "customForwardAxis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "binding": null,
+        "points": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 1,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          },
+          {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": -1,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          }
+        ],
+        "mutedCommandIds": []
+      },
+      "bindingModes": {}
+    },
+    {
+      "id": "emitter_1a26b54ce70_36",
+      "name": "云冠 3",
+      "enabled": true,
+      "useGPU": false,
+      "gpu": {
+        "updateMode": "static",
+        "randomSeed": null,
+        "useDataColorCurve": false,
+        "signRef": "",
+        "commandMaskRefs": [],
+        "metadataFlags": 0,
+        "charge": null,
+        "radius": 0
+      },
+      "externalData": false,
+      "externalTemplate": false,
+      "vars": {
+        "data": "",
+        "template": ""
+      },
+      "emitter": {
+        "type": "ring",
+        "offset": {
+          "x": 0,
+          "y": 6.753000000000001,
+          "z": 0
+        },
+        "builderState": {
+          "id": "",
+          "tool": "generator-pointsbuilder",
+          "schemaVersion": 3,
+          "name": "EmitterPointsBuilder",
+          "description": "Vue 重写的高保真 PointsBuilder 项目",
+          "kotlinEndMode": "builder",
+          "settings": {
+            "realtimeCode": true,
+            "pointSize": 0.07,
+            "previewAxis": "xz",
+            "paramStep": 0.1,
+            "snapGrid": true,
+            "snapParticle": true,
+            "snapPlane": "XZ",
+            "mirrorPlane": "XZ"
+          },
+          "snapshots": {
+            "version": 1,
+            "items": []
+          },
+          "state": {
+            "root": {
+              "id": "root",
+              "kind": "ROOT",
+              "children": [
+                {
+                  "id": "pointNode_650bbb39-7585-4642-acbe-0305c0dd0564",
+                  "kind": "add_circle",
+                  "folded": false,
+                  "collapsed": false,
+                  "bodyHeight": null,
+                  "subWidth": null,
+                  "subHeight": null,
+                  "params": {
+                    "r": 2,
+                    "count": 120,
+                    "ox": 0,
+                    "oy": 0,
+                    "oz": 0
+                  },
+                  "children": [],
+                  "terms": []
+                }
+              ]
+            },
+            "builderSnapshots": {},
+            "builderPresetMappings": {},
+            "selection": {
+              "focusedNodeId": "pointNode_650bbb39-7585-4642-acbe-0305c0dd0564"
+            }
+          }
+        },
+        "box": {
+          "x": 2,
+          "y": 1,
+          "z": 2,
+          "density": 0,
+          "surface": false
+        },
+        "sphere": {
+          "r": 2
+        },
+        "sphereSurface": {
+          "r": 2
+        },
+        "ring": {
+          "r": 2.04,
+          "thickness": 0.38,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "line": {
+          "step": 0.2,
+          "dir": {
+            "x": 1,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "circle": {
+          "r": 2.5,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "arc": {
+          "r": 2.5,
+          "start": 0,
+          "end": 180,
+          "rotate": 0,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "spiral": {
+          "startR": 0.5,
+          "endR": 2.5,
+          "height": 2,
+          "rotateSpeed": 0.35,
+          "rBias": 1,
+          "hBias": 1,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        }
+      },
+      "emission": {
+        "mode": "continuous",
+        "startTick": 36,
+        "endTick": 50,
+        "burstInterval": 10
+      },
+      "particle": {
+        "countMin": 25,
+        "countMax": 25,
+        "lifeMin": 66,
+        "lifeMax": 69,
+        "sizeMin": 0.41600000000000004,
+        "sizeMax": 0.64,
+        "colorGradientEnabled": true,
+        "colorStart": "#ffe0a1",
+        "colorEnd": "#615856",
+        "velocityMode": "fixed",
+        "velocity": {
+          "x": 0,
+          "y": 0.05600000000000001,
+          "z": 0
+        },
+        "velocityRandom": {
+          "x": 0.013,
+          "y": 0.009,
+          "z": 0.013
+        },
+        "speedMin": 0.1,
+        "speedMax": 0.3,
+        "visibleRange": 128
+      },
+      "physics": {
+        "gravity": 0,
+        "collision": false,
+        "collisionTargets": []
+      },
+      "render": {
+        "effectClass": "ControlableEndRodEffect",
+        "textureSheet": "PARTICLE_SHEET_TRANSLUCENT",
+        "billboardMode": "face_camera",
+        "scalePivot": "CENTER",
+        "followMotion": false,
+        "axis": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "scaleMode": "xyz",
+        "baseScale": {
+          "x": 1,
+          "y": 1
+        },
+        "alpha": 75,
+        "light": 15,
+        "roll": 0,
+        "yaw": 0,
+        "pitch": 0,
+        "relativeRotation": false,
+        "sign": 6,
+        "speedLimit": 32
+      },
+      "bindings": {},
+      "curves": {
+        "size": {
+          "syncAxes": false,
+          "x": {
+            "id": "curve_1a26b54ce70_b2c",
+            "enabled": false,
+            "mode": "linear",
+            "min": 0,
+            "max": 2,
+            "defaultValue": 1,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_b2a",
+                "time": 0,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_b2b",
+                "time": 100,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "y": {
+            "id": "curve_1a26b54ce70_b31",
+            "enabled": false,
+            "mode": "linear",
+            "min": 0,
+            "max": 2,
+            "defaultValue": 1,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_b2f",
+                "time": 0,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_b30",
+                "time": 100,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        },
+        "light": {
+          "id": "curve_1a26b54ce70_b36",
+          "enabled": false,
+          "mode": "linear",
+          "min": -1,
+          "max": 15,
+          "defaultValue": 15,
+          "keyframes": [
+            {
+              "id": "kf_1a26b54ce70_b34",
+              "time": 0,
+              "value": 15,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf_1a26b54ce70_b35",
+              "time": 100,
+              "value": 15,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "opacity": {
+          "id": "curve_1a26b54ce70_b3b",
+          "enabled": true,
+          "mode": "linear",
+          "min": 0,
+          "max": 100,
+          "defaultValue": 100,
+          "keyframes": [
+            {
+              "id": "kf_1a26b54ce70_b39",
+              "time": 0,
+              "value": 100,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf_1a26b54ce70_b3a",
+              "time": 100,
+              "value": 0,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "color": {
+          "id": "curve_1a26b54ce70_b3e",
+          "enabled": false,
+          "mode": "linear",
+          "min": 0,
+          "max": 1,
+          "defaultValue": 0,
+          "keyframes": [
+            {
+              "id": "kf0_1a26b54ce70_b3f",
+              "time": 0,
+              "value": 0,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf1_1a26b54ce70_b41",
+              "time": 100,
+              "value": 1,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "rotation": {
+          "syncAxes": false,
+          "roll": {
+            "id": "curve_1a26b54ce70_b45",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_b43",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_b44",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "yaw": {
+            "id": "curve_1a26b54ce70_b4a",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_b48",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_b49",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "pitch": {
+            "id": "curve_1a26b54ce70_b4f",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_b4d",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_b4e",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        }
+      },
+      "path": {
+        "enabled": false,
+        "segmentType": "LINEAR",
+        "closed": false,
+        "selector": {
+          "type": "All",
+          "signRef": "",
+          "commandMaskRefs": []
+        },
+        "playMode": "ONCE",
+        "progressMode": "ARC_LENGTH",
+        "endMode": "HOLD",
+        "playPeriodTicks": 40,
+        "offsetRadius": 0,
+        "phaseRadians": 0,
+        "angularVelocityRadiansPerTick": 0,
+        "offsetMode": "NONE",
+        "faceMotion": false,
+        "forwardAxis": "MODEL_POSITIVE_X",
+        "customForwardAxis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "binding": null,
+        "points": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 1,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          },
+          {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": -1,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          }
+        ],
+        "mutedCommandIds": []
+      },
+      "previewMotion": {
+        "enabled": false,
+        "segmentType": "LINEAR",
+        "closed": false,
+        "selector": {
+          "type": "All",
+          "signRef": "",
+          "commandMaskRefs": []
+        },
+        "playMode": "ONCE",
+        "progressMode": "ARC_LENGTH",
+        "endMode": "HOLD",
+        "playPeriodTicks": 40,
+        "offsetRadius": 0,
+        "phaseRadians": 0,
+        "angularVelocityRadiansPerTick": 0,
+        "offsetMode": "NONE",
+        "faceMotion": false,
+        "forwardAxis": "MODEL_POSITIVE_X",
+        "customForwardAxis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "binding": null,
+        "points": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 1,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          },
+          {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": -1,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          }
+        ],
+        "mutedCommandIds": []
+      },
+      "bindingModes": {}
+    },
+    {
+      "id": "emitter_1a26b54ce70_37",
+      "name": "云冠 4",
+      "enabled": true,
+      "useGPU": false,
+      "gpu": {
+        "updateMode": "static",
+        "randomSeed": null,
+        "useDataColorCurve": false,
+        "signRef": "",
+        "commandMaskRefs": [],
+        "metadataFlags": 0,
+        "charge": null,
+        "radius": 0
+      },
+      "externalData": false,
+      "externalTemplate": false,
+      "vars": {
+        "data": "",
+        "template": ""
+      },
+      "emitter": {
+        "type": "ring",
+        "offset": {
+          "x": 0,
+          "y": 6.832,
+          "z": 0
+        },
+        "builderState": {
+          "id": "",
+          "tool": "generator-pointsbuilder",
+          "schemaVersion": 3,
+          "name": "EmitterPointsBuilder",
+          "description": "Vue 重写的高保真 PointsBuilder 项目",
+          "kotlinEndMode": "builder",
+          "settings": {
+            "realtimeCode": true,
+            "pointSize": 0.07,
+            "previewAxis": "xz",
+            "paramStep": 0.1,
+            "snapGrid": true,
+            "snapParticle": true,
+            "snapPlane": "XZ",
+            "mirrorPlane": "XZ"
+          },
+          "snapshots": {
+            "version": 1,
+            "items": []
+          },
+          "state": {
+            "root": {
+              "id": "root",
+              "kind": "ROOT",
+              "children": [
+                {
+                  "id": "pointNode_542bb5ec-e193-4429-8423-342cfa612346",
+                  "kind": "add_circle",
+                  "folded": false,
+                  "collapsed": false,
+                  "bodyHeight": null,
+                  "subWidth": null,
+                  "subHeight": null,
+                  "params": {
+                    "r": 2,
+                    "count": 120,
+                    "ox": 0,
+                    "oy": 0,
+                    "oz": 0
+                  },
+                  "children": [],
+                  "terms": []
+                }
+              ]
+            },
+            "builderSnapshots": {},
+            "builderPresetMappings": {},
+            "selection": {
+              "focusedNodeId": "pointNode_542bb5ec-e193-4429-8423-342cfa612346"
+            }
+          }
+        },
+        "box": {
+          "x": 2,
+          "y": 1,
+          "z": 2,
+          "density": 0,
+          "surface": false
+        },
+        "sphere": {
+          "r": 2
+        },
+        "sphereSurface": {
+          "r": 2
+        },
+        "ring": {
+          "r": 2.56,
+          "thickness": 0.38,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "line": {
+          "step": 0.2,
+          "dir": {
+            "x": 1,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "circle": {
+          "r": 2.5,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "arc": {
+          "r": 2.5,
+          "start": 0,
+          "end": 180,
+          "rotate": 0,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "spiral": {
+          "startR": 0.5,
+          "endR": 2.5,
+          "height": 2,
+          "rotateSpeed": 0.35,
+          "rBias": 1,
+          "hBias": 1,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        }
+      },
+      "emission": {
+        "mode": "continuous",
+        "startTick": 38,
+        "endTick": 52,
+        "burstInterval": 10
+      },
+      "particle": {
+        "countMin": 25,
+        "countMax": 25,
+        "lifeMin": 66,
+        "lifeMax": 69,
+        "sizeMin": 0.41600000000000004,
+        "sizeMax": 0.64,
+        "colorGradientEnabled": true,
+        "colorStart": "#d49a6e",
+        "colorEnd": "#615856",
+        "velocityMode": "fixed",
+        "velocity": {
+          "x": 0,
+          "y": 0.04700000000000001,
+          "z": 0
+        },
+        "velocityRandom": {
+          "x": 0.013,
+          "y": 0.009,
+          "z": 0.013
+        },
+        "speedMin": 0.1,
+        "speedMax": 0.3,
+        "visibleRange": 128
+      },
+      "physics": {
+        "gravity": 0,
+        "collision": false,
+        "collisionTargets": []
+      },
+      "render": {
+        "effectClass": "ControlableEndRodEffect",
+        "textureSheet": "PARTICLE_SHEET_TRANSLUCENT",
+        "billboardMode": "face_camera",
+        "scalePivot": "CENTER",
+        "followMotion": false,
+        "axis": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "scaleMode": "xyz",
+        "baseScale": {
+          "x": 1,
+          "y": 1
+        },
+        "alpha": 75,
+        "light": 15,
+        "roll": 0,
+        "yaw": 0,
+        "pitch": 0,
+        "relativeRotation": false,
+        "sign": 7,
+        "speedLimit": 32
+      },
+      "bindings": {},
+      "curves": {
+        "size": {
+          "syncAxes": false,
+          "x": {
+            "id": "curve_1a26b54ce70_b8c",
+            "enabled": false,
+            "mode": "linear",
+            "min": 0,
+            "max": 2,
+            "defaultValue": 1,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_b8a",
+                "time": 0,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_b8b",
+                "time": 100,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "y": {
+            "id": "curve_1a26b54ce70_b91",
+            "enabled": false,
+            "mode": "linear",
+            "min": 0,
+            "max": 2,
+            "defaultValue": 1,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_b8f",
+                "time": 0,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_b90",
+                "time": 100,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        },
+        "light": {
+          "id": "curve_1a26b54ce70_b96",
+          "enabled": false,
+          "mode": "linear",
+          "min": -1,
+          "max": 15,
+          "defaultValue": 15,
+          "keyframes": [
+            {
+              "id": "kf_1a26b54ce70_b94",
+              "time": 0,
+              "value": 15,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf_1a26b54ce70_b95",
+              "time": 100,
+              "value": 15,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "opacity": {
+          "id": "curve_1a26b54ce70_b9b",
+          "enabled": true,
+          "mode": "linear",
+          "min": 0,
+          "max": 100,
+          "defaultValue": 100,
+          "keyframes": [
+            {
+              "id": "kf_1a26b54ce70_b99",
+              "time": 0,
+              "value": 100,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf_1a26b54ce70_b9a",
+              "time": 100,
+              "value": 0,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "color": {
+          "id": "curve_1a26b54ce70_b9e",
+          "enabled": false,
+          "mode": "linear",
+          "min": 0,
+          "max": 1,
+          "defaultValue": 0,
+          "keyframes": [
+            {
+              "id": "kf0_1a26b54ce70_b9f",
+              "time": 0,
+              "value": 0,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf1_1a26b54ce70_ba1",
+              "time": 100,
+              "value": 1,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "rotation": {
+          "syncAxes": false,
+          "roll": {
+            "id": "curve_1a26b54ce70_ba5",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_ba3",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_ba4",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "yaw": {
+            "id": "curve_1a26b54ce70_baa",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_ba8",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_ba9",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "pitch": {
+            "id": "curve_1a26b54ce70_baf",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_bad",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_bae",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        }
+      },
+      "path": {
+        "enabled": false,
+        "segmentType": "LINEAR",
+        "closed": false,
+        "selector": {
+          "type": "All",
+          "signRef": "",
+          "commandMaskRefs": []
+        },
+        "playMode": "ONCE",
+        "progressMode": "ARC_LENGTH",
+        "endMode": "HOLD",
+        "playPeriodTicks": 40,
+        "offsetRadius": 0,
+        "phaseRadians": 0,
+        "angularVelocityRadiansPerTick": 0,
+        "offsetMode": "NONE",
+        "faceMotion": false,
+        "forwardAxis": "MODEL_POSITIVE_X",
+        "customForwardAxis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "binding": null,
+        "points": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 1,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          },
+          {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": -1,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          }
+        ],
+        "mutedCommandIds": []
+      },
+      "previewMotion": {
+        "enabled": false,
+        "segmentType": "LINEAR",
+        "closed": false,
+        "selector": {
+          "type": "All",
+          "signRef": "",
+          "commandMaskRefs": []
+        },
+        "playMode": "ONCE",
+        "progressMode": "ARC_LENGTH",
+        "endMode": "HOLD",
+        "playPeriodTicks": 40,
+        "offsetRadius": 0,
+        "phaseRadians": 0,
+        "angularVelocityRadiansPerTick": 0,
+        "offsetMode": "NONE",
+        "faceMotion": false,
+        "forwardAxis": "MODEL_POSITIVE_X",
+        "customForwardAxis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "binding": null,
+        "points": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 1,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          },
+          {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": -1,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          }
+        ],
+        "mutedCommandIds": []
+      },
+      "bindingModes": {}
+    },
+    {
+      "id": "emitter_1a26b54ce70_38",
+      "name": "云冠 5",
+      "enabled": true,
+      "useGPU": false,
+      "gpu": {
+        "updateMode": "static",
+        "randomSeed": null,
+        "useDataColorCurve": false,
+        "signRef": "",
+        "commandMaskRefs": [],
+        "metadataFlags": 0,
+        "charge": null,
+        "radius": 0
+      },
+      "externalData": false,
+      "externalTemplate": false,
+      "vars": {
+        "data": "",
+        "template": ""
+      },
+      "emitter": {
+        "type": "ring",
+        "offset": {
+          "x": 0,
+          "y": 6.825,
+          "z": 0
+        },
+        "builderState": {
+          "id": "",
+          "tool": "generator-pointsbuilder",
+          "schemaVersion": 3,
+          "name": "EmitterPointsBuilder",
+          "description": "Vue 重写的高保真 PointsBuilder 项目",
+          "kotlinEndMode": "builder",
+          "settings": {
+            "realtimeCode": true,
+            "pointSize": 0.07,
+            "previewAxis": "xz",
+            "paramStep": 0.1,
+            "snapGrid": true,
+            "snapParticle": true,
+            "snapPlane": "XZ",
+            "mirrorPlane": "XZ"
+          },
+          "snapshots": {
+            "version": 1,
+            "items": []
+          },
+          "state": {
+            "root": {
+              "id": "root",
+              "kind": "ROOT",
+              "children": [
+                {
+                  "id": "pointNode_cdf93736-892c-4b18-abdd-f586ce420d5f",
+                  "kind": "add_circle",
+                  "folded": false,
+                  "collapsed": false,
+                  "bodyHeight": null,
+                  "subWidth": null,
+                  "subHeight": null,
+                  "params": {
+                    "r": 2,
+                    "count": 120,
+                    "ox": 0,
+                    "oy": 0,
+                    "oz": 0
+                  },
+                  "children": [],
+                  "terms": []
+                }
+              ]
+            },
+            "builderSnapshots": {},
+            "builderPresetMappings": {},
+            "selection": {
+              "focusedNodeId": "pointNode_cdf93736-892c-4b18-abdd-f586ce420d5f"
+            }
+          }
+        },
+        "box": {
+          "x": 2,
+          "y": 1,
+          "z": 2,
+          "density": 0,
+          "surface": false
+        },
+        "sphere": {
+          "r": 2
+        },
+        "sphereSurface": {
+          "r": 2
+        },
+        "ring": {
+          "r": 3.08,
+          "thickness": 0.38,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "line": {
+          "step": 0.2,
+          "dir": {
+            "x": 1,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "circle": {
+          "r": 2.5,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "arc": {
+          "r": 2.5,
+          "start": 0,
+          "end": 180,
+          "rotate": 0,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "spiral": {
+          "startR": 0.5,
+          "endR": 2.5,
+          "height": 2,
+          "rotateSpeed": 0.35,
+          "rBias": 1,
+          "hBias": 1,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        }
+      },
+      "emission": {
+        "mode": "continuous",
+        "startTick": 40,
+        "endTick": 54,
+        "burstInterval": 10
+      },
+      "particle": {
+        "countMin": 25,
+        "countMax": 25,
+        "lifeMin": 66,
+        "lifeMax": 69,
+        "sizeMin": 0.41600000000000004,
+        "sizeMax": 0.64,
+        "colorGradientEnabled": true,
+        "colorStart": "#d49a6e",
+        "colorEnd": "#615856",
+        "velocityMode": "fixed",
+        "velocity": {
+          "x": 0,
+          "y": 0.038000000000000006,
+          "z": 0
+        },
+        "velocityRandom": {
+          "x": 0.013,
+          "y": 0.009,
+          "z": 0.013
+        },
+        "speedMin": 0.1,
+        "speedMax": 0.3,
+        "visibleRange": 128
+      },
+      "physics": {
+        "gravity": 0,
+        "collision": false,
+        "collisionTargets": []
+      },
+      "render": {
+        "effectClass": "ControlableEndRodEffect",
+        "textureSheet": "PARTICLE_SHEET_TRANSLUCENT",
+        "billboardMode": "face_camera",
+        "scalePivot": "CENTER",
+        "followMotion": false,
+        "axis": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "scaleMode": "xyz",
+        "baseScale": {
+          "x": 1,
+          "y": 1
+        },
+        "alpha": 75,
+        "light": 15,
+        "roll": 0,
+        "yaw": 0,
+        "pitch": 0,
+        "relativeRotation": false,
+        "sign": 8,
+        "speedLimit": 32
+      },
+      "bindings": {},
+      "curves": {
+        "size": {
+          "syncAxes": false,
+          "x": {
+            "id": "curve_1a26b54ce70_bec",
+            "enabled": false,
+            "mode": "linear",
+            "min": 0,
+            "max": 2,
+            "defaultValue": 1,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_bea",
+                "time": 0,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_beb",
+                "time": 100,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "y": {
+            "id": "curve_1a26b54ce70_bf1",
+            "enabled": false,
+            "mode": "linear",
+            "min": 0,
+            "max": 2,
+            "defaultValue": 1,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_bef",
+                "time": 0,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_bf0",
+                "time": 100,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        },
+        "light": {
+          "id": "curve_1a26b54ce70_bf6",
+          "enabled": false,
+          "mode": "linear",
+          "min": -1,
+          "max": 15,
+          "defaultValue": 15,
+          "keyframes": [
+            {
+              "id": "kf_1a26b54ce70_bf4",
+              "time": 0,
+              "value": 15,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf_1a26b54ce70_bf5",
+              "time": 100,
+              "value": 15,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "opacity": {
+          "id": "curve_1a26b54ce70_bfb",
+          "enabled": true,
+          "mode": "linear",
+          "min": 0,
+          "max": 100,
+          "defaultValue": 100,
+          "keyframes": [
+            {
+              "id": "kf_1a26b54ce70_bf9",
+              "time": 0,
+              "value": 100,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf_1a26b54ce70_bfa",
+              "time": 100,
+              "value": 0,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "color": {
+          "id": "curve_1a26b54ce70_bfe",
+          "enabled": false,
+          "mode": "linear",
+          "min": 0,
+          "max": 1,
+          "defaultValue": 0,
+          "keyframes": [
+            {
+              "id": "kf0_1a26b54ce70_bff",
+              "time": 0,
+              "value": 0,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf1_1a26b54ce70_c01",
+              "time": 100,
+              "value": 1,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "rotation": {
+          "syncAxes": false,
+          "roll": {
+            "id": "curve_1a26b54ce70_c05",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_c03",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_c04",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "yaw": {
+            "id": "curve_1a26b54ce70_c0a",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_c08",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_c09",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "pitch": {
+            "id": "curve_1a26b54ce70_c0f",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_c0d",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_c0e",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        }
+      },
+      "path": {
+        "enabled": false,
+        "segmentType": "LINEAR",
+        "closed": false,
+        "selector": {
+          "type": "All",
+          "signRef": "",
+          "commandMaskRefs": []
+        },
+        "playMode": "ONCE",
+        "progressMode": "ARC_LENGTH",
+        "endMode": "HOLD",
+        "playPeriodTicks": 40,
+        "offsetRadius": 0,
+        "phaseRadians": 0,
+        "angularVelocityRadiansPerTick": 0,
+        "offsetMode": "NONE",
+        "faceMotion": false,
+        "forwardAxis": "MODEL_POSITIVE_X",
+        "customForwardAxis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "binding": null,
+        "points": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 1,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          },
+          {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": -1,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          }
+        ],
+        "mutedCommandIds": []
+      },
+      "previewMotion": {
+        "enabled": false,
+        "segmentType": "LINEAR",
+        "closed": false,
+        "selector": {
+          "type": "All",
+          "signRef": "",
+          "commandMaskRefs": []
+        },
+        "playMode": "ONCE",
+        "progressMode": "ARC_LENGTH",
+        "endMode": "HOLD",
+        "playPeriodTicks": 40,
+        "offsetRadius": 0,
+        "phaseRadians": 0,
+        "angularVelocityRadiansPerTick": 0,
+        "offsetMode": "NONE",
+        "faceMotion": false,
+        "forwardAxis": "MODEL_POSITIVE_X",
+        "customForwardAxis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "binding": null,
+        "points": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 1,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          },
+          {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": -1,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          }
+        ],
+        "mutedCommandIds": []
+      },
+      "bindingModes": {}
+    },
+    {
+      "id": "emitter_1a26b54ce70_39",
+      "name": "云冠 6",
+      "enabled": true,
+      "useGPU": false,
+      "gpu": {
+        "updateMode": "static",
+        "randomSeed": null,
+        "useDataColorCurve": false,
+        "signRef": "",
+        "commandMaskRefs": [],
+        "metadataFlags": 0,
+        "charge": null,
+        "radius": 0
+      },
+      "externalData": false,
+      "externalTemplate": false,
+      "vars": {
+        "data": "",
+        "template": ""
+      },
+      "emitter": {
+        "type": "ring",
+        "offset": {
+          "x": 0,
+          "y": 6.732000000000001,
+          "z": 0
+        },
+        "builderState": {
+          "id": "",
+          "tool": "generator-pointsbuilder",
+          "schemaVersion": 3,
+          "name": "EmitterPointsBuilder",
+          "description": "Vue 重写的高保真 PointsBuilder 项目",
+          "kotlinEndMode": "builder",
+          "settings": {
+            "realtimeCode": true,
+            "pointSize": 0.07,
+            "previewAxis": "xz",
+            "paramStep": 0.1,
+            "snapGrid": true,
+            "snapParticle": true,
+            "snapPlane": "XZ",
+            "mirrorPlane": "XZ"
+          },
+          "snapshots": {
+            "version": 1,
+            "items": []
+          },
+          "state": {
+            "root": {
+              "id": "root",
+              "kind": "ROOT",
+              "children": [
+                {
+                  "id": "pointNode_64e5e969-6661-471e-8d5f-da8aba755b3b",
+                  "kind": "add_circle",
+                  "folded": false,
+                  "collapsed": false,
+                  "bodyHeight": null,
+                  "subWidth": null,
+                  "subHeight": null,
+                  "params": {
+                    "r": 2,
+                    "count": 120,
+                    "ox": 0,
+                    "oy": 0,
+                    "oz": 0
+                  },
+                  "children": [],
+                  "terms": []
+                }
+              ]
+            },
+            "builderSnapshots": {},
+            "builderPresetMappings": {},
+            "selection": {
+              "focusedNodeId": "pointNode_64e5e969-6661-471e-8d5f-da8aba755b3b"
+            }
+          }
+        },
+        "box": {
+          "x": 2,
+          "y": 1,
+          "z": 2,
+          "density": 0,
+          "surface": false
+        },
+        "sphere": {
+          "r": 2
+        },
+        "sphereSurface": {
+          "r": 2
+        },
+        "ring": {
+          "r": 3.6,
+          "thickness": 0.38,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "line": {
+          "step": 0.2,
+          "dir": {
+            "x": 1,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "circle": {
+          "r": 2.5,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "arc": {
+          "r": 2.5,
+          "start": 0,
+          "end": 180,
+          "rotate": 0,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "spiral": {
+          "startR": 0.5,
+          "endR": 2.5,
+          "height": 2,
+          "rotateSpeed": 0.35,
+          "rBias": 1,
+          "hBias": 1,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        }
+      },
+      "emission": {
+        "mode": "continuous",
+        "startTick": 42,
+        "endTick": 56,
+        "burstInterval": 10
+      },
+      "particle": {
+        "countMin": 25,
+        "countMax": 25,
+        "lifeMin": 66,
+        "lifeMax": 69,
+        "sizeMin": 0.41600000000000004,
+        "sizeMax": 0.64,
+        "colorGradientEnabled": true,
+        "colorStart": "#d49a6e",
+        "colorEnd": "#615856",
+        "velocityMode": "fixed",
+        "velocity": {
+          "x": 0,
+          "y": 0.029000000000000012,
+          "z": 0
+        },
+        "velocityRandom": {
+          "x": 0.013,
+          "y": 0.009,
+          "z": 0.013
+        },
+        "speedMin": 0.1,
+        "speedMax": 0.3,
+        "visibleRange": 128
+      },
+      "physics": {
+        "gravity": 0,
+        "collision": false,
+        "collisionTargets": []
+      },
+      "render": {
+        "effectClass": "ControlableEndRodEffect",
+        "textureSheet": "PARTICLE_SHEET_TRANSLUCENT",
+        "billboardMode": "face_camera",
+        "scalePivot": "CENTER",
+        "followMotion": false,
+        "axis": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "scaleMode": "xyz",
+        "baseScale": {
+          "x": 1,
+          "y": 1
+        },
+        "alpha": 75,
+        "light": 15,
+        "roll": 0,
+        "yaw": 0,
+        "pitch": 0,
+        "relativeRotation": false,
+        "sign": 9,
+        "speedLimit": 32
+      },
+      "bindings": {},
+      "curves": {
+        "size": {
+          "syncAxes": false,
+          "x": {
+            "id": "curve_1a26b54ce70_c4c",
+            "enabled": false,
+            "mode": "linear",
+            "min": 0,
+            "max": 2,
+            "defaultValue": 1,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_c4a",
+                "time": 0,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_c4b",
+                "time": 100,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "y": {
+            "id": "curve_1a26b54ce70_c51",
+            "enabled": false,
+            "mode": "linear",
+            "min": 0,
+            "max": 2,
+            "defaultValue": 1,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_c4f",
+                "time": 0,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_c50",
+                "time": 100,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        },
+        "light": {
+          "id": "curve_1a26b54ce70_c56",
+          "enabled": false,
+          "mode": "linear",
+          "min": -1,
+          "max": 15,
+          "defaultValue": 15,
+          "keyframes": [
+            {
+              "id": "kf_1a26b54ce70_c54",
+              "time": 0,
+              "value": 15,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf_1a26b54ce70_c55",
+              "time": 100,
+              "value": 15,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "opacity": {
+          "id": "curve_1a26b54ce70_c5b",
+          "enabled": true,
+          "mode": "linear",
+          "min": 0,
+          "max": 100,
+          "defaultValue": 100,
+          "keyframes": [
+            {
+              "id": "kf_1a26b54ce70_c59",
+              "time": 0,
+              "value": 100,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf_1a26b54ce70_c5a",
+              "time": 100,
+              "value": 0,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "color": {
+          "id": "curve_1a26b54ce70_c5e",
+          "enabled": false,
+          "mode": "linear",
+          "min": 0,
+          "max": 1,
+          "defaultValue": 0,
+          "keyframes": [
+            {
+              "id": "kf0_1a26b54ce70_c5f",
+              "time": 0,
+              "value": 0,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf1_1a26b54ce70_c61",
+              "time": 100,
+              "value": 1,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "rotation": {
+          "syncAxes": false,
+          "roll": {
+            "id": "curve_1a26b54ce70_c65",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_c63",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_c64",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "yaw": {
+            "id": "curve_1a26b54ce70_c6a",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_c68",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_c69",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "pitch": {
+            "id": "curve_1a26b54ce70_c6f",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_c6d",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_c6e",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        }
+      },
+      "path": {
+        "enabled": false,
+        "segmentType": "LINEAR",
+        "closed": false,
+        "selector": {
+          "type": "All",
+          "signRef": "",
+          "commandMaskRefs": []
+        },
+        "playMode": "ONCE",
+        "progressMode": "ARC_LENGTH",
+        "endMode": "HOLD",
+        "playPeriodTicks": 40,
+        "offsetRadius": 0,
+        "phaseRadians": 0,
+        "angularVelocityRadiansPerTick": 0,
+        "offsetMode": "NONE",
+        "faceMotion": false,
+        "forwardAxis": "MODEL_POSITIVE_X",
+        "customForwardAxis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "binding": null,
+        "points": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 1,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          },
+          {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": -1,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          }
+        ],
+        "mutedCommandIds": []
+      },
+      "previewMotion": {
+        "enabled": false,
+        "segmentType": "LINEAR",
+        "closed": false,
+        "selector": {
+          "type": "All",
+          "signRef": "",
+          "commandMaskRefs": []
+        },
+        "playMode": "ONCE",
+        "progressMode": "ARC_LENGTH",
+        "endMode": "HOLD",
+        "playPeriodTicks": 40,
+        "offsetRadius": 0,
+        "phaseRadians": 0,
+        "angularVelocityRadiansPerTick": 0,
+        "offsetMode": "NONE",
+        "faceMotion": false,
+        "forwardAxis": "MODEL_POSITIVE_X",
+        "customForwardAxis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "binding": null,
+        "points": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 1,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          },
+          {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": -1,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          }
+        ],
+        "mutedCommandIds": []
+      },
+      "bindingModes": {}
+    },
+    {
+      "id": "emitter_1a26b54ce70_3a",
+      "name": "云冠 7",
+      "enabled": true,
+      "useGPU": false,
+      "gpu": {
+        "updateMode": "static",
+        "randomSeed": null,
+        "useDataColorCurve": false,
+        "signRef": "",
+        "commandMaskRefs": [],
+        "metadataFlags": 0,
+        "charge": null,
+        "radius": 0
+      },
+      "externalData": false,
+      "externalTemplate": false,
+      "vars": {
+        "data": "",
+        "template": ""
+      },
+      "emitter": {
+        "type": "ring",
+        "offset": {
+          "x": 0,
+          "y": 6.553000000000001,
+          "z": 0
+        },
+        "builderState": {
+          "id": "",
+          "tool": "generator-pointsbuilder",
+          "schemaVersion": 3,
+          "name": "EmitterPointsBuilder",
+          "description": "Vue 重写的高保真 PointsBuilder 项目",
+          "kotlinEndMode": "builder",
+          "settings": {
+            "realtimeCode": true,
+            "pointSize": 0.07,
+            "previewAxis": "xz",
+            "paramStep": 0.1,
+            "snapGrid": true,
+            "snapParticle": true,
+            "snapPlane": "XZ",
+            "mirrorPlane": "XZ"
+          },
+          "snapshots": {
+            "version": 1,
+            "items": []
+          },
+          "state": {
+            "root": {
+              "id": "root",
+              "kind": "ROOT",
+              "children": [
+                {
+                  "id": "pointNode_fd4cd9bd-7f49-4cef-bad1-61513f7aac73",
+                  "kind": "add_circle",
+                  "folded": false,
+                  "collapsed": false,
+                  "bodyHeight": null,
+                  "subWidth": null,
+                  "subHeight": null,
+                  "params": {
+                    "r": 2,
+                    "count": 120,
+                    "ox": 0,
+                    "oy": 0,
+                    "oz": 0
+                  },
+                  "children": [],
+                  "terms": []
+                }
+              ]
+            },
+            "builderSnapshots": {},
+            "builderPresetMappings": {},
+            "selection": {
+              "focusedNodeId": "pointNode_fd4cd9bd-7f49-4cef-bad1-61513f7aac73"
+            }
+          }
+        },
+        "box": {
+          "x": 2,
+          "y": 1,
+          "z": 2,
+          "density": 0,
+          "surface": false
+        },
+        "sphere": {
+          "r": 2
+        },
+        "sphereSurface": {
+          "r": 2
+        },
+        "ring": {
+          "r": 4.12,
+          "thickness": 0.38,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "line": {
+          "step": 0.2,
+          "dir": {
+            "x": 1,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "circle": {
+          "r": 2.5,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "arc": {
+          "r": 2.5,
+          "start": 0,
+          "end": 180,
+          "rotate": 0,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "spiral": {
+          "startR": 0.5,
+          "endR": 2.5,
+          "height": 2,
+          "rotateSpeed": 0.35,
+          "rBias": 1,
+          "hBias": 1,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        }
+      },
+      "emission": {
+        "mode": "continuous",
+        "startTick": 44,
+        "endTick": 58,
+        "burstInterval": 10
+      },
+      "particle": {
+        "countMin": 25,
+        "countMax": 25,
+        "lifeMin": 66,
+        "lifeMax": 69,
+        "sizeMin": 0.41600000000000004,
+        "sizeMax": 0.64,
+        "colorGradientEnabled": true,
+        "colorStart": "#948783",
+        "colorEnd": "#615856",
+        "velocityMode": "fixed",
+        "velocity": {
+          "x": 0,
+          "y": 0.020000000000000004,
+          "z": 0
+        },
+        "velocityRandom": {
+          "x": 0.013,
+          "y": 0.009,
+          "z": 0.013
+        },
+        "speedMin": 0.1,
+        "speedMax": 0.3,
+        "visibleRange": 128
+      },
+      "physics": {
+        "gravity": 0,
+        "collision": false,
+        "collisionTargets": []
+      },
+      "render": {
+        "effectClass": "ControlableEndRodEffect",
+        "textureSheet": "PARTICLE_SHEET_TRANSLUCENT",
+        "billboardMode": "face_camera",
+        "scalePivot": "CENTER",
+        "followMotion": false,
+        "axis": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "scaleMode": "xyz",
+        "baseScale": {
+          "x": 1,
+          "y": 1
+        },
+        "alpha": 75,
+        "light": 15,
+        "roll": 0,
+        "yaw": 0,
+        "pitch": 0,
+        "relativeRotation": false,
+        "sign": 10,
+        "speedLimit": 32
+      },
+      "bindings": {},
+      "curves": {
+        "size": {
+          "syncAxes": false,
+          "x": {
+            "id": "curve_1a26b54ce70_cac",
+            "enabled": false,
+            "mode": "linear",
+            "min": 0,
+            "max": 2,
+            "defaultValue": 1,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_caa",
+                "time": 0,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_cab",
+                "time": 100,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "y": {
+            "id": "curve_1a26b54ce70_cb1",
+            "enabled": false,
+            "mode": "linear",
+            "min": 0,
+            "max": 2,
+            "defaultValue": 1,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_caf",
+                "time": 0,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_cb0",
+                "time": 100,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        },
+        "light": {
+          "id": "curve_1a26b54ce70_cb6",
+          "enabled": false,
+          "mode": "linear",
+          "min": -1,
+          "max": 15,
+          "defaultValue": 15,
+          "keyframes": [
+            {
+              "id": "kf_1a26b54ce70_cb4",
+              "time": 0,
+              "value": 15,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf_1a26b54ce70_cb5",
+              "time": 100,
+              "value": 15,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "opacity": {
+          "id": "curve_1a26b54ce70_cbb",
+          "enabled": true,
+          "mode": "linear",
+          "min": 0,
+          "max": 100,
+          "defaultValue": 100,
+          "keyframes": [
+            {
+              "id": "kf_1a26b54ce70_cb9",
+              "time": 0,
+              "value": 100,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf_1a26b54ce70_cba",
+              "time": 100,
+              "value": 0,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "color": {
+          "id": "curve_1a26b54ce70_cbe",
+          "enabled": false,
+          "mode": "linear",
+          "min": 0,
+          "max": 1,
+          "defaultValue": 0,
+          "keyframes": [
+            {
+              "id": "kf0_1a26b54ce70_cbf",
+              "time": 0,
+              "value": 0,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf1_1a26b54ce70_cc1",
+              "time": 100,
+              "value": 1,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "rotation": {
+          "syncAxes": false,
+          "roll": {
+            "id": "curve_1a26b54ce70_cc5",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_cc3",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_cc4",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "yaw": {
+            "id": "curve_1a26b54ce70_cca",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_cc8",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_cc9",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "pitch": {
+            "id": "curve_1a26b54ce70_ccf",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_ccd",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_cce",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        }
+      },
+      "path": {
+        "enabled": false,
+        "segmentType": "LINEAR",
+        "closed": false,
+        "selector": {
+          "type": "All",
+          "signRef": "",
+          "commandMaskRefs": []
+        },
+        "playMode": "ONCE",
+        "progressMode": "ARC_LENGTH",
+        "endMode": "HOLD",
+        "playPeriodTicks": 40,
+        "offsetRadius": 0,
+        "phaseRadians": 0,
+        "angularVelocityRadiansPerTick": 0,
+        "offsetMode": "NONE",
+        "faceMotion": false,
+        "forwardAxis": "MODEL_POSITIVE_X",
+        "customForwardAxis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "binding": null,
+        "points": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 1,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          },
+          {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": -1,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          }
+        ],
+        "mutedCommandIds": []
+      },
+      "previewMotion": {
+        "enabled": false,
+        "segmentType": "LINEAR",
+        "closed": false,
+        "selector": {
+          "type": "All",
+          "signRef": "",
+          "commandMaskRefs": []
+        },
+        "playMode": "ONCE",
+        "progressMode": "ARC_LENGTH",
+        "endMode": "HOLD",
+        "playPeriodTicks": 40,
+        "offsetRadius": 0,
+        "phaseRadians": 0,
+        "angularVelocityRadiansPerTick": 0,
+        "offsetMode": "NONE",
+        "faceMotion": false,
+        "forwardAxis": "MODEL_POSITIVE_X",
+        "customForwardAxis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "binding": null,
+        "points": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 1,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          },
+          {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": -1,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          }
+        ],
+        "mutedCommandIds": []
+      },
+      "bindingModes": {}
+    },
+    {
+      "id": "emitter_1a26b54ce70_3b",
+      "name": "云冠 8",
+      "enabled": true,
+      "useGPU": false,
+      "gpu": {
+        "updateMode": "static",
+        "randomSeed": null,
+        "useDataColorCurve": false,
+        "signRef": "",
+        "commandMaskRefs": [],
+        "metadataFlags": 0,
+        "charge": null,
+        "radius": 0
+      },
+      "externalData": false,
+      "externalTemplate": false,
+      "vars": {
+        "data": "",
+        "template": ""
+      },
+      "emitter": {
+        "type": "ring",
+        "offset": {
+          "x": 0,
+          "y": 6.287999999999999,
+          "z": 0
+        },
+        "builderState": {
+          "id": "",
+          "tool": "generator-pointsbuilder",
+          "schemaVersion": 3,
+          "name": "EmitterPointsBuilder",
+          "description": "Vue 重写的高保真 PointsBuilder 项目",
+          "kotlinEndMode": "builder",
+          "settings": {
+            "realtimeCode": true,
+            "pointSize": 0.07,
+            "previewAxis": "xz",
+            "paramStep": 0.1,
+            "snapGrid": true,
+            "snapParticle": true,
+            "snapPlane": "XZ",
+            "mirrorPlane": "XZ"
+          },
+          "snapshots": {
+            "version": 1,
+            "items": []
+          },
+          "state": {
+            "root": {
+              "id": "root",
+              "kind": "ROOT",
+              "children": [
+                {
+                  "id": "pointNode_54e53d15-583c-49d0-9b25-563ad2ae05f1",
+                  "kind": "add_circle",
+                  "folded": false,
+                  "collapsed": false,
+                  "bodyHeight": null,
+                  "subWidth": null,
+                  "subHeight": null,
+                  "params": {
+                    "r": 2,
+                    "count": 120,
+                    "ox": 0,
+                    "oy": 0,
+                    "oz": 0
+                  },
+                  "children": [],
+                  "terms": []
+                }
+              ]
+            },
+            "builderSnapshots": {},
+            "builderPresetMappings": {},
+            "selection": {
+              "focusedNodeId": "pointNode_54e53d15-583c-49d0-9b25-563ad2ae05f1"
+            }
+          }
+        },
+        "box": {
+          "x": 2,
+          "y": 1,
+          "z": 2,
+          "density": 0,
+          "surface": false
+        },
+        "sphere": {
+          "r": 2
+        },
+        "sphereSurface": {
+          "r": 2
+        },
+        "ring": {
+          "r": 4.640000000000001,
+          "thickness": 0.38,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "line": {
+          "step": 0.2,
+          "dir": {
+            "x": 1,
+            "y": 0,
+            "z": 0
+          }
+        },
+        "circle": {
+          "r": 2.5,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "arc": {
+          "r": 2.5,
+          "start": 0,
+          "end": 180,
+          "rotate": 0,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "spiral": {
+          "startR": 0.5,
+          "endR": 2.5,
+          "height": 2,
+          "rotateSpeed": 0.35,
+          "rBias": 1,
+          "hBias": 1,
+          "axis": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        }
+      },
+      "emission": {
+        "mode": "continuous",
+        "startTick": 46,
+        "endTick": 60,
+        "burstInterval": 10
+      },
+      "particle": {
+        "countMin": 25,
+        "countMax": 25,
+        "lifeMin": 66,
+        "lifeMax": 69,
+        "sizeMin": 0.41600000000000004,
+        "sizeMax": 0.64,
+        "colorGradientEnabled": true,
+        "colorStart": "#948783",
+        "colorEnd": "#615856",
+        "velocityMode": "fixed",
+        "velocity": {
+          "x": 0,
+          "y": 0.01100000000000001,
+          "z": 0
+        },
+        "velocityRandom": {
+          "x": 0.013,
+          "y": 0.009,
+          "z": 0.013
+        },
+        "speedMin": 0.1,
+        "speedMax": 0.3,
+        "visibleRange": 128
+      },
+      "physics": {
+        "gravity": 0,
+        "collision": false,
+        "collisionTargets": []
+      },
+      "render": {
+        "effectClass": "ControlableEndRodEffect",
+        "textureSheet": "PARTICLE_SHEET_TRANSLUCENT",
+        "billboardMode": "face_camera",
+        "scalePivot": "CENTER",
+        "followMotion": false,
+        "axis": {
+          "x": 0,
+          "y": 1,
+          "z": 0
+        },
+        "scaleMode": "xyz",
+        "baseScale": {
+          "x": 1,
+          "y": 1
+        },
+        "alpha": 75,
+        "light": 15,
+        "roll": 0,
+        "yaw": 0,
+        "pitch": 0,
+        "relativeRotation": false,
+        "sign": 11,
+        "speedLimit": 32
+      },
+      "bindings": {},
+      "curves": {
+        "size": {
+          "syncAxes": false,
+          "x": {
+            "id": "curve_1a26b54ce70_d0c",
+            "enabled": false,
+            "mode": "linear",
+            "min": 0,
+            "max": 2,
+            "defaultValue": 1,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_d0a",
+                "time": 0,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_d0b",
+                "time": 100,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "y": {
+            "id": "curve_1a26b54ce70_d11",
+            "enabled": false,
+            "mode": "linear",
+            "min": 0,
+            "max": 2,
+            "defaultValue": 1,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_d0f",
+                "time": 0,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_d10",
+                "time": 100,
+                "value": 1,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        },
+        "light": {
+          "id": "curve_1a26b54ce70_d16",
+          "enabled": false,
+          "mode": "linear",
+          "min": -1,
+          "max": 15,
+          "defaultValue": 15,
+          "keyframes": [
+            {
+              "id": "kf_1a26b54ce70_d14",
+              "time": 0,
+              "value": 15,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf_1a26b54ce70_d15",
+              "time": 100,
+              "value": 15,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "opacity": {
+          "id": "curve_1a26b54ce70_d1b",
+          "enabled": true,
+          "mode": "linear",
+          "min": 0,
+          "max": 100,
+          "defaultValue": 100,
+          "keyframes": [
+            {
+              "id": "kf_1a26b54ce70_d19",
+              "time": 0,
+              "value": 100,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf_1a26b54ce70_d1a",
+              "time": 100,
+              "value": 0,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "color": {
+          "id": "curve_1a26b54ce70_d1e",
+          "enabled": false,
+          "mode": "linear",
+          "min": 0,
+          "max": 1,
+          "defaultValue": 0,
+          "keyframes": [
+            {
+              "id": "kf0_1a26b54ce70_d1f",
+              "time": 0,
+              "value": 0,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            },
+            {
+              "id": "kf1_1a26b54ce70_d21",
+              "time": 100,
+              "value": 1,
+              "out": {
+                "x": 33,
+                "y": 0
+              },
+              "in": {
+                "x": -33,
+                "y": 0
+              }
+            }
+          ]
+        },
+        "rotation": {
+          "syncAxes": false,
+          "roll": {
+            "id": "curve_1a26b54ce70_d25",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_d23",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_d24",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "yaw": {
+            "id": "curve_1a26b54ce70_d2a",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_d28",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_d29",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          },
+          "pitch": {
+            "id": "curve_1a26b54ce70_d2f",
+            "enabled": false,
+            "mode": "linear",
+            "min": -180,
+            "max": 180,
+            "defaultValue": 0,
+            "keyframes": [
+              {
+                "id": "kf_1a26b54ce70_d2d",
+                "time": 0,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              },
+              {
+                "id": "kf_1a26b54ce70_d2e",
+                "time": 100,
+                "value": 0,
+                "out": {
+                  "x": 33,
+                  "y": 0
+                },
+                "in": {
+                  "x": -33,
+                  "y": 0
+                }
+              }
+            ]
+          }
+        }
+      },
+      "path": {
+        "enabled": false,
+        "segmentType": "LINEAR",
+        "closed": false,
+        "selector": {
+          "type": "All",
+          "signRef": "",
+          "commandMaskRefs": []
+        },
+        "playMode": "ONCE",
+        "progressMode": "ARC_LENGTH",
+        "endMode": "HOLD",
+        "playPeriodTicks": 40,
+        "offsetRadius": 0,
+        "phaseRadians": 0,
+        "angularVelocityRadiansPerTick": 0,
+        "offsetMode": "NONE",
+        "faceMotion": false,
+        "forwardAxis": "MODEL_POSITIVE_X",
+        "customForwardAxis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "binding": null,
+        "points": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 1,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          },
+          {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": -1,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          }
+        ],
+        "mutedCommandIds": []
+      },
+      "previewMotion": {
+        "enabled": false,
+        "segmentType": "LINEAR",
+        "closed": false,
+        "selector": {
+          "type": "All",
+          "signRef": "",
+          "commandMaskRefs": []
+        },
+        "playMode": "ONCE",
+        "progressMode": "ARC_LENGTH",
+        "endMode": "HOLD",
+        "playPeriodTicks": 40,
+        "offsetRadius": 0,
+        "phaseRadians": 0,
+        "angularVelocityRadiansPerTick": 0,
+        "offsetMode": "NONE",
+        "faceMotion": false,
+        "forwardAxis": "MODEL_POSITIVE_X",
+        "customForwardAxis": {
+          "x": 1,
+          "y": 0,
+          "z": 0
+        },
+        "binding": null,
+        "points": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 1,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          },
+          {
+            "position": {
+              "x": 3,
+              "y": 0,
+              "z": 0
+            },
+            "inHandle": {
+              "x": -1,
+              "y": 0,
+              "z": 0
+            },
+            "outHandle": {
+              "x": 0,
+              "y": 0,
+              "z": 0
+            },
+            "handleMode": "free"
+          }
+        ],
+        "mutedCommandIds": []
+      },
+      "bindingModes": {}
+    }
+  ],
+  "commandQueues": [
+    {
+      "id": "queue_1a26b54ce72_3e",
+      "name": "CPU 粒子处理力 1",
+      "signs": [],
+      "commands": []
+    }
+  ],
+  "forceCommands": [],
+  "signs": [],
+  "commandMasks": [],
+  "forceResources": [],
+  "interpolator": {
+    "enabled": false,
+    "refiner": 1
+  },
+  "sharedGpuSpace": {
+    "enabled": false,
+    "translation": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "rotation": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "scale": 1
+  },
+  "deathRespawn": {
+    "enabled": false,
+    "maxRespawns": 1,
+    "includeManualRemoval": true,
+    "maxPreparedParticles": 4096,
+    "stages": []
+  },
+  "previewCollisionBlocks": []
+}

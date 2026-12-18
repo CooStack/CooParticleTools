@@ -544,6 +544,7 @@ function normalizeShapeBase(raw, index, options) {
     shape.displayActions = Array.isArray(shape.displayActions)
         ? shape.displayActions.map((action) => normalizeCompositionDisplayAction(action, options))
         : [];
+    shape.tickActions = normalizeTickActions(shape.tickActions);
     normalizeAngleOffset(shape);
     shape.scale = normalizeScaleHelperConfig(shape.scale, { type: "none" });
     shape.scale.runMode = "auto";
@@ -640,6 +641,7 @@ export function createCompositionCard(index = 0, options = {}) {
         shapeAxisManualY: 1,
         shapeAxisManualZ: 0,
         shapeDisplayActions: [],
+        shapeTickActions: [],
         shapeScale: { type: "none" },
         shapeChildren: [],
         sectionCollapse: createCompositionCardSectionCollapse()
@@ -714,6 +716,7 @@ export function normalizeCompositionCard(raw, index = 0, options = {}) {
     card.shapeDisplayActions = Array.isArray(card.shapeDisplayActions)
         ? card.shapeDisplayActions.map((action) => normalizeCompositionDisplayAction(action, options))
         : [];
+    card.shapeTickActions = normalizeTickActions(card.shapeTickActions);
     card.shapeScale = normalizeScaleHelperConfig(card.shapeScale, { type: "none" });
     card.shapeScale.runMode = "auto";
     card.shapeChildren = isCompositionLeafParticleType(card.dataType)
@@ -770,7 +773,7 @@ export function createCompositionProject(init = {}, options = {}) {
         tickActions: [],
         cards: [createCompositionCard(0, options)],
         settings: {
-            theme: "dark-1",
+            theme: normalizeWorkbenchTheme(undefined),
             paramStep: 0.1,
             pointSize: 0.5,
             previewRenderCacheEnabled: true,

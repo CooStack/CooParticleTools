@@ -72,7 +72,7 @@ function navigate(event: KeyboardEvent, row?: TreeRow) {
   if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
   const picks = Array.from(root.value?.querySelectorAll<HTMLButtonElement>(
     '[data-tree-action="project"], [data-act="select-card"], [data-tree-action="select"]'
-  ) || []);
+  ) || []).filter(button => !button.closest('[inert]'));
   const index = picks.findIndex(button => button === event.target);
   if (index < 0) return;
   event.preventDefault();
@@ -134,20 +134,24 @@ onBeforeUnmount(() => {
 <template>
   <div id="compositionLayersRoot" ref="root" class="composition-layers-root" @click.capture="captureClick">
     <section class="composition-layers-panel">
-      <div class="composition-tree-heading"><span>合成</span><span class="tree-count">{{ model.cards.length }}</span></div>
-      <div class="composition-tree-toolbar" role="toolbar" aria-label="添加节点">
-        <button type="button" class="tree-tool" data-act="add-card" title="添加合成" aria-label="添加合成"
-          @click="dispatch({ type: 'add-root-shape' })"><TreeIcon name="plus" /><span>合成</span></button>
-        <button type="button" class="tree-tool" data-tree-action="add-root-particle" title="添加粒子" aria-label="添加粒子"
-          @click="dispatch({ type: 'add-root-particle' })"><TreeIcon name="circle-dot" /><span>粒子</span></button>
+      <div class="composition-tree-heading">
+        <span>层级</span><span class="tree-count">{{ model.cards.length }}</span>
+        <div class="composition-tree-header-actions">
+          <button type="button" class="tree-tool" data-tree-action="project" title="项目设置" aria-label="项目设置"
+            @click="dispatch({ type: 'project' })" @keydown="navigate($event)"><TreeIcon name="settings-2" /></button>
+          <div class="composition-tree-toolbar" role="toolbar" aria-label="添加节点">
+            <button type="button" class="tree-tool" data-act="add-card" title="添加合成" aria-label="添加合成"
+              @click="dispatch({ type: 'add-root-shape' })"><TreeIcon name="plus" /></button>
+            <button type="button" class="tree-tool" data-tree-action="add-root-particle" title="添加粒子" aria-label="添加粒子"
+              @click="dispatch({ type: 'add-root-particle' })"><TreeIcon name="circle-dot" /></button>
+          </div>
+        </div>
       </div>
       <div ref="stack" class="layer-stack" role="tree" aria-label="合成层级">
-        <button type="button" class="composition-tree-project" data-tree-action="project" :title="model.projectName"
-          @click="dispatch({ type: 'project' })" @keydown="navigate($event)">
-          <TreeIcon name="waypoints" /><span>{{ model.projectName }}</span><span class="tree-project-label">主合成</span>
-        </button>
-        <CompositionTreeRow v-for="row in model.cards" :key="row.key" :row="row" :drag="drag"
+        <CompositionTreeRow v-for="(row, index) in model.cards" :key="row.key" :row="row" :drag="drag"
+          :project-name="index === 0 ? model.projectName : undefined"
           @action="dispatch" @menu="openMenu" @navigate="navigate" @drag="startDrag" />
+        <div v-if="!model.cards.length" class="composition-tree-empty">暂无图层</div>
       </div>
       <div ref="popover" class="composition-tree-menu" popover="auto" role="menu" aria-label="节点操作" @keydown="menuKeydown">
         <template v-if="menu">

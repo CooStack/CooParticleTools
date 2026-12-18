@@ -12,6 +12,12 @@ TOOLS = [
         "route": "/pointsbuilder",
     },
     {
+        "id": "animation",
+        "title": "Animation",
+        "description": "Multi-track animation workspace for emitter and composition instances.",
+        "route": "/animation",
+    },
+    {
         "id": "composition",
         "title": "Composition Builder",
         "description": "Particle composition card workspace with builder bindings.",

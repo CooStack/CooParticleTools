@@ -143,7 +143,8 @@ export function createPathViewport({ scene, camera, controls, canvas }, callback
     const value = position.clone();
     const axis = state.axis || (drag.kind === 'gizmo' && /^[XYZ]$/.test(transform.axis) ? transform.axis : '');
     for (const key of ['x', 'y', 'z']) if (axis && axis !== key.toUpperCase()) value[key] = drag.start[key];
-    const snap = event.shiftKey ? Math.max(0.000001, Number(state.shiftSnapStep) || 0.01)
+    const snap = event.ctrlKey && event.shiftKey && state.combinedSnapStep ? state.combinedSnapStep
+      : event.shiftKey ? Math.max(0.000001, Number(state.shiftSnapStep) || 0.01)
       : event.ctrlKey ? Math.max(0.000001, Number(state.ctrlSnapStep) || 0.1)
         : state.snap ? Math.max(0.000001, Number(state.snapStep) || 0.25) : 0;
     if (snap) for (const key of ['x', 'y', 'z']) if (!axis || axis === key.toUpperCase()) value[key] = Math.round(value[key] / snap) * snap;

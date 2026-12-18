@@ -33,7 +33,7 @@ const hasSingleInstanceLock = app.requestSingleInstanceLock({
 });
 
 const projectFilters = [
-  { name: 'CooParticles 项目', extensions: ['json', 'cp', 'cpe', 'cpc', 'cpb'] },
+  { name: 'CooParticles 项目', extensions: ['json', 'cp', 'cpe', 'cpc', 'cpb', 'cpa'] },
   { name: '所有文件', extensions: ['*'] },
 ];
 
@@ -967,6 +967,47 @@ ipcMain.handle('shell:createParticleWorkspaceProject', (_event, payload) => with
   if (payload.root !== root) throw new Error('工作区已切换，请重新选择目标包。');
   const filePath = await particleWorkspace.createWorkspaceProject(root, payload);
   return readTextFile(filePath);
+})));
+const workspaceProjectActions = {
+  paste: async (root, payload) => ({ filePath: await particleWorkspace.pasteWorkspaceProject(root, payload) }),
+  move: async (root, payload) => {
+    const filePath = await particleWorkspace.moveWorkspaceProject(root, payload);
+    forgetWorkspaceRecentProjects([payload.filePath]);
+    return readTextFile(filePath, { addToRecent: false });
+  },
+  rename: async (root, payload) => {
+    const filePath = await particleWorkspace.renameWorkspaceProject(root, payload);
+    forgetWorkspaceRecentProjects([payload.filePath]);
+    return readTextFile(filePath, { addToRecent: false });
+  },
+  delete: async (root, payload) => {
+    await particleWorkspace.deleteWorkspaceProject(root, payload.filePath);
+    forgetWorkspaceRecentProjects([payload.filePath]);
+  },
+  'copy-package': async (root, payload) => ({ snapshot: await particleWorkspace.snapshotWorkspacePackage(root, payload) }),
+  'paste-package': async (root, payload) => ({ packageName: await particleWorkspace.pasteWorkspacePackage(root, payload) }),
+  'delete-package': async (root, payload) => {
+    const result = await particleWorkspace.deleteWorkspacePackage(root, payload);
+    forgetWorkspaceRecentProjects(result.files);
+    return { packageName: result.packageName };
+  },
+};
+
+function forgetWorkspaceRecentProjects(filePaths) {
+  if (!filePaths.length) return;
+  const paths = filePaths.map(normalizeFilePath);
+  const items = readRecentProjects();
+  const remaining = items.filter((item) => !paths.some((filePath) => path.relative(filePath, item.filePath) === ''));
+  if (items.length === remaining.length) return;
+  writeRecentProjects(remaining);
+  installMenu();
+}
+
+ipcMain.handle('shell:changeParticleWorkspaceProject', (_event, payload) => withIpcErrors(() => mutateWorkspace(async () => {
+  const root = await preferencesStore.read(workspacePreference);
+  if (!root || payload.root !== root) throw new Error('工作区已切换，请重新选择项目。');
+  if (!Object.hasOwn(workspaceProjectActions, payload.action)) throw new Error('不支持的项目操作。');
+  return { ...await workspaceProjectActions[payload.action](root, payload), ok: true };
 })));
 ipcMain.handle('shell:getWorkspaceExportTarget', (_event, filePath) => withIpcErrors(async () => {
   const target = await particleWorkspace.workspaceExportTarget(filePath);

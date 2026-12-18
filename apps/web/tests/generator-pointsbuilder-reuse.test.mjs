@@ -24,6 +24,84 @@ import {
   shouldReuseGeneratorPointsBuilderDraft
 } from '../src/modules/generator/pointsbuilder-bridge.js';
 
+test('Emitter delegates box and ball geometry to count-based PointsBuilder methods', () => {
+  const project = createGeneratorProject();
+  const card = project.emitters[0];
+  card.emitter.type = 'box';
+  card.emitter.offset = { x: 1, y: 2, z: 3 };
+  card.emitter.box = { x: 4, y: 5, z: 6, surface: false };
+  const solidBox = generateEmitterKotlin(project);
+  assert.match(solidBox, /PointsBuilder\(\)\.addCubeSolid\(RelativeLocation\(1\.0, 2\.0, 3\.0\), 4\.0, 5\.0, 6\.0, \w+\.getRandomCount\(\)\)/);
+  assert.doesNotMatch(solidBox, /rand\.nextBoolean|locs|pointsOnEach/);
+  card.emitter.box.surface = true;
+  assert.match(generateEmitterKotlin(project), /\.addCubeSurface\(/);
+  card.emitter.type = 'sphere';
+  assert.match(generateEmitterKotlin(project), /\.addBallSolid\(/);
+  card.emitter.type = 'sphere_surface';
+  assert.match(generateEmitterKotlin(project), /\.addBallSurface\(/);
+  card.emitter.type = 'spiral';
+  assert.match(generateEmitterKotlin(project), /\.addSpiral\([^]*?getRandomCount\(\),/);
+  assert.doesNotMatch(generateEmitterKotlin(project), /getRandomCount\(\)\.coerceAtLeast\(2\)/);
+});
+
+test('Emitter samples custom PointsBuilder results without spawning a fallback point', () => {
+  const project = createGeneratorProject();
+  const { emitter } = project.emitters[0];
+  emitter.type = 'points_builder';
+  emitter.builderState.state.root.children = [];
+  const kotlin = generateEmitterKotlin(project);
+  assert.match(kotlin, /val source = PointsBuilder\(\)\.createWithoutClone\(\)/);
+  assert.match(kotlin, /if \(source\.isEmpty\(\)\) emptyList\(\)/);
+  assert.match(kotlin, /source\.random\(\)\.clone\(\)/);
+  assert.doesNotMatch(kotlin, /locs|coerceAtLeast\(1\)/);
+});
+
+test('legacy Emitter delegates ordinary shapes to PointsBuilder without discarding box density', async () => {
+  await import('../src/modules/editor-host/utils-global.ts');
+  const { genEmitterKotlin } = await import('../src/modules/generator/editor/kotlin_gen.ts');
+  const card = {
+    particle: { countMin: 1, countMax: 1 },
+    emitter: { type: 'box', offset: { x: 1, y: 2, z: 3 }, box: { x: 2, y: 4, z: 6, density: 0, surface: true } }
+  };
+  const emit = () => genEmitterKotlin({ emitters: [card] });
+  assert.match(emit(), /\.addCubeSurface\(RelativeLocation\(1\.0, 2\.0, 3\.0\), 2\.0, 4\.0, 6\.0, \w+\.getRandomCount\(\)\)/);
+  card.emitter.box.density = 0.5;
+  assert.match(emit(), /val density = 0\.5/);
+  assert.match(emit(), /abs\(u0x\)\.pow\(pw\)/);
+  assert.doesNotMatch(emit(), /\.addCubeSurface\(/);
+  card.emitter.type = 'sphere_surface';
+  card.particle.countMin = 0;
+  assert.match(emit(), /if \(count > 0\) addBallSurface\(RelativeLocation\(1\.0, 2\.0, 3\.0\), 1\.0, count\)/);
+  assert.doesNotMatch(emit(), /acos\(|cbrt\(/);
+});
+
+test('legacy Emitter keeps PointsBuilder snapshot functions outside the spawn lambda', async () => {
+  await import('../src/modules/editor-host/utils-global.ts');
+  const { genEmitterKotlin } = await import('../src/modules/generator/editor/kotlin_gen.ts');
+  const ring = { id: 'ring', kind: 'add_circle', params: { r: 2, count: 8 } };
+  const reference = {
+    id: 'reference',
+    kind: 'builder_reference',
+    params: { snapshotId: 'ring', instanceMode: 'construct' }
+  };
+  const card = {
+    emitter: {
+      type: 'points_builder',
+      builderState: {
+        root: { id: 'root', kind: 'ROOT', children: [reference] },
+        builderSnapshots: { ring: { id: 'ring', name: 'Ring', children: [ring] } }
+      }
+    },
+    particle: { countMin: 1, countMax: 1 }
+  };
+  const kotlin = genEmitterKotlin({ emitters: [card] });
+  const method = kotlin.match(/^ {4}private fun (\w+)\(\): PointsBuilder \{/m);
+  assert.ok(method);
+  const spawn = kotlin.slice(kotlin.indexOf('override fun genParticles'));
+  assert.ok(spawn.includes(`.addBuilder(RelativeLocation(0.0, 0.0, 0.0), ${method[1]}())`));
+  assert.doesNotMatch(spawn, /private fun|private val/);
+});
+
 test('generator bridge maps valid variables and constants into the legacy context', () => {
   const context = createGeneratorPointsBuilderVariableContext({
     variables: [
@@ -611,7 +689,7 @@ test('generator embeds PointsBuilder expressions without a nested terminal call'
 
   const kotlin = generateEmitterKotlin(project);
   assert.doesNotMatch(kotlin, /\.create\(\)/);
-  assert.match(kotlin, /\)\.createWithoutClone\(\)/);
+  assert.match(kotlin, /\)\s+\.createWithoutClone\(\)/);
 });
 
 test('PointsBuilder Bezier Kotlin preserves coordinate expressions', () => {

@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createAdaptiveGrid } from "../../preview/editor/adaptive-grid.ts";
+import { onPreviewColorsChange, readPreviewColors } from "../../theme/preview-colors.js";
+import { getBallSolidLocations, getBallSurfaceLocations, getCubeSolidLocations, getCubeSurfaceLocations } from "../../pointsbuilder/geometry.js";
 import { clamp, lerp, rand, randInt } from "./utils.ts";
 import { normalizeEmitterBehavior } from "./emitter_behavior.ts";
 import { normalizeBuilderState, evaluateBuilderState } from "./points_builder_bridge.ts";
@@ -250,17 +252,14 @@ export function initPreview(ctx = {}) {
     function initThree() {
         const el = viewportEl || document.getElementById("viewport");
         const w = el.clientWidth, h = el.clientHeight;
-        const previewSceneColor = getComputedStyle(document.body).getPropertyValue("--wb-preview-scene").trim() || "#0b1017";
 
         renderer = new THREE.WebGLRenderer({antialias: true, alpha: true});
         renderer.setSize(w, h);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-        renderer.setClearColor(previewSceneColor, 1);
         el.innerHTML = "";
         el.appendChild(renderer.domElement);
 
         scene = new THREE.Scene();
-        scene.background = new THREE.Color(previewSceneColor);
         camera = new THREE.PerspectiveCamera(55, w / h, 0.01, 1000000);
         camera.position.set(10, 10, 10);
 
@@ -280,12 +279,27 @@ export function initPreview(ctx = {}) {
             camera,
             controls,
             renderer,
-            color: getComputedStyle(document.body).getPropertyValue("--grid-color").trim() || "#617d9b",
             visible: true,
             plane: "XZ",
             offset: -0.01,
         });
         gridHelper = adaptiveGrid?.mesh || null;
+        const applyColors = () => {
+            const colors = readPreviewColors(document.body.dataset.theme);
+            const style = getComputedStyle(document.body);
+            const background = colors.background || style.getPropertyValue("--wb-preview-scene").trim() || "#0b1017";
+            scene.background = new THREE.Color(background);
+            renderer.setClearColor(background, 1);
+            adaptiveGrid?.setColor(colors.grid || style.getPropertyValue("--grid-color").trim() || "#617d9b");
+        };
+        applyColors();
+        const observeTheme = new MutationObserver(applyColors);
+        observeTheme.observe(document.body, { attributes: true, attributeFilter: ["data-theme"] });
+        const stopWatching = onPreviewColorsChange(applyColors);
+        window.addEventListener("pagehide", () => {
+            observeTheme.disconnect();
+            stopWatching();
+        }, { once: true });
 
         axesHelper = new THREE.AxesHelper(64);
         scene.add(axesHelper);
@@ -1150,16 +1164,28 @@ export function initPreview(ctx = {}) {
             const pp = (card && card.particle) ? card.particle : {};
             const minC = Math.max(0, evalNumberFast(pp.countMin, 0, 0, 0, 0, 0, tick, vars, true));
             const maxC = Math.max(minC, evalNumberFast(pp.countMax, minC, 0, 0, 0, 0, tick, vars, true));
-            const cnt = randInt(minC, maxC);
-            const spawnCtx = {};
-            if (String(card?.emitter?.type || "") === "points_builder") {
-                // Re-evaluate builder output per emission event, so non-deterministic
-                // builder nodes preserve runtime randomness in preview.
-                spawnCtx.builderPoints = getEmitterBuilderPoints(card);
+            const requested = maxC > minC ? randInt(minC, maxC - 1) : minC;
+            const count = Math.min(requested, MAX_POINTS - sim.particles.length);
+            if (count <= 0) return;
+            const emitter = card?.emitter;
+            let source = null;
+            let sampleWithReplacement = false;
+            if (emitter?.type === "points_builder") {
+                source = getEmitterBuilderPoints(card);
+                sampleWithReplacement = true;
+            } else if (emitter?.type === "box" && Number(emitter.box?.density ?? 0) === 0) {
+                const box = emitter.box;
+                const shape = box?.surface ? getCubeSurfaceLocations : getCubeSolidLocations;
+                source = shape(evalNumberExpr(box?.x, 2), evalNumberExpr(box?.y, 1), evalNumberExpr(box?.z, 2), count);
+            } else if (emitter?.type === "sphere" || emitter?.type === "sphere_surface") {
+                source = emitter.type === "sphere"
+                    ? getBallSolidLocations(evalNumberExpr(emitter.sphere?.r, 1), count)
+                    : getBallSurfaceLocations(evalNumberExpr(emitter.sphereSurface?.r, 1), count);
             }
-            for (let i = 0; i < cnt; i++) {
-                if (sim.particles.length >= MAX_POINTS) break;
-                sim.particles.push(makeParticle(card, spawnCtx));
+            if (source?.length === 0) return;
+            for (let i = 0; i < count; i++) {
+                const point = source?.[sampleWithReplacement ? randInt(0, source.length - 1) : i];
+                sim.particles.push(makeParticle(card, { point, index: i, count }));
             }
         };
 
@@ -1334,17 +1360,12 @@ export function initPreview(ctx = {}) {
 
     function sampleEmitterPosition(card, spawnCtx = null, emitterPos = null) {
         const e = (card && card.emitter) ? card.emitter : {};
-        const pp = (card && card.particle) ? card.particle : {};
         const t = e.type || "point";
         const off = (emitterPos && emitterPos.isVector3)
             ? emitterPos.clone()
             : getEmitterCommandOrigin(card);
-        if (t === "points_builder") {
-            const source = Array.isArray(spawnCtx?.builderPoints)
-                ? spawnCtx.builderPoints
-                : getEmitterBuilderPoints(card);
-            if (!source.length) return off.clone();
-            const p = source[randInt(0, source.length - 1)] || { x: 0, y: 0, z: 0 };
+        if (spawnCtx?.point) {
+            const p = spawnCtx.point;
             return new THREE.Vector3(
                 Number.isFinite(Number(p.x)) ? Number(p.x) : 0,
                 Number.isFinite(Number(p.y)) ? Number(p.y) : 0,
@@ -1381,35 +1402,6 @@ export function initPreview(ctx = {}) {
             return new THREE.Vector3(x, y, z).add(off);
         }
 
-        if (t === "sphere") {
-            const r = evalNumberExpr(e.sphere?.r, 1, {}, { min: 0.001 });
-            const u = Math.random();
-            const v = Math.random();
-            const theta = 2 * Math.PI * u;
-            const phi = Math.acos(2 * v - 1);
-            const dir = new THREE.Vector3(
-                Math.sin(phi) * Math.cos(theta),
-                Math.cos(phi),
-                Math.sin(phi) * Math.sin(theta)
-            );
-            const rr = r * Math.cbrt(Math.random());
-            return dir.multiplyScalar(rr).add(off);
-        }
-
-        if (t === "sphere_surface") {
-            const r = evalNumberExpr(e.sphereSurface?.r, 1, {}, { min: 0.001 });
-            const u = Math.random();
-            const v = Math.random();
-            const theta = 2 * Math.PI * u;
-            const phi = Math.acos(2 * v - 1);
-            const dir = new THREE.Vector3(
-                Math.sin(phi) * Math.cos(theta),
-                Math.cos(phi),
-                Math.sin(phi) * Math.sin(theta)
-            );
-            return dir.multiplyScalar(r).add(off);
-        }
-
         if (t === "line") {
             const d = e.line?.dir || {x: 1, y: 0, z: 0};
             const dir = new THREE.Vector3(
@@ -1417,12 +1409,9 @@ export function initPreview(ctx = {}) {
                 evalNumberExpr(d.y, 0),
                 evalNumberExpr(d.z, 0)
             );
-            const step = evalNumberExpr(e.line?.step, 0.25, {}, { min: 0.0001 });
-            const count = Math.max(1, evalIntExpr(pp.countMax, 1));
-            if (dir.lengthSq() < 1e-8) dir.set(1, 0, 0);
+            const step = evalNumberExpr(e.line?.step, 0.2);
             dir.normalize();
-            const idx = randInt(0, Math.max(0, count - 1));
-            return dir.multiplyScalar(step * idx).add(off);
+            return dir.multiplyScalar(step * spawnCtx.index).add(off);
         }
 
         if (t === "circle") {
@@ -1457,8 +1446,7 @@ export function initPreview(ctx = {}) {
 
         if (t === "spiral") {
             const s = e.spiral || {};
-            const count = Math.max(2, evalIntExpr(pp.countMax, 2, {}, { min: 2 }));
-            const idx = randInt(0, count - 1);
+            const { count, index: idx } = spawnCtx;
             const process = idx / Math.max(1, count - 1);
             const rBias = Math.pow(process, evalNumberExpr(s.rBias, 1.0, {}, { min: 0.01 }));
             const hBias = Math.pow(process, evalNumberExpr(s.hBias, 1.0, {}, { min: 0.01 }));

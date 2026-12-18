@@ -1,7 +1,22 @@
 let currentRandom = null;
+let randomUsage = null;
 
 export function previewRandom() {
+  if (randomUsage) randomUsage.used = true;
   return currentRandom ? currentRandom() : Math.random();
+}
+
+export function trackPreviewRandom(action) {
+  const previous = randomUsage;
+  const usage = { used: false };
+  randomUsage = usage;
+  try {
+    const value = action();
+    return { value, usedRandom: usage.used };
+  } finally {
+    randomUsage = previous;
+    if (previous && usage.used) previous.used = true;
+  }
 }
 
 export const previewMath = Object.create(Math);

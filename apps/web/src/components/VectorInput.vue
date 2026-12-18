@@ -1,5 +1,5 @@
 <template>
-  <div class="vector-input" :class="{ 'vector-input--color': colorMode }">
+  <div class="vector-input" :class="{ 'vector-input--color': colorMode, 'vector-input--inline': inline }">
     <div v-if="colorMode" class="vector-input__color-main">
       <input
         class="vector-input__picker input"
@@ -59,6 +59,7 @@ const props = defineProps({
   modelValue: { type: [String, Object, Array] as PropType<VectorValue>, default: '' },
   type: { type: String, default: 'Vec3' },
   labels: { type: Array as PropType<string[]>, default: () => ['X', 'Y', 'Z'] },
+  inline: { type: Boolean, default: false },
   colorMode: { type: Boolean, default: false },
   step: { type: [String, Number], default: 0.01 },
   min: { type: [String, Number], default: undefined },
@@ -194,6 +195,17 @@ function normalizeColorHex(value: string): string {
   display: grid;
   gap: 4px;
   min-width: 0;
+}
+
+.vector-input--inline .vector-input__cell {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+}
+
+@container (max-width: 180px) {
+  .vector-input--inline .vector-input__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @container (max-width: 300px) {

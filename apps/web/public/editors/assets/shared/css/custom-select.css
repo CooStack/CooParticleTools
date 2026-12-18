@@ -1,24 +1,9 @@
 /*
  * The custom dropdown's appearance.
  *
- * Pairs with shared/js/custom-select.js. Kept in its own file, and NOT inside
- * glass-theme.css, because the control has to look right under the flat themes
- * too — glass-theme.css is only loaded for, and only scoped to, [data-theme^=glass-].
- *
- * Everything here is expressed through the tokens both theme families define
- * (--panel/--line/--text/--accent/...), so the flat and glass themes each get a
- * dropdown that matches the rest of their own chrome with no per-theme copy.
- * glass-theme.css then adds the lens rim on top.
+ * Pairs with the shared custom-select runtime. The control consumes the
+ * same field and flyout tokens as the surrounding theme.
  */
-
-[data-theme="light-1"] {
-    --input-bg: #ffffff;
-    --input-bg-focus: #ffffff;
-    --btn-bg: var(--card, #ffffff);
-    --btn-bg-hover: var(--panel2, #edf2f7);
-    --card2: #edf2f7;
-    color-scheme: light;
-}
 
 .cp-select {
     position: relative;
@@ -61,11 +46,9 @@ select.cp-select-native {
     min-width: 0;
     min-height: 32px;
     padding: 0 10px;
-    border: 1px solid var(--line2, rgba(255, 255, 255, 0.24));
+    border: 1px solid var(--control-border, var(--line2, #657083));
     border-radius: var(--radius3, 9px);
-    /* Opaque: a translucent field lets whatever is painted behind it — including
-     * the pointer light — show through the text. */
-    background: var(--input-bg, #141922);
+    background: var(--input-bg, var(--solid, #141922));
     color: var(--text, #e8eef7);
     font: inherit;
     font-size: 12px;
@@ -74,19 +57,23 @@ select.cp-select-native {
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
-.cp-select-trigger:hover {
-    border-color: color-mix(in srgb, var(--accent) 55%, var(--line2, transparent));
+.cp-select-trigger:not(:disabled):is(:hover, [aria-expanded="true"]) {
+    border-color: var(--focus-color, var(--accent, Highlight));
 }
 
 .cp-select-trigger:focus-visible {
-    outline: none;
-    border-color: color-mix(in srgb, var(--accent) 62%, transparent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
+    outline: 2px solid var(--focus-color, var(--accent, Highlight));
+    outline-offset: 2px;
 }
 
 .cp-select-trigger:disabled {
-    cursor: default;
-    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+/* Dim only the ink, not the whole control or the surface behind it. */
+.cp-select-trigger:disabled .cp-select-value,
+.cp-select-trigger:disabled .cp-select-caret {
+    color: var(--muted, #a6b5c7);
 }
 
 .cp-select-value {
@@ -107,15 +94,12 @@ select.cp-select-native {
     border-right: 1.5px solid currentColor;
     border-bottom: 1.5px solid currentColor;
     transform: rotate(45deg);
-    opacity: 0.62;
-    transition: transform 0.16s ease, opacity 0.16s ease;
 }
 
 .cp-select-open .cp-select-caret {
     /* Point up while the panel is open, and sit on its own baseline. */
     margin-bottom: -3px;
     transform: rotate(225deg);
-    opacity: 0.9;
 }
 
 /*
@@ -139,33 +123,10 @@ select.cp-select-native {
         0 18px 44px rgba(0, 0, 0, 0.42);
     overflow-y: auto;
     overscroll-behavior: contain;
-    opacity: 0;
-    visibility: hidden;
-    transform: translateY(-4px) scale(0.98);
-    transform-origin: top center;
-    transition: opacity 160ms ease, transform 160ms ease, visibility 160ms ease;
 }
 
 .cp-select-panel[hidden] {
     display: none;
-}
-
-.cp-select-panel[data-state="open"] {
-    opacity: 1;
-    visibility: visible;
-    transform: translateY(0) scale(1);
-}
-
-.cp-select-panel[data-state="closed"] {
-    opacity: 0;
-    visibility: hidden;
-    transform: translateY(-4px) scale(0.98);
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .cp-select-panel {
-        transition: none;
-    }
 }
 
 .cp-select-group {
@@ -197,92 +158,91 @@ select.cp-select-native {
  * disagree — the row under the cursor and the row the keyboard is on both look
  * current, and Enter picks the one that is not under the pointer.
  */
-.cp-select-option.active {
-    background: color-mix(in srgb, var(--accent) 22%, transparent);
-}
-
 .cp-select-option.selected {
-    color: var(--accent);
+    color: var(--accent-text, var(--text, #e8eef7));
     font-weight: 600;
 }
 
-.cp-select-option.selected.active {
-    color: var(--accent-ink, #10141a);
-    background: var(--accent);
+/* A check distinguishes the current value from the row reached with the arrows. */
+.cp-select-option.selected::after {
+    content: "";
+    display: inline-block;
+    flex: 0 0 auto;
+    width: 9px;
+    height: 5px;
+    margin-inline-start: 8px;
+    border: solid currentColor;
+    border-width: 0 0 2px 2px;
+    transform: rotate(-45deg);
 }
 
-.cp-select-option.disabled {
-    color: var(--muted2, rgba(154, 167, 182, 0.5));
-    cursor: default;
+.cp-select-option.active:not(.disabled) {
+    color: var(--text, #e8eef7);
+    background: var(--selection-fill, color-mix(in srgb, var(--accent, Highlight) 18%, transparent));
+    box-shadow: inset 3px 0 var(--focus-color, var(--accent, Highlight));
 }
 
-.cp-select-option.disabled.active {
-    background: transparent;
+.cp-select-panel .cp-select-option.disabled {
+    color: var(--muted, #a6b5c7);
+    cursor: not-allowed;
 }
 
-/* ---------------------------------------------------------------- glass skin */
-/*
- * Under the glass themes the trigger and the panel pick up the same lens rim as
- * the rest of the material. The fill stays opaque — see the note on
- * --glass-field-bg — but the panel may blur what is behind it, because there is
- * only ever one panel open at a time.
- */
-[data-theme^="glass-"] .cp-select-trigger {
-    border: 1px solid transparent;
-    background-image:
-        linear-gradient(var(--glass-field-bg), var(--glass-field-bg)),
-        linear-gradient(148deg, var(--glass-rim-lo) 0%, var(--glass-rim-mid) 100%);
-    background-color: transparent;
-    background-origin: padding-box, border-box;
-    background-clip: padding-box, border-box;
-    background-repeat: no-repeat;
-    color: var(--glass-text);
-    box-shadow: inset 0 1px 2px rgba(2, 5, 12, 0.12);
+/* Acrylic flyout rows share their active state between pointer and keyboard. */
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) .cp-select-panel {
+    padding: var(--space-2);
+    border: 1px solid var(--control-border, var(--glass-flyout-border));
+    border-radius: var(--radius);
+    background: var(--glass-flyout);
+    backdrop-filter: var(--glass-flyout-blur);
+    box-shadow: var(--glass-shadow-modal);
 }
 
-[data-theme^="glass-"] .cp-select-trigger:hover {
-    background-image:
-        linear-gradient(var(--glass-field-bg), var(--glass-field-bg)),
-        linear-gradient(148deg,
-            color-mix(in srgb, var(--accent) 46%, var(--glass-rim-mid)) 0%,
-            color-mix(in srgb, var(--accent) 24%, transparent) 100%);
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) .cp-select-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 36px;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-menu-item);
 }
 
-[data-theme^="glass-"] .cp-select-trigger:focus-visible {
-    background-image:
-        linear-gradient(var(--glass-field-bg), var(--glass-field-bg)),
-        linear-gradient(148deg,
-            color-mix(in srgb, var(--accent) 70%, transparent) 0%,
-            color-mix(in srgb, var(--accent) 40%, transparent) 100%);
+@media (forced-colors: active) {
+    .cp-select-panel .cp-select-option.active:not(.disabled) {
+        outline: 1px solid Highlight;
+        outline-offset: -1px;
+    }
 }
 
-[data-theme^="glass-"] .cp-select-panel {
-    border: 1px solid transparent;
-    background-image:
-        linear-gradient(157deg, var(--glass-sheen-2) 0%, transparent 46%),
-        linear-gradient(var(--glass-fill-3), var(--glass-fill-3)),
-        linear-gradient(148deg,
-            var(--glass-rim-hi) 0%,
-            var(--glass-rim-lo) 26%,
-            var(--glass-rim-lo) 60%,
-            var(--glass-rim-mid) 100%);
-    background-color: transparent;
-    background-origin: padding-box, padding-box, border-box;
-    background-clip: padding-box, padding-box, border-box;
-    background-repeat: no-repeat;
-    backdrop-filter: var(--glass-blur);
-    -webkit-backdrop-filter: var(--glass-blur);
-    box-shadow:
-        inset 0 1px 0 0 var(--glass-inner-hi),
-        var(--glass-shadow-modal);
-}
+/* Only the painted field owns the inset; wrappers must stay flush with it. */
+:is(
+    .generator-page .emitter-inspector-stack,
+    body[data-editor-document="generator"] .panel,
+    body[data-editor-document="composition"] .composition-workstation,
+    body:is([data-editor-document="pointsbuilder"], [data-editor-document="compositionPointsbuilder"]) .layout,
+    .animation-editor aside[data-animation-panel]
+) {
+    & :is(.cp-number, .numeric-input, .cp-select, .cp-select-value) {
+        min-width: 0;
+        padding: 0;
+        border: 0;
+    }
 
-[data-theme^="glass-"] .cp-select-group {
-    color: var(--glass-muted);
-}
+    & :is(input.input, input[type="text"], input.cp-number-native, button.cp-select-trigger):not(:where([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"], .curve-range-input *)) {
+        box-sizing: border-box;
+        min-width: 0;
+        height: var(--editor-field-height, 34px);
+        min-height: var(--editor-field-height, 34px);
+        padding: 0 var(--editor-field-inset, 10px);
+        border-width: 1px;
+        border-style: solid;
+        border-radius: var(--radius3, 9px);
+        text-indent: 0;
+    }
 
-[data-theme^="glass-"] .cp-select-option {
-    color: var(--glass-text);
+    & :is(.numeric-input, .cp-number) > input.input {
+        padding-right: 27px;
+        font-variant-numeric: tabular-nums;
+    }
 }
 
 /* ---------------------------------------------------------------- numbers */
@@ -314,9 +274,9 @@ select.cp-select-native {
     grid-template-rows: 1fr 1fr;
     width: 24px;
     overflow: hidden;
-    border-left: 1px solid var(--line, rgba(255, 255, 255, 0.1));
+    border-left: 1px solid var(--control-border, var(--line2, #657083));
     border-radius: 0 var(--radius3, 10px) var(--radius3, 10px) 0;
-    color: var(--muted, #808b99);
+    color: var(--text, #ecf0f5);
     cursor: ns-resize;
     touch-action: none;
     user-select: none;
@@ -326,7 +286,7 @@ select.cp-select-native {
     display: grid;
     place-items: center;
     min-height: 0;
-    background: color-mix(in srgb, var(--card2, #181f26) 82%, transparent);
+    background: var(--panel2, var(--card2, #181f26));
     transition: background var(--speed, 140ms) ease, color var(--speed, 140ms) ease;
 }
 
@@ -334,17 +294,17 @@ select.cp-select-native {
     border-top: 1px solid var(--line, rgba(255, 255, 255, 0.08));
 }
 
-.cp-number-stepper:hover:not(.cp-number-stepper--disabled) {
-    color: var(--text, #ecf0f5);
-}
-
 .cp-number-stepper:hover:not(.cp-number-stepper--disabled) .cp-number-step {
-    background: color-mix(in srgb, var(--accent, #8fa7b8) 14%, var(--card2, #181f26));
+    background: var(--selection-fill, color-mix(in srgb, var(--accent, #8fa7b8) 14%, var(--panel2, #181f26)));
 }
 
 .cp-number-stepper--disabled {
     cursor: default;
-    opacity: 0.4;
+    color: var(--muted, #a6b5c7);
+}
+
+.cp-number-stepper--disabled .cp-number-step {
+    background: var(--input-bg, var(--panel2, #181f26));
 }
 
 .cp-number-step svg {
@@ -355,8 +315,4 @@ select.cp-select-native {
     stroke-width: 1.5;
     stroke-linecap: round;
     stroke-linejoin: round;
-}
-
-[data-theme^="glass-"] .cp-number-step {
-    background: color-mix(in srgb, var(--glass-fill-3, #17202b) 78%, transparent);
 }
