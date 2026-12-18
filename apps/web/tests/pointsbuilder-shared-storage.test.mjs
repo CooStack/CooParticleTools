@@ -170,7 +170,7 @@ test('embedded PointsBuilder contexts use the program-wide storage key set', asy
   assert.match(pointsBuilderMain, /if \(normalized\) delete normalized\.presets/);
   assert.match(pointsBuilderMain, /const sharedPresets = hasSharedPresetList \? loadPresetList\(\) : \[\];/);
   assert.match(pointsBuilderMain, /presetList = dedupePresetList\(\[\.\.\.sharedPresets, \.\.\.legacyStatePresets\]\)/);
-  assert.match(pointsBuilderMain, /if \(hadLegacyStatePresets && legacyPresetMigrationComplete\) saveAutoState\(state\)/);
+  assert.match(pointsBuilderMain, /if \(!displaySession && hadLegacyStatePresets && legacyPresetMigrationComplete\) saveAutoState\(state\)/);
   assert.doesNotMatch(pointsBuilderMain, /state\.presets\s*=/);
   // Both entries resolve the same TypeScript module; Vite fingerprints it once.
   const mainImport = (source) => source.match(/import\s*(?:\(\s*)?["'](\.\/main\.ts)["']/)?.[1];

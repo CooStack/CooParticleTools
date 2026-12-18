@@ -43,16 +43,24 @@ try {
   assert.equal(await resource.inputValue(),'minecraft:diamond_sword');
   await click('共享配置');
   const editor = () => page.frameLocator('iframe[title="排列 PointsBuilder"]');
-  async function changeCount(value) {
+  async function changeCount(value, exit = '应用并返回', expected) {
     await click('编辑点集');
     await page.locator('iframe[title="排列 PointsBuilder"]').waitFor();
     await editor().locator('.card[data-id]').first().click();
     const field = editor().locator('#paramEditorHost .row').filter({ hasText: /count|点数|数量/ }).first().locator('input').first();
+    if (expected !== undefined) assert.equal(Number(await field.inputValue()), expected);
     await fill(field,value);
-    await click('应用并返回');
+    await page.getByRole('dialog',{name:'排列 PointsBuilder 编辑器'}).getByRole('button',{name:exit,exact:true}).click();
     await page.getByRole('dialog',{name:'排列 PointsBuilder 编辑器'}).waitFor({state:'hidden'});
   }
-  await changeCount(4);
+  await changeCount(7, '取消', 24);
+  await changeCount(12, '保留草稿并返回', 24);
+  assert.equal(await page.locator('.members button').count(),24);
+  await changeCount(4, '应用并返回', 12);
+  assert.equal(await page.locator('.members button').count(),4);
+  await click('撤销');
+  assert.equal(await page.locator('.members button').count(),24);
+  await click('重做');
   assert.equal(await page.locator('.members button').count(),4);
   await changeCount(24);
   await member(5).click();
