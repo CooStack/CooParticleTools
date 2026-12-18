@@ -21,7 +21,12 @@ try {
     await input.press('Tab');
   }
   await page.goto(`http://127.0.0.1:${server.httpServer.address().port}/display`);
-  await click('＋ 物品');
+  const objects = page.locator('.display-tree-pick[data-id]:not([data-id*="#"])');
+  async function add(kind) {
+    await click('添加到场景根');
+    await page.getByRole('menuitem',{name:`添加${kind}`,exact:true}).click();
+  }
+  await add('物品');
   const viewport = page.locator('[data-display-panel=preview] canvas');
   const box = await viewport.boundingBox();
   const cx = box.x + box.width / 2, cy = box.y + box.height / 2;
@@ -88,12 +93,12 @@ try {
   await page.getByText('首个 0 · 末个 46 → 56 tick').waitFor();
   await click('布局');
   assert.equal(Number(await y.inputValue()),0);
-  await click('＋ 挂点');
+  await add('挂点');
   await click('撤销');
-  assert.equal(await page.locator('.display-node').count(),1);
+  assert.equal(await objects.count(),1);
   await click('重做');
-  assert.equal(await page.locator('.display-node').count(),2);
-  await page.locator('.display-node').first().click();
+  assert.equal(await objects.count(),2);
+  await objects.first().click();
   await page.evaluate(() => new Promise(resolve => window.dispatchEvent(new CustomEvent('coo-project-close-request',{detail:{respondWith:p=>p.then(resolve)}}))));
   await page.reload();
   await member(5).click();
@@ -102,8 +107,8 @@ try {
   await page.setViewportSize({width:560,height:780});
   await page.waitForFunction(()=>document.querySelector('[data-display-panel=preview] canvas')?.clientWidth > 480);
   await page.locator('.dv-tab').filter({hasText:'场景'}).click();
-  await click('＋ 组');
-  assert.equal(await page.locator('.display-node').count(),3);
+  await add('组');
+  assert.equal(await objects.count(),3);
   await page.setViewportSize({width:1440,height:940});
   await page.locator('[data-display-panel=inspector]').waitFor();
   assert.deepEqual(errors,[]);

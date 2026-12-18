@@ -3,9 +3,12 @@ import { ref, computed, nextTick, onBeforeUnmount, shallowRef, watch, watchEffec
 import type { DockviewApi, Direction } from 'dockview-core';
 import { DockingWorkspace } from '../../modules/workspace/docking-workspace';
 import { formatGeneratorVectorValue, parseGeneratorVectorValue } from '../../modules/generator/parameter-values';
-import { actionDuration, arrayPoints, copySubtree, createAction, createArray, createNode, detachMember,
-  evaluateScene, removeNode, reparentNode, type DisplayNode, type DisplayTrack, type NodeKind,
+import { actionDuration, arrayPoints, createAction, createArray, createNode, detachMember,
+  evaluateScene, type DisplayProject, type DisplayTrack, type NodeKind,
   type Property, type Properties, type Vec3, type EvaluatedNode } from '../../modules/display/scene';
+import { buildDisplayTree, canEditDisplayMember, displayAffectedCount, displayKinds as kinds, displaySourceId,
+  duplicateDisplayNodes, groupDisplayNodes, isDisplayMember, memberNumber, moveDisplayNodes, removeDisplayNodes,
+  selectedDisplayRoots, type DisplayPlacement } from '../../modules/display/tree';
 import { mountViewport, type TransformMode } from '../../modules/display/viewport';
 import MinecraftResourceBrowser from '../../modules/minecraft/MinecraftResourceBrowser.vue';
 import { getMinecraftSource, minecraftResourceDragType, minecraftSourceChanged, resourceLocation,
@@ -17,6 +20,7 @@ import CollapsibleCard from '../CollapsibleCard.vue';
 import DisplayArrayEditor from './DisplayArrayEditor.vue';
 import DisplayPointsEditor from './DisplayPointsEditor.vue';
 import { arrayReferences, validatedArrayPoints, type ArrayBuilder } from '../../modules/display/array-edit';
+import DisplaySceneTree from './DisplaySceneTree.vue';
 import DisplayTimeline from './DisplayTimeline.vue';
 import { useDisplayProject } from './useDisplayProject';
 import './display.css';
@@ -27,7 +31,6 @@ const { project, root, ready, error, notice, dragging, command, cancel, step, un
   active: () => !!pointsTarget.value,
   flush: () => pointsEditor.value?.flushDraft() ?? Promise.resolve(true)
 });
-const kinds = { group: '组', anchor: '挂点', item: '物品', block: '方块' };
 const labels = { position: '位置', rotation: '旋转', scale: '缩放', pivot: '轴心', modelRotation: '模型修正', resource: '资源', visible: '可见', state: '方块状态' };
 const modes = ['position', 'rotation', 'scale', 'pivot'] as const;
 const vectors = [...modes, 'modelRotation'] as const;
@@ -39,8 +42,9 @@ const camera = ref<Vec3>();
 const renderError = ref('');
 const selection = ref<string[]>([]);
 const activeId = computed(() => selection.value.at(-1) || '');
-const sourceId = computed(() => activeId.value.split('#')[0]);
+const sourceId = computed(() => displaySourceId(activeId.value));
 const node = computed(() => project.value.nodes.find(n => n.id === sourceId.value));
+const isMember = computed(() => isDisplayMember(activeId.value));
 const mode = ref<TransformMode>('position');
 const local = ref(true);
 const actionId = ref('');
@@ -50,38 +54,68 @@ const playing = ref(false);
 const autoKey = ref(true);
 const variable = ref('');
 const expressionProperty = ref<typeof vectors[number]>('position');
-const axes = ['x', 'y', 'z'] as const;
-const members = computed(() => selection.value.filter(id => id.startsWith(`${sourceId.value}#`)).map(id => Number(id.split('#').at(-1))));
-const member = computed(() => node.value?.array && activeId.value.includes('#') ? members.value.at(-1) ?? null : null);
-const override = computed(() => member.value === null ? undefined : node.value?.array?.overrides[member.value]);
 const references = computed(() => node.value?.array ? arrayReferences(project.value, node.value) : { tracks: [], targets: [] });
-const tree = computed(() => {
-  const rows: { node: DisplayNode; depth: number }[] = [];
-  function visit(parent: string | null, depth: number) {
-    for (const child of project.value.nodes.filter(n => n.parentId === parent)) {
-      rows.push({ node: child, depth });
-      visit(child.id, depth + 1);
-    }
-  }
-  visit(null, 0);
-  return rows;
+const drawable = computed(() => node.value?.kind === 'item' || node.value?.kind === 'block');
+const editableVectors = computed(() => drawable.value ? vectors : modes);
+const discreteKeys = computed<Property[]>(() => {
+  if (node.value?.kind === 'block') return ['visible', 'resource', 'state'];
+  return drawable.value ? ['visible', 'resource'] : ['visible'];
 });
+watch(drawable, enabled => {
+  if (!enabled && expressionProperty.value === 'modelRotation') expressionProperty.value = 'position';
+});
+const axes = ['x', 'y', 'z'] as const;
+const members = computed(() => node.value ? selection.value
+  .filter(id => displaySourceId(id) === sourceId.value && canEditDisplayMember(node.value!, id))
+  .map(id => Number(id.split('#')[1])) : []);
+const member = computed(() => isMember.value ? members.value.at(-1) ?? null : null);
+const override = computed(() => member.value === null ? undefined : node.value?.array?.overrides[member.value]);
 const frame = computed(() => {
   try {
     const end = action.value ? actionDuration(project.value, action.value) : 0;
     const args = [tick.value, action.value?.id, { camera: camera.value }] as const;
-    const nodes = evaluateScene(project.value, ...args);
-    let current = nodes.find(n => n.id === activeId.value);
-    if (!current && node.value) {
-      const base = { ...project.value, nodes: project.value.nodes.map(n => ({ ...n, array: undefined })) };
-      current = evaluateScene(base, ...args).find(n => n.id === sourceId.value);
-    }
-    return { nodes, current, end, message: '' };
+    return { nodes: evaluateScene(project.value, ...args), end, message: '' };
   } catch (reason) {
-    return { nodes: [], current: undefined, end: action.value?.duration || 0, message: String(reason) };
+    return { nodes: [], end: action.value?.duration || 0, message: String(reason) };
   }
 });
-const problem = computed(() => error.value || frame.value.message || renderError.value);
+const current = computed(() => {
+  const instance = frame.value.nodes.find(node => node.id === activeId.value);
+  if (instance || !node.value || isMember.value) return { instance, message: '' };
+  try {
+    const base = { ...project.value, nodes: project.value.nodes.map(node => ({ ...node, array: undefined })) };
+    return { instance: evaluateScene(base, tick.value, action.value?.id, { camera: camera.value })
+      .find(node => node.id === sourceId.value), message: '' };
+  } catch (reason) {
+    // A shared node may still have a valid concrete-member aiming target in the real scene.
+    return frame.value.message ? { instance: undefined, message: String(reason) } : { instance: undefined, message: '' };
+  }
+});
+const problem = computed(() => error.value || frame.value.message || current.value.message || renderError.value);
+const layout = computed(() => {
+  try { return { nodes: evaluateScene(project.value, 0), available: true }; }
+  catch { return { nodes: [], available: false }; }
+});
+const tree = computed(() => buildDisplayTree(project.value.nodes, layout.value.nodes));
+const visibleObjects = computed(() => frame.value.nodes.filter(node => node.visible && (node.kind === 'item' || node.kind === 'block')).length);
+const readOnlyMember = computed(() => !action.value && selection.value.some(id => {
+  if (!isDisplayMember(id)) return false;
+  const row = tree.value.rows.get(id);
+  return !row || !canEditDisplayMember(row.node, id);
+}));
+const resourceParent = computed(() => selection.value.length === 0 ? null
+  : selection.value.length === 1 && !isMember.value ? sourceId.value : undefined);
+watch(tree, (next, previous) => {
+  const valid = selection.value.filter(id => next.rows.has(id) || (!layout.value.available && next.rows.has(displaySourceId(id))));
+  if (valid.length === selection.value.length) return;
+  if (valid.length) {
+    selection.value = valid;
+    return;
+  }
+  let id = activeId.value;
+  while (id && !next.rows.has(id)) id = previous.rows.get(id)?.parent ?? '';
+  pick(id);
+});
 function withoutPoint(n: EvaluatedNode) {
   if (!n.array || n.index === null) return n;
   const point = arrayPoints(n.array)[n.index];
@@ -89,7 +123,7 @@ function withoutPoint(n: EvaluatedNode) {
   for (const axis of axes) position[axis] -= point[axis];
   return { ...n, position };
 }
-const shown = computed(() => frame.value.current ? withoutPoint(frame.value.current) : node.value);
+const shown = computed(() => current.value.instance ? withoutPoint(current.value.instance) : node.value);
 const catalog = shallowRef<MinecraftResource[]>([]);
 const block = computed(() => catalog.value.find(r => r.kind === 'block' && r.id === shown.value?.resource));
 async function readResources() {
@@ -143,13 +177,23 @@ function guard(fn: () => void) {
   error.value = '';
   try { fn(); } catch (reason) { error.value = String(reason); }
 }
-function add(kind: NodeKind, resource?: MinecraftSelection, position?: Vec3) {
-  const parent = node.value?.kind === 'group' && !position ? node.value.id : null;
+function add(kind: NodeKind, parent: string | null, resource?: MinecraftSelection, position?: Vec3) {
+  if (parent && !project.value.nodes.some(node => node.id === parent)) throw new Error('添加目标已不存在，请重新选择父级');
   const item = createNode(kind, resource?.id.split(':').at(-1) || `${kinds[kind]} ${project.value.nodes.length + 1}`, parent);
   if (resource) { item.resource = resource.id; item.state = resource.state ?? {}; }
   if (position) item.position = position;
   project.value.nodes.push(item);
   pick(item.id);
+}
+function selectResource(resource: MinecraftSelection) {
+  guard(() => {
+    if (replacing.value && node.value?.kind === resource.kind) {
+      replaceResource(resource);
+      return;
+    }
+    if (resourceParent.value === undefined) throw new Error('请选择一个共享节点或场景根，再添加资源');
+    add(resource.kind, resourceParent.value, resource);
+  });
 }
 function drop(e: DragEvent) {
   const data = e.dataTransfer?.getData(minecraftResourceDragType);
@@ -157,7 +201,7 @@ function drop(e: DragEvent) {
   guard(() => {
     const resource = JSON.parse(data);
     if (!['block','item'].includes(resource.kind) || typeof resource.id !== 'string') throw new Error('无效的资源');
-    add(resource.kind, resource, view?.ground(e));
+    add(resource.kind, null, resource, view?.ground(e));
   });
 }
 function enableArray() {
@@ -213,29 +257,47 @@ async function commitPoints(builder: ArrayBuilder) {
   });
   if (remaining.length !== previous.length) selection.value = remaining.length ? remaining : [id];
 }
-function selectedRoots() {
-  const ids = new Set(selection.value.map(id => id.split('#')[0]));
-  return project.value.nodes.filter(n => {
-    if (!ids.has(n.id)) return false;
-    let parent = n.parentId;
-    while (parent) {
-      if (ids.has(parent)) return false;
-      parent = project.value.nodes.find(p => p.id === parent)!.parentId;
-    }
-    return true;
+function mutateTree(operation: (draft: DisplayProject) => void) {
+  guard(() => {
+    const draft: DisplayProject = JSON.parse(JSON.stringify(project.value));
+    operation(draft);
+    if (JSON.stringify(draft) !== JSON.stringify(project.value)) project.value = draft;
   });
 }
-function duplicate() {
-  selection.value = selectedRoots().map(n => copySubtree(project.value, n.id).id);
+function moveTree(ids: string[], placement: DisplayPlacement) {
+  mutateTree(draft => moveDisplayNodes(draft, ids, placement));
 }
-function remove() {
-  const targets = selectedRoots();
-  if (!targets.length || !confirm(`删除 ${targets.map(n => n.name).join('、')} 和其子树、对应动作轨道？`)) return;
-  guard(() => {
-    const next = JSON.parse(JSON.stringify(project.value));
-    targets.forEach(n => removeNode(next, n.id));
-    project.value = next;
-    pick('');
+function renameTree(id: string, name: string) {
+  const target = project.value.nodes.find(node => node.id === id);
+  if (target && name.trim()) target.name = name.trim();
+}
+function applyTree(kind: 'group' | 'duplicate' | 'remove' | 'show' | 'hide', ids: string[]) {
+  if (!ids.length) return;
+  if (kind === 'remove' && !ids.some(isDisplayMember)) {
+    const targets = selectedDisplayRoots(project.value.nodes, ids);
+    const paths = targets.map(node => tree.value.rows.get(node.id)?.path ?? node.name);
+    const affected = layout.value.available ? `影响 ${displayAffectedCount(tree.value, ids)} 个展示物` : '展示物数量暂不可用';
+    if (!targets.length || !confirm(`删除以下节点及其下级、对应动作轨道？\n${paths.join('\n')}\n${affected}`)) return;
+  }
+  mutateTree(draft => {
+    if (kind === 'duplicate') selection.value = duplicateDisplayNodes(draft, ids);
+    else if (kind === 'group') pick(groupDisplayNodes(draft, ids));
+    else if (kind === 'remove') {
+      removeDisplayNodes(draft, ids);
+      const remaining = new Set(draft.nodes.map(node => node.id));
+      selection.value = selection.value.filter(id => remaining.has(displaySourceId(id)));
+    } else {
+      for (const id of ids) {
+        const node = draft.nodes.find(node => node.id === displaySourceId(id));
+        if (!node) throw new Error('选中的展示节点已不存在');
+        if (isDisplayMember(id)) {
+          if (!canEditDisplayMember(node, id)) throw new Error('此成员的布局由共享配置决定');
+          const index = Number(id.split('#')[1]);
+          const patch = node.array!.overrides[index] ??= {};
+          patch.visible = kind === 'show';
+        } else node.visible = kind === 'show';
+      }
+    }
   });
 }
 function restore(key?: Property) {
@@ -261,6 +323,10 @@ function keyAt(property: Property, id = activeId.value) {
   return trackOf(property, id)?.keys.find(k => k.tick === tick.value);
 }
 function edit(property: Property, value: Properties[Property], manual = false, ids = selection.value) {
+  if (readOnlyMember.value) {
+    error.value = '此成员的布局由共享配置决定。请选择共享配置，或在动作中编辑成员。';
+    return;
+  }
   if (playing.value) seek(tick.value);
   if (action.value && tick.value > action.value.duration) {
     error.value = '播放头已在错开预览区，请在单次动作时长内编辑';
@@ -349,7 +415,7 @@ let view: ReturnType<typeof mountViewport> | undefined;
 let dock: DockingWorkspace | undefined;
 const panels = { scene: '场景', resources: '资源', preview: '3D 视口', inspector: '属性', timeline: '动作时间线' };
 let compact = false;
-function layout(api: DockviewApi, el: HTMLElement) {
+function layoutPanels(api: DockviewApi, el: HTMLElement) {
   function addPanel(id: keyof typeof panels, referencePanel?: string, direction?: Direction, inactive = false) {
     api.addPanel({ id, component: id, title: panels[id], inactive, ...(referencePanel && { position: { referencePanel, direction } }) });
   }
@@ -371,7 +437,7 @@ function mountPanels() {
   if (dock && narrow === compact) return;
   compact = narrow;
   dock?.destroy();
-  dock = new DockingWorkspace({ root: rootEl, editor: compact ? 'display-compact' : 'display', source: rootEl.querySelector<HTMLElement>('.display-body'), defaultLayout: layout,
+  dock = new DockingWorkspace({ root: rootEl, editor: compact ? 'display-compact' : 'display', source: rootEl.querySelector<HTMLElement>('.display-body'), defaultLayout: layoutPanels,
     panels: Object.entries(panels).map(([id,title]) => ({id,title,selector:`[data-display-panel="${id}"]`})) });
 }
 const panelResize = new ResizeObserver(mountPanels);
@@ -393,20 +459,20 @@ watch(canvas, el => {
   });
 }, { flush: 'post' });
 watchEffect(() => {
-  if (canvas.value && view) view.sync(frame.value.nodes, tick.value, frame.value.current, mode.value, local.value, !playing.value);
+  if (canvas.value && view) view.sync(frame.value.nodes, tick.value, current.value.instance, mode.value, local.value, !playing.value);
 }, { flush: 'post' });
 function shortcut(e: KeyboardEvent) {
-  if (pointsTarget.value || e.isComposing || e.defaultPrevented || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable], [role=dialog], .cp-select')) return;
+  if (pointsTarget.value || e.isComposing || e.defaultPrevented || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable], [role=dialog], [role=menu], .cp-select')) return;
   const key = e.key.toLowerCase();
   if (e.ctrlKey || e.metaKey) {
     if (key === 'z' || key === 'y') step(e.shiftKey || key === 'y' ? 1 : -1);
-    else if (key === 'd') duplicate();
+    else if (key === 'd') applyTree('duplicate', selection.value);
     else if (key === 's') void command('save-project');
     else return;
   } else if (key === 'escape') {
     if (dragging.value) { cancel(); view?.cancel(); }
-    else pick(member.value !== null ? sourceId.value : node.value?.parentId || '');
-  } else if (key === 'delete' && member.value === null) remove();
+    else pick(isMember.value ? sourceId.value : node.value?.parentId || '');
+  } else if (key === 'delete') applyTree('remove', selection.value);
   else if (key === ' ' && !(e.target instanceof HTMLButtonElement)) play();
   else if (key === 'arrowleft' || key === 'arrowright') seek(tick.value + (key === 'arrowleft' ? -1 : 1));
   else if (key === 'f') view?.focus(frame.value.nodes.filter(n => selection.value.includes(n.id)));
@@ -434,19 +500,14 @@ onBeforeUnmount(() => { cancelAnimationFrame(clock); panelResize.disconnect(); d
     <div class="row display-alert" v-if="problem" role="alert">{{ problem }}<button v-if="error" @click="error = ''">关闭</button></div>
     <div v-if="ready" class="display-body">
       <aside data-display-panel="scene">
-        <div class="row"><button v-for="(title, kind) in kinds" :key="kind" @click="add(kind)">＋ {{ title }}</button></div>
-        <p v-if="!tree.length">添加方块或物品，或从资源面板拖入视口。</p>
-        <small v-else>{{ tree.length }} 个节点 · Shift 追加选择</small>
-        <button v-for="row in tree" :key="row.node.id" class="display-node" :title="row.node.name" :aria-pressed="selection.includes(row.node.id) || row.node.id === sourceId" :style="{paddingLeft:`${8+row.depth*14}px`}" @click="pick(row.node.id,$event.shiftKey)">
-          <small>{{ kinds[row.node.kind] }}</small><span>{{ row.node.name }}</span><small v-if="row.node.array">× {{ arrayPoints(row.node.array).length }}</small>
-        </button>
-        <div class="row" v-if="node && member === null">
-          <button @click="duplicate">复制</button><button @click="remove">删除</button><button @click="pick('')">取消选择</button>
-        </div>
+        <DisplaySceneTree :project="project" :tree="tree" :selection="selection" :evaluated="layout.available"
+          @select="selection = $event" @add="(kind, parent) => guard(() => add(kind, parent))"
+          @apply="applyTree" @move="moveTree" @rename="renameTree" />
       </aside>
       <aside data-display-panel="resources">
         <label v-if="node?.kind === 'item' || node?.kind === 'block'"><input type="checkbox" v-model="replacing" />替换当前{{ kinds[node.kind] }}</label>
-        <MinecraftResourceBrowser :workspace-root="root" :kind="replacing && (node?.kind === 'item' || node?.kind === 'block') ? node.kind : undefined" @select="replacing && node?.kind === $event.kind ? replaceResource($event) : add($event.kind,$event)" />
+        <small v-if="!replacing">{{ resourceParent === undefined ? '添加前请选择一个共享节点或场景根' : `添加到 ${tree.rows.get(resourceParent || '')?.path || '场景根'}` }}。拖入视口会添加到场景根。</small>
+        <MinecraftResourceBrowser :workspace-root="root" :kind="replacing && (node?.kind === 'item' || node?.kind === 'block') ? node.kind : undefined" @select="selectResource" />
       </aside>
       <section data-display-panel="preview" @dragover.prevent @drop.prevent="drop">
         <canvas ref="canvas" aria-label="展示实体视口" tabindex="0" />
@@ -455,7 +516,7 @@ onBeforeUnmount(() => { cancelAnimationFrame(clock); panelResize.disconnect(); d
           <button @click="local = !local">{{ local ? '局部轴' : '世界轴' }}</button>
           <button @click="view?.focus(frame.nodes)">全景</button>
         </div>
-        <small class="display-foot">{{ node?.name || '未选中' }}{{ member === null ? '' : ` · 第 ${member+1} 个` }} · {{ action?.name || '初始布局' }} · {{ frame.nodes.length }} 个对象</small>
+        <small class="display-foot">{{ node?.name || '未选中' }}{{ isMember ? ` · 第 ${memberNumber(activeId)} 个` : '' }} · {{ action?.name || '初始布局' }} · {{ visibleObjects }} 个可见展示物</small>
       </section>
       <aside data-display-panel="inspector" @pointerdown.capture="dragging = !!($event.target as Element).closest('.numeric-input__stepper')" @pointerup.capture="dragging = false" @pointercancel.capture="cancel">
         <CollapsibleCard v-if="!node" title="工程">
@@ -464,10 +525,10 @@ onBeforeUnmount(() => { cancelAnimationFrame(clock); panelResize.disconnect(); d
           <p>选择场景节点查看属性。移动 W · 旋转 E · 缩放 R · 聚焦 F</p>
         </CollapsibleCard>
         <template v-if="node && shown">
-          <CollapsibleCard :title="selection.length > 1 ? `已选 ${selection.length} 个 · 批量编辑` : member === null ? kinds[node.kind] : `单独修改 · 第 ${member+1} 个`">
-            <template v-if="member === null && selection.length === 1 && !action">
-              <label>名称<input aria-label="节点名称" class="input" v-model="node.name" /></label>
-              <label>父级<CustomSelect aria-label="父级" :model-value="node.parentId || ''" @update:model-value="guard(() => reparentNode(project, sourceId, $event || null))"><option value="">场景根</option><option v-for="n in project.nodes.filter(n => n !== node)" :key="n.id" :value="n.id">{{ n.name }}</option></CustomSelect></label>
+          <CollapsibleCard :title="selection.length > 1 ? `已选 ${selection.length} 个 · 批量编辑` : isMember ? `成员 · 第 ${memberNumber(activeId)} 个` : kinds[node.kind]">
+            <template v-if="!isMember && selection.length === 1 && !action">
+              <label>名称<input aria-label="节点名称" class="input" :value="node.name" @change="renameTree(node.id, ($event.target as HTMLInputElement).value)" /></label>
+              <small>父级 {{ tree.rows.get(node.parentId || '')?.path || '场景根' }}。在场景树中拖动或使用「移动到父级」。</small>
               <label>朝向<CustomSelect aria-label="朝向" v-model="node.facing"><option v-for="(label, key) in facing" :key="key" :value="key">{{ label }}</option></CustomSelect></label>
               <label v-if="node.facing === 'lookAt'">目标<CustomSelect v-model="node.targetId"><option value="">选择目标</option><option v-for="n in project.nodes.filter(n => n !== node)" :key="n.id" :value="n.id">{{ n.name }}</option></CustomSelect></label>
               <template v-if="node.kind === 'item'">
@@ -476,22 +537,23 @@ onBeforeUnmount(() => { cancelAnimationFrame(clock); panelResize.disconnect(); d
               </template>
               <button v-if="!node.array" @click="enableArray">创建排列</button>
             </template>
-            <label>可见<input type="checkbox" :checked="shown.visible" @change="edit('visible', !shown.visible)" /></label>
+            <small v-if="readOnlyMember">此成员的布局由共享配置决定。可在动作中编辑该成员。</small>
+            <label>可见<input type="checkbox" :disabled="readOnlyMember" :checked="shown.visible" @change="edit('visible', !shown.visible)" /></label>
             <template v-if="node.kind === 'block' || node.kind === 'item'">
-              <label>资源 ID<input class="input" aria-label="资源 ID" :value="shown.resource" @change="changeId(($event.target as HTMLInputElement).value.trim())" /></label>
+              <label>资源 ID<input class="input" aria-label="资源 ID" :disabled="readOnlyMember" :value="shown.resource" @change="changeId(($event.target as HTMLInputElement).value.trim())" /></label>
               <template v-if="node.kind === 'block'">
                 <label v-for="(options, name) in block?.properties" :key="name">{{ name }}
-                  <CustomSelect :model-value="shown.state[name] ?? options[0]" @update:model-value="edit('state',{ ...shown!.state,[name]: $event })">
+                  <CustomSelect :disabled="readOnlyMember" :model-value="shown.state[name] ?? options[0]" @update:model-value="edit('state',{ ...shown!.state,[name]: $event })">
                     <option v-for="value in options[1]" :key="value">{{ value }}</option>
                   </CustomSelect>
                 </label>
               </template>
             </template>
-            <div class="row" v-if="action"><button v-for="p in (['visible','resource','state'] as const)" :key="p" :disabled="p === 'state' && node.kind !== 'block' || p === 'resource' && !node.resource" @click="toggleKey(p)">{{ keyAt(p) ? '◆' : '◇' }} {{ labels[p] }}</button></div>
+            <div class="row" v-if="action"><button v-for="p in discreteKeys" :key="p" @click="toggleKey(p)">{{ keyAt(p) ? '◆' : '◇' }} {{ labels[p] }}</button></div>
             <div class="row" v-if="override && !action"><button v-for="(_, key) in override" :key="key" @click="restore(key)">恢复{{ labels[key] }}</button><button @click="restore()">全部恢复</button></div>
           </CollapsibleCard>
-          <CollapsibleCard title="变换">
-            <div v-for="key in vectors" :key="key" :data-field="key">
+          <CollapsibleCard v-if="!readOnlyMember" title="变换">
+            <div v-for="key in editableVectors" :key="key" :data-field="key">
               <div class="row"><span>{{ labels[key] }}</span><small v-if="trackOf(key)?.expressions">表达式</small><small v-else-if="trackOf(key)?.keys.length">关键帧</small>
                 <button v-if="action" :title="`${labels[key]}关键帧`" @click="toggleKey(key)">{{ keyAt(key) ? '◆' : '◇' }}</button>
               </div>
@@ -499,11 +561,11 @@ onBeforeUnmount(() => { cancelAnimationFrame(clock); panelResize.disconnect(); d
               <VectorInput v-else :model-value="formatGeneratorVectorValue('Vec3', shown[key])" :step="key === 'rotation' || key === 'modelRotation' ? 1 : .01" @update:model-value="edit(key,parseGeneratorVectorValue('Vec3',$event))" />
             </div>
           </CollapsibleCard>
-          <DisplayArrayEditor v-if="node.array" :key="node.id" :array="node.array" :workspace-root="root" :active="member"
+          <DisplayArrayEditor v-if="node.array && (!isMember || member !== null)" :key="node.id" :array="node.array" :workspace-root="root" :active="member"
             :indices="members" :duration="action?.duration ?? 0" :references="references" @edit="openPoints()" @import="openPoints"
             @pick="pickMember" @detach="guard(() => pick(detachMember(project,sourceId,$event).id))" @error="error = $event" />
           <CollapsibleCard v-if="action" title="表达式与变量">
-            <CustomSelect v-model="expressionProperty"><option v-for="key in vectors" :key="key" :value="key">{{ labels[key] }}</option></CustomSelect>
+            <CustomSelect v-model="expressionProperty"><option v-for="key in editableVectors" :key="key" :value="key">{{ labels[key] }}</option></CustomSelect>
             <small>支持 age、progress、index、count 和变量。留空恢复原值。</small>
             <label v-for="axis in axes" :key="axis">{{ axis.toUpperCase() }}<input class="input" :value="trackOf(expressionProperty)?.expressions?.[axis]" @change="updateExpression(axis, ($event.target as HTMLInputElement).value)" /></label>
             <label v-for="(_,key) in project.variables" :key="key">{{ key }}<NumericInput v-model="project.variables[key]" /></label>
