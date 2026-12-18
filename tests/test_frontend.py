@@ -119,6 +119,12 @@ class FrontendManagerTests(unittest.TestCase):
             target_file.write_text("old", encoding="utf-8")
             (target / "legacy" / "stale.js").write_text("stale", encoding="utf-8")
             (target / "legacy" / "conflict").write_text("old conflict", encoding="utf-8")
+            public_assets = web_root / "public" / "assets"
+            public_assets.mkdir()
+            (public_assets / "icon.svg").write_text("new icon", encoding="utf-8")
+            bundle = target / "assets" / "app-hash.js"
+            bundle.parent.mkdir()
+            bundle.write_text("built", encoding="utf-8")
 
             manager = FrontendManager(web_root, target, root / "runtime")
             manager.runtime_dir.mkdir()
@@ -130,6 +136,8 @@ class FrontendManagerTests(unittest.TestCase):
             self.assertEqual(result.source, "cache")
             self.assertEqual(target_file.read_text(encoding="utf-8"), "new")
             self.assertFalse((target / "legacy" / "stale.js").exists())
+            self.assertEqual(bundle.read_text(encoding="utf-8"), "built")
+            self.assertEqual((bundle.parent / "icon.svg").read_text(encoding="utf-8"), "new icon")
             self.assertEqual(
                 (target / "legacy" / "conflict" / "next.js").read_text(encoding="utf-8"),
                 "next",

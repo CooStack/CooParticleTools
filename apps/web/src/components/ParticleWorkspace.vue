@@ -314,7 +314,13 @@ async function run(operation, feedback = error) {
 }
 
 async function loadWorkspace() {
-  const result = unwrap(await shell.listParticleWorkspace());
+  const initialRoot = activeProject.value?.root;
+  let result = unwrap(await shell.listParticleWorkspace());
+  // Opening an associated file can change the active root while the previous catalog loads.
+  const currentRoot = activeProject.value?.root;
+  if (currentRoot && currentRoot !== initialRoot && currentRoot !== result?.root) {
+    result = unwrap(await shell.listParticleWorkspace());
+  }
   if (result) installWorkspace(result);
 }
 

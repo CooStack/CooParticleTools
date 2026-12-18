@@ -86,7 +86,8 @@ class FrontendManager:
             return
         protected = self._generated_editor_entries()
         for entry in source.iterdir():
-            self._sync_public_entry(entry, self.target_dist / entry.name, prune=True, protected=protected)
+            # Vite and public files share assets/. Only the build owns its stale bundles.
+            self._sync_public_entry(entry, self.target_dist / entry.name, prune=entry.name != "assets", protected=protected)
 
     def _generated_editor_entries(self) -> set[Path]:
         if not self.web_root:
