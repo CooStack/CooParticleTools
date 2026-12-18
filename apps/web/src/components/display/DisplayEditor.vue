@@ -28,6 +28,7 @@ import './display.css';
 
 const pointsEditor = ref<InstanceType<typeof DisplayPointsEditor>>();
 const pointsTarget = shallowRef<{ id: string; name: string; original: ArrayBuilder; imported?: ArrayBuilder }>();
+const pointsFeedback = ref('');
 const { project, root, ready, error, notice, dragging, command, cancel, step, undoable, redoable, draftProjectId, save } = useDisplayProject({
   active: () => !!pointsTarget.value,
   flush: () => pointsEditor.value?.flushDraft() ?? Promise.resolve(true)
@@ -39,6 +40,7 @@ const facing = { inherit: '继承父级', fixed: '固定', movement: '沿运动�
 const contexts = ['FIXED','GROUND','GUI','HEAD','FIRST_PERSON_RIGHT_HAND','FIRST_PERSON_LEFT_HAND','THIRD_PERSON_RIGHT_HAND','THIRD_PERSON_LEFT_HAND'];
 const host = ref<HTMLElement>();
 const canvas = ref<HTMLCanvasElement>();
+const layoutButton = ref<HTMLButtonElement>();
 const camera = ref<Vec3>();
 const renderError = ref('');
 const selection = ref<string[]>([]);
@@ -214,10 +216,18 @@ function enableArray() {
   view?.focus(frame.value.nodes);
 }
 let returnFocus: HTMLElement | undefined;
+function restoreFocus(trigger: HTMLElement | undefined, fallback: () => HTMLElement | undefined) {
+  if (trigger?.isConnected) {
+    trigger.focus({ preventScroll: true });
+    if (trigger.ownerDocument.activeElement === trigger) return;
+  }
+  fallback()?.focus({ preventScroll: true });
+}
 function openPoints(imported?: ArrayBuilder) {
   const selected = node.value;
   if (!selected?.array || pointsTarget.value) return;
   error.value = '';
+  pointsFeedback.value = '';
   cancelAnimationFrame(clock);
   playing.value = false;
   returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
@@ -226,32 +236,29 @@ function openPoints(imported?: ArrayBuilder) {
 async function closePoints() {
   pointsTarget.value = undefined;
   await nextTick();
-  (returnFocus?.isConnected ? returnFocus : canvas.value)?.focus();
+  restoreFocus(returnFocus, () => canvas.value);
   returnFocus = undefined;
-}
-function confirmPointChanges(builder: ArrayBuilder) {
-  const id = pointsTarget.value!.id;
-  const selected = project.value.nodes.find(n => n.id === id);
-  if (!selected?.array) throw new Error('原排列已不存在');
-  const { array } = selected;
-  const before = arrayPoints(array);
-  const after = validatedArrayPoints(builder);
-  if (before.length === after.length && before.every((p, i) => p.x === after[i].x && p.y === after[i].y && p.z === after[i].z)) return true;
-  const { tracks, targets } = arrayReferences(project.value, selected);
-  const overrides = Object.keys(array.overrides).map(Number);
-  const stagger = array.stagger.indices ?? [];
-  const referenced = new Set([...overrides, ...tracks, ...targets, ...stagger, ...array.excluded]);
-  const invalid = [...referenced].filter(i => i >= after.length).length;
-  return confirm(`排列点数 ${before.length} → ${after.length}。位置或生成顺序会变化，个别修改、动作轨道、错开成员、脱离标记和外部挂点仍按原序号关联。${invalid ? ` ${invalid} 个已配置序号将越界，原配置会保留。` : ''} 应用并返回？`);
 }
 async function commitPoints(builder: ArrayBuilder) {
   const { id, original } = pointsTarget.value!;
-  const current = project.value.nodes.find(n => n.id === id)?.array;
-  if (!current || current.builder !== original) throw new Error('原排列已变化，请保留草稿后重新打开。');
+  const selected = project.value.nodes.find(n => n.id === id);
+  if (!selected?.array || selected.array.builder !== original) throw new Error('原排列已变化，草稿未交回；可导出 JSON 另存。');
+  const current = selected.array;
+  const before = arrayPoints(current);
+  const after = validatedArrayPoints(builder);
+  const count = after.length;
+  const geometryChanged = before.length !== count || before.some((p, i) => p.x !== after[i].x || p.y !== after[i].y || p.z !== after[i].z);
+  const { tracks, targets } = arrayReferences(project.value, selected);
+  const referenced = new Set([...Object.keys(current.overrides).map(Number), ...tracks, ...targets, ...current.stagger.indices ?? [], ...current.excluded]);
+  const invalid = [...referenced].filter(index => index >= count).length;
   const next = { ...project.value, nodes: project.value.nodes.map(n => n.id === id ? { ...n, array: { ...current, builder } } : n) };
   if (!await save(next)) throw new Error(error.value || 'Display 保存失败，可以重试');
   project.value = next;
-  const count = validatedArrayPoints(builder).length;
+  error.value = '';
+  if (geometryChanged) {
+    const change = before.length === count ? `排列仍有 ${count} 个点，位置或生成顺序已变化。` : `排列点数 ${before.length} → ${count}。`;
+    pointsFeedback.value = `${change}${referenced.size ? '原配置仍按序号关联。' : ''}${invalid ? ` ${invalid} 个已配置序号越界，原配置已保留。` : ''}`;
+  }
   const previous = selection.value;
   const remaining = previous.filter(key => {
     const [source, ...path] = key.split('#');
@@ -276,14 +283,55 @@ function renameTree(id: string, name: string) {
   const target = project.value.nodes.find(node => node.id === id);
   if (target && name.trim()) target.name = name.trim();
 }
+
+interface DisplayConfirmation {
+  title: string;
+  detail: string;
+  label: string;
+  danger?: boolean;
+  apply: () => void;
+  fallback: () => HTMLElement | undefined;
+}
+const confirmation = shallowRef<DisplayConfirmation>();
+const confirmationDialog = ref<HTMLDialogElement>();
+let confirmationTrigger: HTMLElement | undefined;
+async function askConfirmation(request: DisplayConfirmation) {
+  if (confirmation.value || pointsTarget.value) return;
+  confirmationTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+  confirmation.value = request;
+  await nextTick();
+  confirmationDialog.value?.showModal();
+}
+async function finishConfirmation(accepted: boolean) {
+  const request = confirmation.value;
+  if (!request) return;
+  const trigger = confirmationTrigger;
+  confirmationDialog.value?.close();
+  confirmation.value = undefined;
+  confirmationTrigger = undefined;
+  if (accepted) request.apply();
+  await nextTick();
+  restoreFocus(trigger, request.fallback);
+}
+function resetDisplayLayout() {
+  if (!dock) return;
+  void askConfirmation({ title: '恢复默认面板布局？', detail: '当前自定义布局将被替换，项目内容和参数会保留。', label: '恢复默认布局',
+    apply: () => dock?.reset(), fallback: () => layoutButton.value });
+}
 function applyTree(kind: 'group' | 'duplicate' | 'remove' | 'show' | 'hide', ids: string[]) {
   if (!ids.length) return;
   if (kind === 'remove' && !ids.some(isDisplayMember)) {
     const targets = selectedDisplayRoots(project.value.nodes, ids);
     const paths = targets.map(node => tree.value.rows.get(node.id)?.path ?? node.name);
     const affected = layout.value.available ? `影响 ${displayAffectedCount(tree.value, ids)} 个展示物` : '展示物数量暂不可用';
-    if (!targets.length || !confirm(`删除以下节点及其下级、对应动作轨道？\n${paths.join('\n')}\n${affected}`)) return;
+    if (!targets.length) return;
+    void askConfirmation({ title: '删除节点及其下级、对应动作轨道？', detail: [...paths, affected].join('\n'), label: '确认删除', danger: true,
+      apply: () => applyTreeChange(kind, ids), fallback: () => host.value?.querySelector<HTMLElement>('.display-tree-root-row .display-tree-pick') ?? canvas.value });
+    return;
   }
+  applyTreeChange(kind, ids);
+}
+function applyTreeChange(kind: 'group' | 'duplicate' | 'remove' | 'show' | 'hide', ids: string[]) {
   mutateTree(draft => {
     if (kind === 'duplicate') selection.value = duplicateDisplayNodes(draft, ids);
     else if (kind === 'group') pick(groupDisplayNodes(draft, ids));
@@ -429,9 +477,13 @@ function reorder(delta: number) {
   if (list[i + delta]) list.splice(i + delta, 0, ...list.splice(i, 1));
 }
 function deleteAction() {
-  if (!confirm(`删除动作 ${action.value!.name} 及其全部轨道？`)) return;
-  project.value.actions = project.value.actions.filter(a => a.id !== actionId.value);
-  choose('');
+  const target = action.value;
+  if (!target) return;
+  void askConfirmation({ title: `删除动作「${target.name}」？`, detail: `将一并删除该动作的全部 ${target.tracks.length} 条轨道。`, label: '确认删除', danger: true,
+    apply: () => {
+      project.value.actions = project.value.actions.filter(a => a.id !== target.id);
+      if (actionId.value === target.id) choose('');
+    }, fallback: () => layoutButton.value });
 }
 let view: ReturnType<typeof mountViewport> | undefined;
 let dock: DockingWorkspace | undefined;
@@ -484,7 +536,7 @@ watchEffect(() => {
   if (canvas.value && view) view.sync(frame.value.nodes, tick.value, current.value.instance, mode.value, local.value, !playing.value);
 }, { flush: 'post' });
 function shortcut(e: KeyboardEvent) {
-  if (pointsTarget.value || e.isComposing || e.defaultPrevented || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable], [role=dialog], [role=menu], .cp-select')) return;
+  if (pointsTarget.value || confirmation.value || e.isComposing || e.defaultPrevented || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable], [role=dialog], [role=menu], .cp-select')) return;
   const key = e.key.toLowerCase();
   if (e.ctrlKey || e.metaKey) {
     if (key === 'z' || key === 'y') step(e.shiftKey || key === 'y' ? 1 : -1);
@@ -511,18 +563,21 @@ onBeforeUnmount(() => { cancelAnimationFrame(clock); panelResize.disconnect(); d
   <main ref="host" class="display-editor" @keydown="shortcut">
     <header class="display-bar row">
       <strong>Display</strong><span>{{ project.projectName }}</span>
-      <button :aria-pressed="!action" @click="choose('')">布局</button>
+      <button ref="layoutButton" :aria-pressed="!action" @click="choose('')">布局</button>
       <CustomSelect :model-value="actionId" aria-label="当前动作" @update:model-value="choose">
         <option value="">选择动作</option><option v-for="a in project.actions" :key="a.id" :value="a.id">{{ a.name }}</option>
       </CustomSelect>
       <label v-if="action"><input type="checkbox" v-model="autoKey" />自动打帧</label>
       <small>{{ notice }}</small>
       <button :disabled="!undoable" @click="step(-1)">撤销</button><button :disabled="!redoable" @click="step(1)">重做</button>
-      <button @click="dock?.requestReset()">重置布局</button>
+      <button @click="resetDisplayLayout">重置布局</button>
       <button :disabled="!ready" @click="command('save-project')">保存</button>
       <button :disabled="!ready" @click="command('export-kotlin')">导出 Kotlin</button>
     </header>
     <div class="row display-alert" v-if="problem" role="alert">{{ problem }}<button v-if="error" @click="error = ''">关闭</button></div>
+    <div v-if="pointsFeedback" class="row display-feedback" role="status">
+      {{ pointsFeedback }}<button type="button" @click="pointsFeedback = ''">关闭点集提示</button>
+    </div>
     <div v-if="ready" class="display-body">
       <aside data-display-panel="scene">
         <DisplaySceneTree :project="project" :tree="tree" :selection="selection" :evaluated="layout.available"
@@ -609,6 +664,15 @@ onBeforeUnmount(() => { cancelAnimationFrame(clock); panelResize.disconnect(); d
     </div>
     <DisplayPointsEditor v-if="pointsTarget" ref="pointsEditor" :scope="JSON.stringify([draftProjectId, pointsTarget.id])"
       :label="pointsTarget.name" :original="pointsTarget.original" :imported="pointsTarget.imported" :commit="commitPoints"
-      :confirm-changes="confirmPointChanges" @close="closePoints" @detach-draft="error = $event" />
+      @close="closePoints" @detach-draft="error = $event" />
+    <dialog v-if="confirmation" ref="confirmationDialog" class="display-confirmation" aria-labelledby="display-confirm-title"
+      aria-describedby="display-confirm-detail" @cancel.prevent="finishConfirmation(false)" @keydown.stop>
+      <strong id="display-confirm-title">{{ confirmation.title }}</strong>
+      <p id="display-confirm-detail">{{ confirmation.detail }}</p>
+      <div class="row confirmation-actions">
+        <button type="button" class="btn secondary" autofocus @click="finishConfirmation(false)">取消</button>
+        <button type="button" class="btn" :class="confirmation.danger ? 'danger' : 'primary'" @click="finishConfirmation(true)">{{ confirmation.label }}</button>
+      </div>
+    </dialog>
   </main>
 </template>

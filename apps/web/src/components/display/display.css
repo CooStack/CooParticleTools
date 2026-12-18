@@ -14,6 +14,22 @@
 .display-bar small { margin-right:auto; }
 .display-bar .cp-select { width:135px; }
 .display-alert { color:var(--danger-text); padding:4px 10px; max-height:60px; overflow:auto; }
+.display-feedback { color:var(--text); background:var(--panel); border-bottom:1px solid var(--line); padding:4px 10px; }
+.display-feedback > button { margin-inline-start:auto; }
+.display-confirmation {
+  box-sizing:border-box;
+  width:min(430px, calc(100% - 24px));
+  max-height:calc(100% - 24px);
+  padding:16px;
+  color:var(--text);
+  background:var(--glass-base, var(--panel));
+  border:1px solid var(--line2);
+  border-radius:var(--radius3);
+  box-shadow:var(--glass-shadow-modal, var(--elev-2));
+}
+.display-confirmation::backdrop { background:var(--scrim); }
+.display-confirmation p { white-space:pre-line; overflow-wrap:anywhere; }
+.display-confirmation .confirmation-actions { justify-content:flex-end; }
 [data-display-panel]:not([data-display-panel=preview]) {
   box-sizing:border-box;
   display:flex;

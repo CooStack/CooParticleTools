@@ -3,23 +3,24 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { deploymentProfile } from '../../config/deployment.js';
 import { clearDisplayPointsDraft, readDisplayPointsDraft, writeDisplayPointsDraft } from '../../modules/pointsbuilder/editor/display-drafts';
 import { displayPointsRequest, type DisplayPointsRequest, type DisplayPointsSnapshot } from '../../modules/pointsbuilder/editor/display-session';
-import { readArrayBuilder, validatedArrayPoints, type ArrayBuilder } from '../../modules/display/array-edit';
+import { readArrayBuilder, type ArrayBuilder } from '../../modules/display/array-edit';
 
 const props = defineProps<{
   scope: string;
   label: string;
   original: ArrayBuilder;
   imported?: ArrayBuilder;
-  confirmChanges: (builder: ArrayBuilder) => boolean;
   commit: (builder: ArrayBuilder) => Promise<void>;
 }>();
 const emit = defineEmits<{ close: []; detachDraft: [message: string] }>();
 const dialog = ref<HTMLDialogElement>();
 const frame = ref<HTMLIFrameElement>();
+const returnButton = ref<HTMLButtonElement>();
 const mountFrame = ref(false);
 const ready = ref(false);
 const busy = ref(false);
 const message = ref('');
+const sourceNotice = ref('');
 const draftNotice = ref('正在打开点集…');
 const token = crypto.randomUUID();
 const src = computed(() => `${deploymentProfile.appBase}editors/pointsbuilder.html?${new URLSearchParams({ pointsBuilderContext: 'display', session: token })}`);
@@ -32,30 +33,34 @@ let changed = false;
 let baseline: string | undefined;
 let lastWritten = '';
 let pending: Promise<boolean> | undefined;
-let failed: string | undefined;
+let failed = false;
+let opening: Promise<void>;
+let returning: Promise<boolean> | undefined;
 let timer: ReturnType<typeof setTimeout>;
 
 function currentBuilder(snapshot: DisplayPointsSnapshot) {
-  return { ...seed, name: snapshot.name, kotlinEndMode: snapshot.kotlinEndMode, state: snapshot.state } as ArrayBuilder;
+  return { ...seed, name: snapshot.name, kotlinEndMode: snapshot.kotlinEndMode, state: snapshot.state };
 }
 
-function store(builder: ArrayBuilder, force = false) {
-  const text = JSON.stringify({ base, builder });
-  if (closed || text === lastWritten || (!force && text === baseline && !changed)) return Promise.resolve(true);
+function draftText(snapshot: DisplayPointsSnapshot) {
+  return JSON.stringify({ base, builder: currentBuilder(snapshot) });
+}
+
+function store(text: string) {
+  if (closed || (!changed && text === baseline)) return Promise.resolve(true);
   changed = true;
-  if (!pending && failed === text) failed = undefined;
   const previous = pending;
   const task = (async () => {
     if (previous) await previous;
-    if (closed || text === lastWritten) return true;
+    if (closed) return true;
     try {
-      await writeDisplayPointsDraft(props.scope, text);
+      if (text !== lastWritten) await writeDisplayPointsDraft(props.scope, text);
       lastWritten = text;
       draftNotice.value = '草稿已保存';
-      failed = undefined;
+      failed = false;
       return true;
     } catch (reason) {
-      failed = text;
+      failed = true;
       draftNotice.value = `草稿保存失败：${reason instanceof Error ? reason.message : reason}`;
       return false;
     }
@@ -70,14 +75,11 @@ function onRequest(event: Event) {
   if (request.token !== token || request.source !== frame.value?.contentWindow) return;
   request.session = {
     initial: JSON.parse(JSON.stringify(seed)),
-    save(snapshot) {
-      const builder = currentBuilder(snapshot);
-      if (baseline === undefined) baseline = JSON.stringify({ base, builder });
-      return store(builder);
-    },
+    save: snapshot => baseline === undefined ? Promise.resolve(true) : store(draftText(snapshot)),
     connected(readSnapshot, flushSnapshot) {
       read = readSnapshot;
       flush = flushSnapshot;
+      baseline = draftText(readSnapshot());
     }
   };
 }
@@ -85,7 +87,7 @@ function onRequest(event: Event) {
 function checkReady(event?: MessageEvent) {
   if (event && (event.source !== frame.value?.contentWindow || event.origin !== location.origin || event.data?.type !== 'coo-editor-ready')) return;
   const status = frame.value?.contentDocument?.documentElement.dataset.editorReady;
-  if (status === 'error') message.value = 'PointsBuilder 启动失败，可以取消后重新打开以恢复草稿。';
+  if (status === 'error') message.value = 'PointsBuilder 启动失败，草稿未被清除，可以重新加载。';
   if (status === 'true' && read) {
     clearTimeout(timer);
     ready.value = true;
@@ -98,26 +100,25 @@ async function start() {
     const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(props.original)));
     base = [...new Uint8Array(hash)].map(byte => byte.toString(16).padStart(2, '0')).join('');
     const raw = await readDisplayPointsDraft(props.scope);
-    const recovered = raw ? JSON.parse(raw) : null;
+    const recovered = raw === null ? null : JSON.parse(raw) as { base: string; builder: unknown };
     if (closed) return;
-    if (props.imported && recovered && !confirm('已有未应用的排列草稿。用所选点集替换该草稿？')) {
-      finish();
-      return;
-    }
-    if (!props.imported && recovered && recovered.base !== base && !confirm('原排列已变化。打开之前的草稿继续编辑，应用时将用草稿替换当前点集？')) {
-      finish();
-      return;
-    }
-    seed = readArrayBuilder(props.imported ?? recovered?.builder ?? props.original);
-    draftNotice.value = props.imported ? `已载入 ${seed.name}，应用后替换排列` : recovered ? '已恢复未应用的草稿' : '编辑内容应用后写入 Display';
-    if (props.imported || recovered) {
+    seed = readArrayBuilder(recovered ? recovered.builder : props.imported ?? props.original);
+    draftNotice.value = '编辑自动保存草稿，返回时交回当前排列';
+    if (recovered) {
       changed = true;
-      if (recovered && !props.imported && recovered.base === base) lastWritten = raw!;
-      else await store(seed, true);
+      lastWritten = raw!;
+      sourceNotice.value = recovered.base !== base
+        ? '原排列已变化；已恢复之前的草稿，返回时将替换当前点集。'
+        : '已恢复未交回的草稿。';
+      if (props.imported) sourceNotice.value += '为保留草稿，本次未导入新点集；交回草稿后可重新导入。';
+      base = recovered.base;
+    } else if (props.imported) {
+      sourceNotice.value = `已载入 ${seed.name}，返回时将替换当前点集。`;
+      await store(draftText(seed));
     }
     if (closed) return;
     mountFrame.value = true;
-    timer = setTimeout(() => { if (!ready.value) message.value = 'PointsBuilder 加载超时，可以取消后重试。'; }, 18000);
+    timer = setTimeout(() => { if (!ready.value) message.value = 'PointsBuilder 加载超时，草稿未被清除，可以重新加载。'; }, 18000);
   } catch (reason) {
     message.value = `无法打开点集：${reason instanceof Error ? reason.message : reason}`;
   }
@@ -137,53 +138,62 @@ async function cleanDraft() {
   catch (reason) { emit('detachDraft', `无法清除排列草稿：${reason instanceof Error ? reason.message : reason}`); }
 }
 
-async function closeEditor(discard = false) {
-  if (busy.value) return;
-  if (!changed) { finish(); return; }
-  if (!discard) {
-    busy.value = true;
-    try {
-      if (await flushDraft()) finish();
-    } finally { busy.value = false; }
-    return;
+async function handBack(readSnapshot: () => DisplayPointsSnapshot) {
+  try {
+    await nextTick();
+    const text = draftText(readSnapshot());
+    if (!await store(text)) throw new Error('未能保存草稿，编辑内容仍在，请重试或导出 JSON');
+    if (changed) {
+      await props.commit(readArrayBuilder(JSON.parse(text).builder));
+      await cleanDraft();
+    }
+    finish();
+    return true;
+  } catch (reason) {
+    message.value = `无法返回 Display：${reason instanceof Error ? reason.message : reason}`;
+    return false;
+  } finally {
+    busy.value = false;
+    if (!closed) {
+      await nextTick();
+      returnButton.value?.focus({ preventScroll: true });
+    }
+    returning = undefined;
   }
-  if (!confirm('丢弃这个排列尚未应用的修改？')) return;
-  busy.value = true;
-  await cleanDraft();
-  finish();
 }
 
-async function apply() {
-  if (!read || busy.value) return;
-  await nextTick();
-  const snapshot = read();
-  if (!changed && JSON.stringify({ base, builder: currentBuilder(snapshot) }) === baseline) { finish(); return; }
+function returnToDisplay() {
+  if (!ready.value || !read || busy.value) return;
   busy.value = true;
   message.value = '';
-  try {
-    const builder = readArrayBuilder(currentBuilder(snapshot));
-    validatedArrayPoints(builder);
-    if (!props.confirmChanges(builder)) return;
-    await props.commit(builder);
-    await cleanDraft();
-    finish();
-  } catch (reason) {
-    await flushDraft();
-    message.value = `无法应用点集：${reason instanceof Error ? reason.message : reason}`;
-  } finally { busy.value = false; }
+  returning = handBack(read);
 }
 
-function flushDraft() {
-  return flush?.() ?? pending ?? Promise.resolve(!failed);
+async function flushDraft() {
+  if (returning) return returning;
+  await opening;
+  return flush?.() ?? pending ?? !failed;
+}
+
+async function reloadEditor() {
+  clearTimeout(timer);
+  mountFrame.value = false;
+  message.value = '';
+  read = undefined;
+  flush = undefined;
+  baseline = undefined;
+  await nextTick();
+  opening = start();
 }
 
 onMounted(() => {
   window.addEventListener(displayPointsRequest, onRequest);
   window.addEventListener('message', checkReady);
   dialog.value?.showModal();
-  void start();
+  opening = start();
 });
 onBeforeUnmount(() => {
+  closed = true;
   clearTimeout(timer);
   window.removeEventListener(displayPointsRequest, onRequest);
   window.removeEventListener('message', checkReady);
@@ -193,19 +203,19 @@ defineExpose({ flushDraft });
 
 <template>
   <dialog ref="dialog" class="display-points-editor" aria-label="排列 PointsBuilder 编辑器"
-    @cancel.prevent="closeEditor(true)" @keydown.stop>
+    @cancel.prevent="returnToDisplay" @keydown.stop>
     <div class="points-shell">
       <header class="editor-header display-bar row">
         <strong :title="label">{{ label }} · 排列点集</strong>
         <small role="status">{{ draftNotice }}</small>
         <div class="row editor-actions">
-          <button type="button" :disabled="busy" @click="closeEditor(true)">取消</button>
-          <button v-if="mountFrame" type="button" :disabled="busy" @click="closeEditor()">保留草稿并返回</button>
-          <button class="apply" type="button" :disabled="!ready || busy" @click="apply">应用并返回</button>
+          <button v-if="!ready && message" type="button" @click="reloadEditor">重新加载</button>
+          <button ref="returnButton" class="apply" type="button" :disabled="!ready || busy" @click="returnToDisplay">返回 Display</button>
         </div>
       </header>
+      <div v-if="sourceNotice" class="display-feedback" role="status">{{ sourceNotice }}</div>
       <div v-if="message" class="display-alert" role="alert">{{ message }}</div>
-      <iframe v-if="mountFrame" ref="frame" :src="src" title="排列 PointsBuilder" allowfullscreen @load="checkReady()"></iframe>
+      <iframe v-if="mountFrame" ref="frame" :src="src" :inert="busy" title="排列 PointsBuilder" allowfullscreen @load="checkReady()"></iframe>
     </div>
   </dialog>
 </template>
