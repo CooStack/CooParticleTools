@@ -25,7 +25,7 @@
           <div class="explorer-root" :title="workspace.root">
             <SharedIcon name="folder-open" /><span>{{ workspace.name }}</span>
           </div>
-          <WorkspaceMinecraftSettings v-if="workspace.minecraftTarget" :target="workspace.minecraftTarget"
+          <WorkspaceMinecraftSettings v-if="workspace.minecraftTarget" :workspace-root="workspace.root" :target="workspace.minecraftTarget"
             :client="workspace.minecraftClient" :busy="busy" :pending="minecraftPending" :error="minecraftError"
             @save-target="updateMinecraftSettings('target')" @choose-client="updateMinecraftSettings('client')" />
           <ParticleProjectTree :modules="workspace.modules" :active-path="activeProject?.filePath || ''"
@@ -181,6 +181,7 @@
           <button type="button" :aria-pressed="form.mapping === 'yarn'" @click="form.mapping = 'yarn'">Yarn</button>
           <button type="button" :aria-pressed="form.mapping === 'mojmap'" @click="form.mapping = 'mojmap'">Mojmap</button>
         </fieldset>
+        <small v-if="form.type === 'display' && form.mapping === 'yarn'" role="status">1.21.1 展示素材目前仅支持 Mojmap 导出。</small>
         <div v-if="error" class="explorer-error" role="alert">{{ error }}</div>
         <div class="dialog-actions">
           <button ref="cancelButton" type="button" :aria-disabled="busy || undefined" @click="closeForm">取消</button>
@@ -434,7 +435,7 @@ function showCreateForm(type) {
     return;
   }
   const definition = getProjectDefinition(type);
-  void showForm({ type, ...(newPackageTarget || createTarget || packageTarget), value: definition?.defaultName || '', mapping: 'yarn' });
+  void showForm({ type, ...(newPackageTarget || createTarget || packageTarget), value: definition?.defaultName || '', mapping: type === 'display' ? 'mojmap' : 'yarn' });
 }
 
 function selectMenuAction(action) {
@@ -580,8 +581,11 @@ async function submitProjectAction({ action, root, row, rows = [row], source, mo
     return;
   }
   const activeMoved = rows.some(includesActiveProject);
-  const reloadAnimation = action === 'move' && activeProject.value?.type === 'animation';
-  const activePath = activeMoved || reloadAnimation ? activeProject.value.filePath : '';
+  const reloadReferences = ['move', 'rename'].includes(action) && (
+    activeProject.value?.type === 'animation' ||
+    (activeProject.value?.type === 'generator' && rows.some(item => /\.(cpd|cp)$/i.test(item.filePath)))
+  );
+  const activePath = activeMoved || reloadReferences ? activeProject.value.filePath : '';
   if (activePath) {
     // Leaving first flushes editor autosave before the old path is removed.
     const failure = await router.replace({ name: 'project-workspace' });

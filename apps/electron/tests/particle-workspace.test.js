@@ -300,6 +300,32 @@ test('move rebinds the tool file and animation references without touching Kotli
   assert.equal(await fs.readFile(newKt, 'utf8'), 'package cn.coostack.animation\n\n// keep\n');
 });
 
+test('display rename and move keep animation and emitter references usable', async (t) => {
+  const root = await fixture(t);
+  const dir = path.join(root, 'main');
+  await fs.mkdir(dir);
+  await bindModule(root, dir, 'cn.coostack');
+  const key = file => path.relative(root, file).split(path.sep).join('/');
+  const read = async file => JSON.parse(await fs.readFile(file, 'utf8'));
+  const display = { tool: 'display', projectName: 'Blade', packageName: project.packageName, nodes: [], actions: [] };
+  const file = await createWorkspaceProject(root, { ...project, name: 'Blade', type: 'display', text: JSON.stringify(display) });
+  assert.equal(path.extname(file), '.cpd');
+  const animation = await createWorkspaceProject(root, { ...project, name: 'Scene', type: 'animation',
+    text: JSON.stringify({ assets: [{ name: 'Blade', type: 'display', ref: key(file) }] }) });
+  const emitter = await createWorkspaceProject(root, { ...project, text: JSON.stringify({ emitters: [
+    { displayEmission: { asset: { path: key(file), project: display } } }
+  ] }) });
+  const renamed = await renameWorkspaceProject(root, { filePath: file, name: 'Sword' });
+  assert.equal((await read(animation)).assets[0].ref, key(renamed));
+  const moved = await moveWorkspaceProject(root, { filePath: renamed, modulePath: 'main', packageName: 'cn.coostack' });
+  assert.deepEqual((await read(animation)).assets, [{ name: 'Sword', type: 'display', ref: key(moved) }]);
+  const updated = { ...display, projectName: 'Sword', packageName: 'cn.coostack' };
+  assert.deepEqual(await read(moved), updated);
+  assert.deepEqual((await read(emitter)).emitters[0].displayEmission.asset,
+    { path: key(moved), className: 'Sword', packageName: 'cn.coostack', project: updated });
+  assert.equal((await workspaceExportTarget(moved)).name, 'Sword');
+});
+
 test('rejects workspace escapes, conflicting project names and linked export paths', async (t) => {
   const root = await fixture(t);
   await fs.mkdir(path.join(root, 'main'));
@@ -326,7 +352,7 @@ test('root and nested modules are distinct, and associated files preserve paths 
   assert.notEqual(own, nested);
   assert.equal((await locateWorkspaceProject(own)).module.path, '');
   assert.equal((await locateWorkspaceProject(nested)).module.path, 'modules/nested');
-  for (const extension of ['cp', 'cpe', 'cpc', 'cpb']) {
+  for (const extension of ['cp', 'cpe', 'cpc', 'cpb', 'cpa', 'cpd']) {
     assert.equal(associatedProjectPath(['electron', 'app', '--skip', `My project.${extension}`], root), path.join(root, `My project.${extension}`));
   }
   assert.equal(associatedProjectPath(['electron', 'app', 'project.json'], root), '');
@@ -387,7 +413,7 @@ test('legacy workspaces use the default without writing it until explicitly save
   await fs.writeFile(manifest, legacy);
 
   const { minecraftTarget } = await listWorkspace(root);
-  assert.deepEqual(minecraftTarget, { version: '1.21.1', cplibVersion: '2.5.6.3-SNAPSHOT', status: 'default' });
+  assert.deepEqual(minecraftTarget, { version: '1.21.1', cplibVersion: '2.5.10', status: 'default' });
   assert.equal(await fs.readFile(manifest, 'utf8'), legacy);
   assert.deepEqual(await saveWorkspaceMinecraftTarget(root), { ...minecraftTarget, status: 'saved' });
   assert.deepEqual(JSON.parse(await fs.readFile(manifest, 'utf8')), { ...original, minecraftVersion: '1.21.1' });

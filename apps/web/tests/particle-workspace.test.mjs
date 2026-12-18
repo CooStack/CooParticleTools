@@ -38,6 +38,26 @@ test('typed project extensions route their existing formats and generic .cp dete
   }
 });
 
+test('display export uses the bound class and package and reports unsupported mappings', async () => {
+  const project = createProjectPayload('display', 'Sword', { packageName: 'old.assets' });
+  assert.equal(project.mapping, 'mojmap');
+  const file = { name: 'Blade', filePath: 'Blade.cpd' };
+  let output;
+  const shell = {
+    readTextFile: async () => ({ ok: true, text: JSON.stringify(project) }),
+    getWorkspaceExportTarget: async () => ({ ok: true, target: { name: 'Blade', packageName: 'cn.effects' } }),
+    exportWorkspaceKotlin: async (_, text) => { output = text; return { ok: true }; }
+  };
+  assert.deepEqual(await exportWorkspaceBatch([file], shell, {}), { written: 1, skipped: 0, failures: [], stopped: false });
+  assert.match(output, /^package cn\.effects\b/);
+  assert.match(output, /class Blade\b/);
+  project.mapping = 'yarn';
+  output = undefined;
+  const result = await exportWorkspaceBatch([file], shell, {});
+  assert.match(result.failures[0], /Mojmap/i);
+  assert.equal(output, undefined);
+});
+
 test('batch export prompts per conflict, supports one or all, and stops before writing remaining files', async () => {
   const files = ['A', 'B', 'C', 'D', 'E'].map((name) => ({ name, filePath: `${name}.cpe` }));
   const calls = [];

@@ -12,6 +12,10 @@ export function workspaceProjectFiles(modules, target) {
 
 async function generateKotlin(type, payload, target, shell, root) {
   switch (type) {
+    case 'display': {
+      const { generateDisplayKotlin } = await import('../../modules/display/kotlin.ts');
+      return generateDisplayKotlin({ ...payload, projectName: target.name, packageName: target.packageName });
+    }
     case 'animation': {
       const { assetCatalog, resolveAssets } = await import('../../modules/animation/assets.js');
       const { animationKotlin } = await import('../../modules/animation/kotlin.js');

@@ -102,7 +102,7 @@ function clearDrag() {
 function startDrag(event, row) {
   if (!row.filePath || props.moveDisabled) return event.preventDefault();
   draggedRows = actionRows(row);
-  const asset = draggedRows.length === 1 && /\.(cpe|cpc)$/i.test(row.filePath);
+  const asset = draggedRows.length === 1 && ['generator', 'composition', 'display'].includes(row.projectType);
   event.dataTransfer.effectAllowed = asset ? 'copyMove' : 'move';
   if(asset)event.dataTransfer.setData('application/x-coo-animation-asset',row.filePath);
   event.dataTransfer.setData('application/x-coo-project', row.key);

@@ -16,6 +16,7 @@ test('exposes one project definition interface for every project type', () => {
     PROJECT_DEFINITIONS.map(({ type, route, defaultName }) => ({ type, route, defaultName })),
     [
       { type: 'animation', route: 'animation', defaultName: 'NewAnimation' },
+      { type: 'display', route: 'display', defaultName: 'NewDisplay' },
       { type: 'generator', route: 'generator', defaultName: 'EmitterGenerator' },
       { type: 'composition', route: 'composition', defaultName: 'NewComposition' },
       { type: 'pointsbuilder', route: 'pointsbuilder', defaultName: 'PointsBuilderProject' },

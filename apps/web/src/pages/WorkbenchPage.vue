@@ -11,7 +11,7 @@
         <div class="workbench-actions">
           <button class="primary-action" type="button" @click="showCreateDialog">新建项目</button>
           <button type="button" @click="openProject">打开文件</button>
-          <input ref="fileInputRef" type="file" accept="application/json,.json,.cp,.cpe,.cpc,.cpb,.cpa" hidden @change="openBrowserFile" />
+          <input ref="fileInputRef" type="file" :accept="projectFileAccept" hidden @change="openBrowserFile" />
         </div>
       </header>
 
@@ -26,11 +26,11 @@
           <div class="project-index-actions">
             <label class="project-filter-field">
               <span>类型</span>
-              <select v-model="projectTypeFilter" class="project-filter-select" aria-label="按项目类型筛选">
+              <CustomSelect v-model="projectTypeFilter" class="project-filter-select" aria-label="按项目类型筛选">
                 <option v-for="option in projectTypeFilters" :key="option.value || 'all'" :value="option.value">
                   {{ option.label }}
                 </option>
-              </select>
+              </CustomSelect>
             </label>
             <button type="button" class="text-button" :disabled="loading" @click="refreshWorkspace">{{ loading ? '刷新中...' : '刷新' }}</button>
           </div>
@@ -39,7 +39,7 @@
         <div v-if="filteredProjectItems.length" class="project-list">
           <article v-for="item in filteredProjectItems" :key="item.key" class="project-row">
             <button class="project-open" type="button" :disabled="openingKey !== ''" @click="openWorkspaceItem(item)">
-              <span class="project-type-mark">{{ item.source === 'recent' ? 'JSON' : typeInitial(item.tool) }}</span>
+              <span class="project-type-mark">{{ item.tool ? typeInitial(item.tool) : 'JSON' }}</span>
               <span class="project-copy">
                 <strong>{{ item.name }}</strong>
                 <small class="project-path" :title="item.filePath">{{ item.filePath || '本地项目' }}</small>
@@ -103,7 +103,7 @@
               :value="projectFilePath"
               type="text"
               readonly
-              placeholder="请选择项目 JSON 文件的保存位置"
+              placeholder="请选择项目文件的保存位置"
               @click="chooseProjectLocation"
             />
             <button type="button" :disabled="choosingProjectLocation" @click="chooseProjectLocation">
@@ -119,13 +119,14 @@
           </label>
           <label class="name-field">
             <span>映射</span>
-            <select v-model="projectMapping">
+            <CustomSelect v-model="projectMapping" aria-label="映射">
               <option value="yarn">Yarn (Fabric)</option>
               <option value="mojmap">Mojang / Mojmap</option>
-            </select>
+            </CustomSelect>
           </label>
         </div>
 
+        <small v-if="selectedProjectType === 'display' && projectMapping === 'yarn'" role="status">1.21.1 展示素材目前仅支持 Mojmap 导出。</small>
         <footer class="dialog-actions">
           <button type="button" @click="closeCreateDialog">取消</button>
           <button class="primary-action" type="button" :disabled="creatingProject" @click="createProject">
@@ -142,10 +143,12 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import WorkspaceNav from '../components/WorkspaceNav.vue';
+import CustomSelect from '../components/CustomSelect.vue';
 import { useModalFocus } from '../composables/useModalFocus.js';
 import editorScriptPreloads from 'virtual:coo-editor-preloads';
 import { EDITOR_PAGE_LOADERS } from '../router/page-loaders.js';
 import {
+  PARTICLE_PROJECT_EXTENSIONS,
   PROJECT_TYPES,
   classifyProjectData,
   createProjectPayload,
@@ -171,6 +174,7 @@ const router = useRouter();
 const projectRepository = getProjectRepository();
 const LEGACY_EDITOR_SCRIPT_PRELOADS = Object.freeze(editorScriptPreloads);
 const projectTypes = PROJECT_TYPES;
+const projectFileAccept = ['application/json', '.json', '.cp', ...Object.values(PARTICLE_PROJECT_EXTENSIONS)].join(',');
 const projectTypeFilters = PROJECT_TYPE_FILTERS;
 const projectItems = ref([]);
 const projectTypeFilter = ref('');
@@ -191,7 +195,15 @@ const projectName = ref(getProjectType('generator').defaultName);
 const projectNameDirty = ref(false);
 const projectFilePath = ref('');
 const projectPackageName = ref('');
-const projectMapping = ref('yarn');
+const defaultMapping = ref('yarn');
+const displayMapping = ref('mojmap');
+const projectMapping = computed({
+  get: () => selectedProjectType.value === 'display' ? displayMapping.value : defaultMapping.value,
+  set(value) {
+    if (selectedProjectType.value === 'display') displayMapping.value = value;
+    else defaultMapping.value = value;
+  }
+});
 const shellAvailable = computed(() => isElectronShell());
 
 function preloadLegacyEditorScripts() {
@@ -221,7 +233,7 @@ function preloadEditorPageChunks() {
   });
 }
 
-const supportsPackageConfig = computed(() => ['generator', 'composition', 'animation'].includes(selectedProjectType.value));
+const supportsPackageConfig = computed(() => ['generator', 'composition', 'animation', 'display'].includes(selectedProjectType.value));
 const workspaceItems = computed(() => buildWorkspaceItems(projectItems.value, recentFiles.value));
 const filteredProjectItems = computed(() => filterWorkspaceItems(workspaceItems.value, {
   type: projectTypeFilter.value,
@@ -280,6 +292,7 @@ function closeCreateDialog() {
 function selectProjectType(type) {
   const definition = getProjectType(type);
   const previousType = selectedProjectType.value;
+  if (type !== previousType) projectFilePath.value = '';
   const previousPackageDefault = previousType === 'composition' ? 'cn.coostack.compositions' : '';
   selectedProjectType.value = definition?.type || type;
   projectName.value = projectNameForTypeChange(
@@ -313,7 +326,7 @@ async function chooseProjectLocation() {
   try {
     const result = await shell.chooseProjectFile({
       title: '选择项目位置',
-      defaultPath: `${sanitizeFileBase(projectName.value, 'project')}${selectedProjectType.value === 'animation' ? '.cpa' : '.json'}`
+      defaultPath: `${sanitizeFileBase(projectName.value, 'project')}${['animation', 'display'].includes(selectedProjectType.value) ? PARTICLE_PROJECT_EXTENSIONS[selectedProjectType.value] : '.json'}`
     });
     if (result?.ok && result.filePath) {
       projectFilePath.value = String(result.filePath);
@@ -461,7 +474,7 @@ async function openBrowserFile(event) {
     const text = await file.text();
     const { type, payload } = parseProjectText(text, file.name);
     const definition = getProjectType(type);
-    const fallbackName = String(file.name || '').replace(/\.(?:json|cp|cpe|cpc|cpb|cpa)$/i, '') || definition.defaultName;
+    const fallbackName = String(file.name || '').replace(/\.[^.]+$/, '') || definition.defaultName;
     const name = definition.nameOf(payload, fallbackName);
     const saved = await projectRepository.save({
       tool: type,

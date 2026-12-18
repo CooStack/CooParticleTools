@@ -1,14 +1,12 @@
-import { getProjectDefinition, PARTICLE_PROJECT_EXTENSIONS } from './project-types.js';
+import { getProjectDefinition, projectTypeFromFileName } from './project-types.js';
 
 const sourcePath = ['src', 'main', 'kotlin'];
-const fileIcons = { generator: 'circle-dot', composition: 'panels-top-left', pointsbuilder: 'waypoints', animation: 'play' };
+const fileIcons = { generator: 'circle-dot', composition: 'panels-top-left', pointsbuilder: 'waypoints', animation: 'play', display: 'square' };
 
 function projectFileDisplay(name) {
-  const extension = name.match(/\.(?:cp|cpe|cpc|cpb|cpa)$/i)?.[0] || '';
-  const type = Object.keys(PARTICLE_PROJECT_EXTENSIONS).find((key) =>
-    PARTICLE_PROJECT_EXTENSIONS[key] === extension.toLowerCase()) || 'generic';
+  const type = projectTypeFromFileName(name) || 'generic';
   return {
-    label: extension ? name.slice(0, -extension.length) : name,
+    label: type !== 'generic' || /\.cp$/i.test(name) ? name.slice(0, name.lastIndexOf('.')) : name,
     projectType: type,
     projectLabel: type === 'generator' ? 'Emitter' : getProjectDefinition(type)?.shortLabel || '粒子项目',
     icon: fileIcons[type] || 'file-code'

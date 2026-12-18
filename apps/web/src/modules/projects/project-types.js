@@ -1,4 +1,5 @@
 import { createGeneratorProject } from '../generator/defaults.js';
+import { createDisplayProject } from '../display/project.ts';
 
 function safeProjectName(rawName, fallback) {
   return String(rawName || '').trim() || String(fallback || '').trim();
@@ -50,7 +51,7 @@ function defineProject(definition) {
 export const PROJECT_DEFINITIONS = Object.freeze([
   defineProject({
     type: 'animation', route: 'animation', defaultName: 'NewAnimation', initial: 'A',
-    label: 'Animation', shortLabel: 'Animation', description: '编排粒子素材、运动路径和实例变量。',
+    label: 'Animation', shortLabel: 'Animation', description: '编排粒子和展示素材、运动路径及实例变量。',
     create(name, config = {}) {
       return { tool: 'animation', schemaVersion: 1, projectName: safeProjectName(name, 'NewAnimation'),
         packageName: config.packageName || '', mapping: config.mapping || 'yarn',
@@ -58,6 +59,15 @@ export const PROJECT_DEFINITIONS = Object.freeze([
     },
     nameOf(payload, fallback = 'NewAnimation') { return safeProjectName(payload?.projectName, fallback); },
     detect(payload) { return Array.isArray(payload?.clips) && Array.isArray(payload?.assets) && Array.isArray(payload?.paths); }
+  }),
+  defineProject({
+    type: 'display', route: 'display', defaultName: 'NewDisplay', initial: 'D',
+    label: 'DisplayEntity', shortLabel: 'DisplayEntity', description: '组合方块和物品，编辑展示场景与动作。',
+    create(name, config = {}) {
+      return createDisplayProject(safeProjectName(name, 'NewDisplay'), config.packageName?.trim(), config.mapping);
+    },
+    nameOf(payload, fallback = 'NewDisplay') { return safeProjectName(payload?.projectName, fallback); },
+    detect(payload) { return Array.isArray(payload?.nodes) && Array.isArray(payload?.actions); }
   }),
   defineProject({
     type: 'generator',
@@ -234,10 +244,16 @@ export const PROJECT_TYPES = PROJECT_DEFINITIONS;
 
 export const PARTICLE_PROJECT_EXTENSIONS = Object.freeze({
   animation: '.cpa',
+  display: '.cpd',
   generator: '.cpe',
   composition: '.cpc',
   pointsbuilder: '.cpb'
 });
+
+export function projectTypeFromFileName(fileName) {
+  const lower = fileName.toLowerCase();
+  return Object.keys(PARTICLE_PROJECT_EXTENSIONS).find(type => lower.endsWith(PARTICLE_PROJECT_EXTENSIONS[type]));
+}
 
 const PROJECT_DEFINITION_MAP = new Map(
   PROJECT_DEFINITIONS.map((definition) => [definition.type, definition])
@@ -359,8 +375,7 @@ export function parseProjectText(text, fileName = '') {
     throw new Error('项目文件不是有效的 JSON。');
   }
   const project = classifyProjectData(parsed, fileName);
-  const expectedType = Object.keys(PARTICLE_PROJECT_EXTENSIONS).find((type) =>
-    String(fileName).toLowerCase().endsWith(PARTICLE_PROJECT_EXTENSIONS[type]));
+  const expectedType = projectTypeFromFileName(fileName);
   if (expectedType && expectedType !== project.type) {
     throw new Error(`项目文件后缀与内容类型不匹配：需要 ${expectedType}。`);
   }

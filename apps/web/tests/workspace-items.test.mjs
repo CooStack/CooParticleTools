@@ -38,3 +38,8 @@ test('searches names and paths and combines search with type filtering', () => {
   assert.equal(filterWorkspaceItems(items, { query: 'missing' }).length, 0);
   assert.equal(filterWorkspaceItems(items).length, 3);
 });
+
+test('recent display files are filterable even before indexing', () => {
+  const items = buildWorkspaceItems([], [{ filePath: 'D:/Effects/Sword.CPD' }, { filePath: 'D:/Effects/Sword.cp' }]);
+  assert.deepEqual(filterWorkspaceItems(items, { type: 'display' }).map(item => item.name), ['Sword.CPD']);
+});

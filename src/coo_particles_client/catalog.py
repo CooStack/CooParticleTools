@@ -14,8 +14,14 @@ TOOLS = [
     {
         "id": "animation",
         "title": "Animation",
-        "description": "Multi-track animation workspace for emitter and composition instances.",
+        "description": "Multi-track workspace for emitter, composition and display instances.",
         "route": "/animation",
+    },
+    {
+        "id": "display",
+        "title": "DisplayEntity",
+        "description": "Block and item display scenes with local animations.",
+        "route": "/display",
     },
     {
         "id": "composition",

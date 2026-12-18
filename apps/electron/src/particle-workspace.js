@@ -6,10 +6,11 @@ const { writeTextFileAtomic } = require('./atomic-text-file');
 
 const toolsDirectory = 'particle-tools';
 const manifestName = 'workspace.json';
-const defaultMinecraftTarget = Object.freeze({ version: '1.21.1', cplibVersion: '2.5.6.3-SNAPSHOT' });
+const defaultMinecraftTarget = Object.freeze({ version: '1.21.1', cplibVersion: '2.5.10' });
 const sourceSegments = ['src', 'main', 'kotlin'];
-const extensions = Object.freeze({ generator: '.cpe', composition: '.cpc', pointsbuilder: '.cpb', animation: '.cpa' });
-const projectExtension = /\.(?:cp|cpe|cpc|cpb|cpa)$/i;
+const extensions = Object.freeze({ generator: '.cpe', composition: '.cpc', pointsbuilder: '.cpb', animation: '.cpa', display: '.cpd' });
+const projectExtensions = new Set(['.cp', ...Object.values(extensions)]);
+const isProjectFile = file => projectExtensions.has(path.extname(file).toLowerCase());
 const reserved = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 const keywords = new Set('as break class continue do else false for fun if in interface is null object package return super this throw true try typealias typeof val var when while'.split(' '));
 
@@ -249,7 +250,7 @@ async function scanPackage(segments, source, mirror, hiddenPackages) {
   const isPackage = (item) => item.isDirectory() && validPackageSegment(item.name);
   const sourceFolders = new Set(sourceEntries.filter(isPackage).map((item) => item.name));
   const mirrorFolders = new Set(mirrorEntries.filter(isPackage).map((item) => item.name));
-  const files = mirrorEntries.filter((item) => item.isFile() && projectExtension.test(item.name))
+  const files = mirrorEntries.filter((item) => item.isFile() && isProjectFile(item.name))
     .map((item) => ({ name: item.name, filePath: path.join(mirror, item.name) }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const folders = await Promise.all([...new Set([...sourceFolders, ...mirrorFolders])].sort().map((part) =>
@@ -388,7 +389,7 @@ async function createWorkspacePackage(root, { modulePath, packageName, name }) {
 
 async function checkProjectName(dir, name, except = '') {
   const collision = (await directoryEntries(dir)).some((entry) =>
-    projectExtension.test(entry.name) && entry.name !== except
+    isProjectFile(entry.name) && entry.name !== except
     && path.parse(entry.name).name.toLowerCase() === name.toLowerCase());
   if (collision) throw new Error(`该包已有同名项目：${name}`);
 }
@@ -410,7 +411,7 @@ async function createWorkspaceProject(root, { modulePath, packageName, name, typ
 }
 
 async function locateWorkspaceProject(filePath) {
-  if (!filePath || !projectExtension.test(filePath) || path.basename(path.dirname(filePath)).toLowerCase() === 'auto_save') return null;
+  if (!filePath || !isProjectFile(filePath) || path.basename(path.dirname(filePath)).toLowerCase() === 'auto_save') return null;
   const absolute = path.resolve(filePath);
   for (let current = path.dirname(absolute); current !== path.dirname(current); current = path.dirname(current)) {
     if (path.basename(current).toLowerCase() !== toolsDirectory) continue;
@@ -452,7 +453,7 @@ function reboundProjectText(text, extension, name, packageName) {
     project.kotlin = { ...project.kotlin, className: name, packageName };
   } else {
     project.projectName = name;
-    if (type === 'animation' || type === 'composition' || Array.isArray(project.cards)) project.packageName = packageName;
+    if (['animation', 'composition', 'display'].includes(type) || Array.isArray(project.cards)) project.packageName = packageName;
   }
   return JSON.stringify(content, null, 2);
 }
@@ -498,7 +499,7 @@ async function pasteWorkspacePackage(root, { modulePath, packageName, name, snap
   // Validate and rebind the entire snapshot before creating any destination files.
   const prepare = ({ files, folders }, current) => ({
     files: files.map(({ name, text }) => {
-      if (!/^[^<>:"/\\|?*\x00-\x1f]+$/.test(name) || !projectExtension.test(name) || reserved.test(name.split('.')[0])) {
+      if (!/^[^<>:"/\\|?*\x00-\x1f]+$/.test(name) || !isProjectFile(name) || reserved.test(name.split('.')[0])) {
         throw new Error('工具项目文件名无效。');
       }
       const { name: stem, ext } = path.parse(name);
@@ -568,7 +569,7 @@ async function pasteWorkspaceProject(root, { modulePath, packageName, name, exte
   const workspace = await requireWorkspace(root);
   const module = requireWorkspaceModule(workspace, modulePath);
   if (!validIdentifier(String(name || ''))) throw new Error('项目名称必须是有效的 Kotlin 标识符。');
-  if (!['.cp', ...Object.values(extensions)].includes(extension?.toLowerCase())) {
+  if (!projectExtensions.has(extension?.toLowerCase())) {
     throw new Error('该项目类型不支持工作区模式。');
   }
   const segments = packageInside(module, packageName);
@@ -589,25 +590,7 @@ async function renameWorkspaceProject(root, { filePath, name }) {
   const extension = path.extname(source);
   const target = path.join(project.mirror, `${name}${extension}`);
   await checkProjectName(project.mirror, name, project.filename);
-  const content = reboundProjectText(await fs.readFile(source, 'utf8'), extension, name, project.packageName);
-  if (samePath(source, target)) {
-    await fs.rename(source, target);
-    try {
-      await writeTextFileAtomic(target, content);
-    } catch (error) {
-      await fs.rename(target, source);
-      throw error;
-    }
-  } else {
-    await writeTextFileAtomic(target, content, { overwrite: false });
-    try {
-      await fs.unlink(source);
-    } catch (error) {
-      await fs.unlink(target);
-      throw error;
-    }
-  }
-  return target;
+  return relocateProject(root, source, target, project.packageName);
 }
 
 async function deleteWorkspaceProject(root, filePath) {
@@ -615,23 +598,40 @@ async function deleteWorkspaceProject(root, filePath) {
   await fs.unlink(path.join(project.mirror, project.filename));
 }
 
-async function animationReferenceChanges(root, source, destination) {
-  if (!/\.(?:cpe|cpc|cp)$/i.test(source)) return [];
+async function assetReferenceChanges(root, source, destination, packageName) {
+  if (!/\.(?:cpe|cpc|cpd|cp)$/i.test(source)) return [];
+  const mayBeDisplay = /\.(?:cpd|cp)$/i.test(source);
+  const className = path.parse(destination).name;
   const keyOf = file => relativeInside(root, file).split(path.sep).join('/');
   const oldKey = keyOf(source);
   const newKey = keyOf(destination);
   const changes = [];
   async function visit(tree) {
     for (const { filePath } of tree.files) {
-      if (!/\.(?:cpa|cp)$/i.test(filePath) || samePath(filePath, source)) continue;
+      if (samePath(filePath, source)) continue;
+      if (!/\.(?:cpa|cp)$/i.test(filePath) && !(mayBeDisplay && /\.cpe$/i.test(filePath))) continue;
       const before = await fs.readFile(filePath, 'utf8');
       const data = JSON.parse(before);
       const project = data?.payload || data?.state || data;
-      if (!Array.isArray(project?.assets)) continue;
-      const refs = project.assets.filter(asset => ['generator', 'composition'].includes(asset?.type) && asset.ref === oldKey);
-      if (!refs.length) continue;
-      for (const asset of refs) asset.ref = newKey;
-      changes.push({ filePath, before, after: JSON.stringify(data, null, 2) });
+      let changed = false;
+      if (Array.isArray(project?.assets)) {
+        for (const asset of project.assets) {
+          if (asset?.ref !== oldKey || !['generator', 'composition', 'display'].includes(asset.type)) continue;
+          asset.ref = newKey;
+          if (asset.name === path.parse(source).name) asset.name = className;
+          changed = true;
+        }
+      }
+      if (mayBeDisplay && Array.isArray(project?.emitters)) {
+        for (const emitter of project.emitters) {
+          const asset = emitter?.displayEmission?.asset;
+          if (asset?.path !== oldKey) continue;
+          Object.assign(asset, { path: newKey, className, packageName });
+          if (asset.project?.tool === 'display') Object.assign(asset.project, { projectName: className, packageName });
+          changed = true;
+        }
+      }
+      if (changed) changes.push({ filePath, before, after: JSON.stringify(data, null, 2) });
     }
     for (const folder of tree.folders) await visit(folder);
   }
@@ -650,22 +650,30 @@ async function moveWorkspaceProject(root, { filePath, modulePath, packageName })
   const destination = path.join(mirror, project.filename);
   if (samePath(source, destination)) return source;
   await checkProjectName(mirror, project.name);
+  return relocateProject(root, source, destination, tree.packageName);
+}
+
+async function relocateProject(root, source, destination, packageName) {
   const before = await fs.readFile(source, 'utf8');
-  const content = reboundProjectText(before, path.extname(source), project.name, tree.packageName);
-  const changes = await animationReferenceChanges(root, source, destination);
+  const content = reboundProjectText(before, path.extname(source), path.parse(destination).name, packageName);
+  const changes = await assetReferenceChanges(root, source, destination, packageName);
   const updated = [];
-  await writeTextFileAtomic(destination, content, { overwrite: false });
+  const caseOnly = samePath(source, destination);
+  if (caseOnly) await fs.rename(source, destination);
+  else await writeTextFileAtomic(destination, content, { overwrite: false });
   try {
     for (const change of changes) {
-      if (await fs.readFile(change.filePath, 'utf8') !== change.before) throw new Error('动画项目已更改，请重试。');
+      if (await fs.readFile(change.filePath, 'utf8') !== change.before) throw new Error('引用素材的项目已更改，请重试。');
       await writeTextFileAtomic(change.filePath, change.after);
       updated.push(change);
     }
-    if (await fs.readFile(source, 'utf8') !== before) throw new Error('项目已更改，请重试。');
-    await fs.unlink(source);
+    if (await fs.readFile(caseOnly ? destination : source, 'utf8') !== before) throw new Error('项目已更改，请重试。');
+    if (caseOnly) await writeTextFileAtomic(destination, content);
+    else await fs.unlink(source);
   } catch (error) {
     for (const change of updated.reverse()) await writeTextFileAtomic(change.filePath, change.before);
-    await fs.unlink(destination);
+    if (caseOnly) await fs.rename(destination, source);
+    else await fs.unlink(destination);
     throw error;
   }
   return destination;
@@ -703,7 +711,7 @@ async function exportWorkspaceKotlin(filePath, text, options) {
 }
 
 function associatedProjectPath(argv, workingDirectory = process.cwd()) {
-  const argument = argv.slice(1).find((value) => typeof value === 'string' && !value.startsWith('-') && projectExtension.test(value));
+  const argument = argv.slice(1).find((value) => typeof value === 'string' && !value.startsWith('-') && isProjectFile(value));
   return argument ? path.resolve(workingDirectory, argument) : '';
 }
 

@@ -11,6 +11,7 @@ test('offers the requested project type filters', () => {
   assert.deepEqual(PROJECT_TYPE_FILTERS, [
     { value: '', label: '全部类型' },
     { value: 'animation', label: 'Animation' },
+    { value: 'display', label: 'DisplayEntity' },
     { value: 'composition', label: 'Composition' },
     { value: 'generator', label: 'Emitter' },
     { value: 'pointsbuilder', label: 'PointsBuilder' }

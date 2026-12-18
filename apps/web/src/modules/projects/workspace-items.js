@@ -1,5 +1,5 @@
 import { dedupeProjectItems, normalizeProjectFilePath } from './project-index.js';
-import { normalizeProjectType } from './project-types.js';
+import { normalizeProjectType, projectTypeFromFileName } from './project-types.js';
 
 export function buildWorkspaceItems(projects = [], recentFiles = []) {
   const items = dedupeProjectItems(projects).map((item) => ({
@@ -14,6 +14,7 @@ export function buildWorkspaceItems(projects = [], recentFiles = []) {
     paths.add(path);
     items.push({
       ...file,
+      tool: file.tool || projectTypeFromFileName(path),
       name: file.name || String(file.filePath).split(/[\\/]/).pop(),
       source: 'recent',
       key: `file:${path}`

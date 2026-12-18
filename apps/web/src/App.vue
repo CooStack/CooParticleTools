@@ -42,7 +42,7 @@ const route = useRoute();
 const router = useRouter();
 const shell = getElectronShell();
 const animationReturn = computed(() => {
-  if (!['generator','composition'].includes(route.name)) return null;
+  if (!['generator', 'composition', 'display'].includes(route.name)) return null;
   const back = JSON.parse(sessionStorage.getItem('cpa:return') || 'null');
   if (!back || route.name !== back.type) return null;
   return (back.assetRecord && back.assetRecord === route.query.projectId)
