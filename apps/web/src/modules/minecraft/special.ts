@@ -180,7 +180,7 @@ export function specialGeometry(identifier: string, options: MinecraftModelOptio
       texture: `${fluid}_${direction === 'up' || direction === 'down' ? 'still' : 'flow'}`, tintindex: id === 'water' ? 0 : undefined,
     }]));
     return { elements: [{ from: [0, 0, 0], to: [16, height, 16], faces } as Element], y: 0,
-      tint: id === 'water' ? 0x3f76e4 : 0xffffff, blend: id === 'water' };
+      tint: id === 'water' ? 0x3f76e4 : 0xffffff };
   }
   return null;
 }

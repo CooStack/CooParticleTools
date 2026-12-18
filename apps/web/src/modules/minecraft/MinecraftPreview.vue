@@ -12,6 +12,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { addMinecraftPreviewLighting } from './lighting';
 import { createMinecraftObject } from './renderer';
 import { minecraftSourceChanged, type MinecraftBlockState, type MinecraftKind } from './resources';
 import type { DisplayContext } from './models';
@@ -28,9 +29,7 @@ const error = ref('');
 const notes = ref('');
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(35, 1, .05, 64);
-const sun = new THREE.DirectionalLight(0xffffff, 2.2);
-sun.position.set(3, 5, 4);
-scene.add(sun, new THREE.HemisphereLight(0xffffff, 0xc6c6c6, 1.3));
+addMinecraftPreviewLighting(scene);
 let renderer: THREE.WebGLRenderer | undefined;
 let controls: OrbitControls | undefined;
 let observer: ResizeObserver | undefined;

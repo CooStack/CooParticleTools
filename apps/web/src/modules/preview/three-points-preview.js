@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { collisionBlockQuaternion } from '../generator/preview-collision.js';
+import { addMinecraftPreviewLighting } from '../minecraft/lighting.ts';
 import { onPreviewColorsChange, readPreviewColors } from '../theme/preview-colors.js';
 import { ADAPTIVE_GRID_BASE_STEP, resolveAdaptiveGridLod } from './adaptive-grid.js';
 import { createParticleQuadTransform, particleScalePivotOffset, particleRadians } from './particle-quad-transform.js';
@@ -15,6 +16,8 @@ const PREVIEW_SPRITE_SCALE = 1.6;
 const MAX_RENDERED_SPRITES = 65536;
 const DEFAULT_INTERPOLATION_MS = 50;
 const INFINITE_GRID_PLANE_SIZE = 1000000;
+const GRID_Y = -0.01;
+const GRID_RENDER_ORDER = -10;
 
 const pointVertexShader = `
 attribute vec3 prevPosition;
@@ -176,7 +179,8 @@ uniform float uLodBlend;
 uniform vec2 uCenterXZ;
 uniform mat4 uInvProjection;
 uniform mat4 uInvView;
-uniform vec3 uPlaneOrigin;
+uniform mat4 uViewProjection;
+uniform float uGridY;
 uniform float uFadeStart;
 uniform float uFadeEnd;
 uniform vec3 uGridColor;
@@ -203,9 +207,13 @@ void main() {
   vec3 rayDirection = normalize(rayEnd - rayStart);
   float denominator = rayDirection.y;
   if (abs(denominator) < 0.00001) discard;
-  float rayDistance = (uPlaneOrigin.y - rayStart.y) / denominator;
+  float rayDistance = (uGridY - rayStart.y) / denominator;
   if (rayDistance < 0.0) discard;
   vec3 worldPosition = rayStart + rayDirection * rayDistance;
+  // The fullscreen triangle's depth is unrelated to the world-space grid under this pixel.
+  vec4 clipPosition = uViewProjection * vec4(worldPosition, 1.0);
+  float depth = clipPosition.z / clipPosition.w;
+  if (depth < -1.0 || depth > 1.0) discard;
   vec2 worldDerivative = fwidth(worldPosition.xz);
   float baseDensity = max(worldDerivative.x, worldDerivative.y) / max(uFineStep, 0.0001);
   float densityLevel = clamp(floor(log2(max(baseDensity / 0.45, 1.0))), 0.0, 20.0);
@@ -229,6 +237,7 @@ void main() {
   float coarseAlpha = coarseLine * 0.92;
   float alpha = max(fineAlpha, coarseAlpha) * fade;
   if (alpha <= 0.01) discard;
+  gl_FragDepth = depth * 0.5 + 0.5;
   gl_FragColor = vec4(uGridColor, alpha);
   #include <colorspace_fragment>
 }
@@ -395,6 +404,7 @@ function splitPreviewPoints(points, billboard, oriented) {
 
 export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFpsChange = null }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.localClippingEnabled = true;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.setClearColor(0x000000, 0);
   if ('outputColorSpace' in renderer) renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -430,18 +440,15 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
   let selectedBlockEdgeMaterial;
   let selectedBlockIds = new Set();
 
-  const ambient = new THREE.AmbientLight(0xffffff, 0.85);
-  const directional = new THREE.DirectionalLight(0xffffff, 0.9);
-  directional.position.set(5, 8, 6);
-  scene.add(ambient);
-  scene.add(directional);
+  addMinecraftPreviewLighting(scene);
+
+  const gridBlend = { near: new THREE.Plane(), far: new THREE.Plane(), farOrder: GRID_RENDER_ORDER - 1 };
 
   const themeHost = host.closest?.('[data-theme]') || document.body;
   const gridMaterial = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    depthTest: false,
-    side: THREE.DoubleSide,
+    depthTest: true,
     extensions: { derivatives: true },
     uniforms: {
       uFineStep: { value: ADAPTIVE_GRID_BASE_STEP },
@@ -449,7 +456,8 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
       uCenterXZ: { value: new THREE.Vector2() },
       uInvProjection: { value: new THREE.Matrix4() },
       uInvView: { value: new THREE.Matrix4() },
-      uPlaneOrigin: { value: new THREE.Vector3(0, -0.01, 0) },
+      uViewProjection: { value: new THREE.Matrix4() },
+      uGridY: { value: GRID_Y },
       uFadeStart: { value: 12 },
       uFadeEnd: { value: 64 },
       uGridColor: { value: new THREE.Color() }
@@ -459,7 +467,7 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
   });
   const grid = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), gridMaterial);
   grid.frustumCulled = false;
-  grid.renderOrder = -10;
+  grid.renderOrder = GRID_RENDER_ORDER;
   const axes = new THREE.AxesHelper(4);
   scene.add(grid);
   scene.add(axes);
@@ -555,8 +563,13 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
 
   function updateAdaptiveGrid() {
     camera.updateMatrixWorld();
-    gridMaterial.uniforms.uInvProjection.value.copy(camera.projectionMatrix).invert();
+    gridMaterial.uniforms.uInvProjection.value.copy(camera.projectionMatrixInverse);
     gridMaterial.uniforms.uInvView.value.copy(camera.matrixWorld);
+    gridMaterial.uniforms.uViewProjection.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    // Blend far-side translucent fragments first, then the grid, then the camera-side fragments.
+    const side = camera.position.y >= GRID_Y ? 1 : -1;
+    gridBlend.near.setComponents(0, side, 0, -side * GRID_Y);
+    gridBlend.far.setComponents(0, -side, 0, side * GRID_Y - 0.00001);
     const cameraDistance = camera.position.distanceTo(controls.target);
     const lod = resolveAdaptiveGridLod({
       distance: cameraDistance,
@@ -569,7 +582,6 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     }
     gridMaterial.uniforms.uLodBlend.value = lod.blend;
     gridMaterial.uniforms.uCenterXZ.value.set(controls.target.x, controls.target.z);
-    gridMaterial.uniforms.uPlaneOrigin.value.set(controls.target.x, -0.01, controls.target.z);
     const fadeEnd = Math.min(
       INFINITE_GRID_PLANE_SIZE * 0.35,
       Math.max(lod.coarseStep * 96, cameraDistance * 16)
@@ -1212,7 +1224,7 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     setCollisionBlocks,
     setPointSize,
     setInterpolationDuration,
-    getInteractionContext: () => ({ scene, camera, controls, canvas: renderer.domElement, collisionBlocks, selectCollisionBlocks }),
+    getInteractionContext: () => ({ scene, camera, controls, canvas: renderer.domElement, gridBlend, collisionBlocks, selectCollisionBlocks }),
     dispose
   };
 }

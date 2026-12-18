@@ -1,5 +1,5 @@
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, type Scene } from 'three';
-import { createMinecraftObject } from '../minecraft/renderer';
+import { createMinecraftObject, type GridBlend } from '../minecraft/renderer';
 import type { EvaluatedNode } from './scene';
 
 type Visual = EvaluatedNode & { clipId?: string };
@@ -8,7 +8,7 @@ type Slot = { pivot: Group; signature: string };
 type Resource = { users: Set<Group>; model?: Model; error?: string };
 
 /** One matrix per draw. Resource loads may complete after a seek or document switch. */
-export function createDisplayLayer(root: string, scene: Scene, onError: (message: string) => void) {
+export function createDisplayLayer(root: string, scene: Scene, onError: (message: string) => void, grid: GridBlend) {
   const group = new Group();
   group.name = 'display-layer';
   scene.add(group);
@@ -38,7 +38,7 @@ export function createDisplayLayer(root: string, scene: Scene, onError: (message
   function load(signature: string, request: Parameters<typeof createMinecraftObject>[1]) {
     const resource: Resource = { users:new Set() };
     resources.set(signature, resource);
-    createMinecraftObject(root, request).then(model => {
+    createMinecraftObject(root, request, grid).then(model => {
       if (!resource.users.size) return model.dispose();
       resource.model = model;
       model.setTick(currentTick);

@@ -17,8 +17,8 @@ const vector = (v: Vector3) => ({ x: v.x, y: v.y, z: v.z });
 export function mountViewport(canvas: HTMLCanvasElement, root: string, handlers: Handlers) {
   const host = canvas.parentElement!;
   const view = createThreePointsPreview({ canvas, host });
-  const { scene, camera, controls } = view.getInteractionContext();
-  const layer = createDisplayLayer(root, scene, handlers.error);
+  const { scene, camera, controls, gridBlend } = view.getInteractionContext();
+  const layer = createDisplayLayer(root, scene, handlers.error, gridBlend);
   const origin = new Group();
   const target = new Object3D();
   origin.matrixAutoUpdate = false;
