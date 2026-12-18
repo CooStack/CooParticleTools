@@ -284,7 +284,7 @@ function applyTracks(node: DisplayNode, tracks: DisplayTrack[], tick: number, sc
   }
 }
 
-function localMatrix(node: DisplayNode, rotation: Quaternion) {
+export function localMatrix(node: Pick<Properties, 'position' | 'rotation' | 'scale' | 'pivot'>, rotation = quaternion(node.rotation)) {
   const pivot = vector(node.pivot);
   return new Matrix4().compose(vector(node.position).add(pivot), rotation, vector(node.scale))
     .multiply(new Matrix4().makeTranslation(-pivot.x, -pivot.y, -pivot.z));
