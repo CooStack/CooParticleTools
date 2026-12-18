@@ -2,14 +2,18 @@
 
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 const { crc32 } = require('node:zlib');
 const { fromBufferPromise } = require('yauzl');
+const registry = require('./minecraft-1.21.1-registry.json');
 
 const maxArchiveBytes = 128 * 1024 * 1024;
 const maxAssetBytes = 16 * 1024 * 1024;
 const maxEntries = 100_000;
 const versionEntry = 'version.json';
 const languageEntry = 'assets/minecraft/lang/en_us.json';
+const chineseLanguageEntry = 'assets/minecraft/lang/zh_cn.json';
+const chineseLanguageHash = 'de1ae476a280886cd270351333c1f05e4ee9c5a5';
 const pngSignature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 let cachedClient;
 
@@ -44,7 +48,24 @@ async function archiveSnapshot(filePath) {
   }
 }
 
-async function indexClient(data) {
+async function installedChineseLanguage(filePath) {
+  const versionFolder = path.dirname(filePath);
+  const versionsFolder = path.dirname(versionFolder);
+  if (path.basename(versionsFolder) !== 'versions') return null;
+  const source = path.join(path.dirname(versionsFolder), 'assets', 'objects', chineseLanguageHash.slice(0, 2), chineseLanguageHash);
+  try {
+    const stats = await fs.stat(source);
+    if (!stats.isFile() || stats.size !== 572722) throw new Error('启动器的简体中文语言文件大小不符。');
+    const bytes = await fs.readFile(source);
+    if (createHash('sha1').update(bytes).digest('hex') !== chineseLanguageHash) throw new Error('启动器的简体中文语言文件校验失败。');
+    return JSON.parse(bytes);
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+async function indexClient(data, filePath) {
   const zip = await fromBufferPromise(data, { strictFileNames: true });
   try {
     if (zip.entryCount > maxEntries) throw new Error('客户端包包含过多条目。');
@@ -84,8 +105,29 @@ async function indexClient(data) {
       throw new Error('包内缺少有效的原版纹理。');
     }
 
+    const resources = [];
+    for (const kind of ['block', 'item']) {
+      for (const resource of kind === 'block' ? Object.keys(registry.block) : registry.item) {
+        const blockKey = `block.minecraft.${resource}`;
+        const itemKey = `item.minecraft.${resource}`;
+        const key = kind === 'block' || !language[itemKey] && language[blockKey] ? blockKey : itemKey;
+        const label = language[key];
+        const properties = kind === 'block' ? registry.block[resource] : undefined;
+        resources.push({ kind, id: `minecraft:${resource}`, key, label: typeof label === 'string' ? label : resource, properties });
+      }
+    }
+
     return {
       version,
+      async catalog() {
+        const translation = entries.has(chineseLanguageEntry)
+          ? JSON.parse(await readEntry(chineseLanguageEntry)) : await installedChineseLanguage(filePath);
+        return {
+          locale: translation ? 'zh_cn' : 'en_us',
+          animatedTextures: [...entries.keys()].filter(name => /\/textures\/.+\.png\.mcmeta$/.test(name)),
+          resources: resources.map(({ key, ...entry }) => ({ ...entry, name: translation?.[key] || entry.label }))
+        };
+      },
       async read(name) {
         if (!isResourcePath(name)) throw new Error('只能读取客户端包 assets 下的资源。');
         try {
@@ -109,7 +151,7 @@ async function loadMinecraftClient(filePath, target) {
       throw new Error('请选择 Minecraft Java 客户端 .jar 文件。');
     }
     snapshot = await archiveSnapshot(filePath);
-    client = snapshot.client || await indexClient(snapshot.data);
+    client = snapshot.client || { ...await indexClient(snapshot.data, filePath), revision: snapshot.revision };
   } catch (cause) {
     const detail = cause.code === 'ENOENT' ? '文件不存在，请重新选择。' : cause.message;
     const name = typeof filePath === 'string' ? `“${path.basename(filePath)}”` : '';
