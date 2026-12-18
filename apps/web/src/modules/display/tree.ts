@@ -250,6 +250,12 @@ export function enterDisplayFormation(project: DisplayProject, id: string) {
   const { source } = control;
   // Keep the same array ancestry: generated IDs, indexed tracks and references are unchanged.
   const group = createNode('group', `整体 · ${source.name}`, source.parentId);
+  // Use the shared layout pivot in parent space. A pivot alone leaves the group matrix unchanged.
+  group.pivot = {
+    x: source.position.x + source.pivot.x,
+    y: source.position.y + source.pivot.y,
+    z: source.position.z + source.pivot.z
+  };
   project.nodes.splice(project.nodes.indexOf(source), 0, group);
   source.parentId = group.id;
   return group.id;

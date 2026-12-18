@@ -33,6 +33,8 @@ test('formation entry reuses an exclusive group and only wraps the selected arra
   parent.scale = v(2, 3, 4);
   parent.rotation.z = 30;
   const array = createNode('group', '排列', parent.id);
+  array.position = v(9, -3, 4);
+  array.pivot = v(-2, 1, 3);
   array.array = createArray();
   array.array.builder.state.root.children[0].params.count = 3;
   array.array.excluded = [0];
@@ -57,6 +59,7 @@ test('formation entry reuses an exclusive group and only wraps the selected arra
   const controllerId = enterDisplayFormation(project, array.id);
   const controller = project.nodes.find(node => node.id === controllerId);
   assert.equal(controller.parentId, parent.id);
+  assert.deepEqual(controller.pivot, v(7, -2, 7));
   assert.equal(controller.array, undefined);
   assert.equal(array.parentId, controllerId);
   assert.equal(neighbor.parentId, parent.id);

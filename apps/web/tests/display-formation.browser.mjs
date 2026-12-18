@@ -42,6 +42,8 @@ try {
   await add('组 1', '方块');
   await pick('组 1').click();
   await add('组 1', '物品');
+  await fill(field('position', 0), 1.5);
+  await fill(field('pivot', 0), -0.5);
   await button('创建排列').click();
   const item = pick('物品 3');
   const itemId = await item.getAttribute('data-id');
@@ -62,7 +64,7 @@ try {
   await button('编辑排列整体').click();
   assert.equal(await control.getAttribute('data-id'), controllerId);
   assert.equal(await control.count(), 1);
-  await fill(field('pivot', 0), 1);
+  assert.equal(Number(await field('pivot', 0).inputValue()), 1);
   await fill(field('rotation', 1), 90);
   await fill(field('scale', 2), 2);
   await fill(field('position', 0), 3);
