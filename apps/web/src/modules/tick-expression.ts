@@ -1,4 +1,3 @@
-// @ts-expect-error The existing expression parser exposes an untyped AST.
 import { parseGeneratorExpression } from './generator/typed-expression.js';
 import { parseGeneratorVectorValue } from './generator/parameter-values.ts';
 

@@ -8,7 +8,6 @@ import NumericInput from './NumericInput.vue';
 import SharedIcon from './SharedIcon.vue';
 import TickExpressionField from './TickExpressionField.vue';
 import VectorInput from './VectorInput.vue';
-// @ts-expect-error The shared modal focus helper is implemented in JavaScript.
 import { useModalFocus } from '../composables/useModalFocus.js';
 import { formatGeneratorVectorValue, parseGeneratorVectorValue } from '../modules/generator/parameter-values.ts';
 import {

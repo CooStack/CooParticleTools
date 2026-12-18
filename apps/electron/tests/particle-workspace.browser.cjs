@@ -79,7 +79,7 @@ async function fileContaining(file, pattern) {
     await page.locator('.workspace-empty').getByRole('button', { name: '打开工作区' }).click();
     const minecraft = page.getByRole('region', { name: 'Minecraft 版本与资源' });
     await minecraft.getByText('Minecraft 1.21.1', { exact: true }).waitFor();
-    await minecraft.getByText('cplib 2.5.6.3-SNAPSHOT', { exact: true }).waitFor();
+    await minecraft.getByText('适配 cplib 2.5.10', { exact: true }).waitFor();
     await minecraft.getByText('旧工程未设版本，当前使用默认值').waitFor();
     assert.equal(await fs.readFile(manifest, 'utf8'), legacy);
     const chooseClient = minecraft.getByRole('button', { name: '选择客户端包' });

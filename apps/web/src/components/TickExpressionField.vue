@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
-// @ts-expect-error The shared completion helpers are implemented in JavaScript.
 import { applyGeneratorExpressionCompletion, filterGeneratorExpressionCompletions } from '../modules/generator/expression-runtime.js';
 import type { TickVariable } from '../modules/tick-actions.ts';
 import { compileTickExpression, scanTickPlaceholders, tickExpressionMembers, tickMathConstants, tickMathFunctions, type TickExpression } from '../modules/tick-expression.ts';
