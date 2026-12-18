@@ -8,9 +8,9 @@
       <p v-else class="problem">目标版本未适配，无法导出 Kotlin 或加载客户端资源</p>
     </div>
     <div role="status">
-      <p v-if="client?.status === 'ready'">来源：本地客户端 · {{ client.version }}</p>
-      <p v-else-if="client?.status === 'invalid'">来源：客户端包不可用</p>
-      <p v-else>来源：未选择客户端包</p>
+      <p v-if="client?.status === 'ready'">来源：{{ client.source === 'builtin' ? '内置原版资源' : '本地客户端' }} · {{ client.version }}</p>
+      <p v-else-if="client?.status === 'invalid'">来源：{{ client.source === 'builtin' ? '内置资源包不可用' : '客户端包不可用' }}</p>
+      <p v-else>来源：目标版本暂无可用资源</p>
       <p v-if="client?.sourcePath" class="source-path" tabindex="0" :title="client.sourcePath">{{ client.sourcePath }}</p>
     </div>
     <div v-if="target.status !== 'unsupported'" class="actions">
@@ -18,10 +18,12 @@
         :aria-disabled="busy" @click="!busy && emit('save-target')">{{ pending === 'target' ? '正在保存…' : '保存目标版本' }}</button>
       <button ref="clientButton" type="button" class="btn small secondary" :aria-disabled="busy"
         @click="!busy && emit('choose-client')">{{ clientButtonLabel }}</button>
-      <button v-if="client?.status === 'ready'" type="button" class="btn small secondary" :disabled="busy"
-        aria-haspopup="dialog" @click="showBrowser">浏览资源</button>
+      <button v-if="client?.source === 'local'" ref="restoreButton" type="button" class="btn small secondary" :aria-disabled="busy"
+        @click="restoreBuiltin">{{ pending === 'builtin' ? '正在恢复内置资源…' : '恢复内置资源' }}</button>
+      <button v-if="client?.status === 'ready'" ref="browseButton" type="button" class="btn small secondary" :aria-disabled="busy"
+        aria-haspopup="dialog" @click="!busy && showBrowser()">浏览资源</button>
     </div>
-    <p v-if="error || client?.status === 'invalid'" class="problem" role="alert">{{ error || client?.message }}</p>
+    <p v-if="sourceError" class="problem" role="alert">{{ sourceError }}</p>
   </section>
   <Teleport to="body">
     <dialog ref="browserDialog" class="resource-dialog" aria-labelledby="workspace-resources-title" data-project-workspace-controls @close="browserOpen = false">
@@ -34,33 +36,53 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import MinecraftResourceBrowser from '../modules/minecraft/MinecraftResourceBrowser.vue';
-import { refreshMinecraftSource } from '../modules/minecraft/resources';
+import { refreshMinecraftSource, type WorkspaceMinecraftClient } from '../modules/minecraft/resources';
 
 const props = defineProps<{
   workspaceRoot: string;
   target: { version: string; cplibVersion: string | null; status: 'default' | 'saved' | 'unsupported' };
-  client?: { version?: string; sourcePath?: string; message?: string; revision?: string; status: 'unconfigured' | 'ready' | 'invalid' };
+  client?: WorkspaceMinecraftClient;
   busy: boolean;
-  pending: 'target' | 'client' | '';
+  pending: 'target' | 'client' | 'builtin' | '';
   error?: string;
 }>();
-const emit = defineEmits<{ 'save-target': []; 'choose-client': [] }>();
+const emit = defineEmits<{ 'save-target': []; 'choose-client': []; 'restore-builtin': [] }>();
 const clientButton = ref<HTMLButtonElement | null>(null);
+const restoreButton = ref<HTMLButtonElement | null>(null);
+const browseButton = ref<HTMLButtonElement | null>(null);
 const browserDialog = ref<HTMLDialogElement | null>(null);
 const browserOpen = ref(false);
+let focusAfterRestore = false;
 const clientButtonLabel = computed(() => {
   if (props.pending === 'client') return '正在检查客户端包…';
-  return props.client?.sourcePath ? '更换客户端包' : '选择客户端包';
+  return props.client?.source === 'local' ? '更换客户端包' : '选择客户端包';
 });
+const sourceError = computed(() => props.error || (props.client?.status === 'invalid' ? props.client.message : ''));
 
 function showBrowser() {
   browserOpen.value = true;
   browserDialog.value?.showModal();
 }
 
-watch(() => [props.workspaceRoot, props.client?.sourcePath, props.client?.revision], ([root], [before]) => {
+function restoreBuiltin() {
+  if (props.busy) return;
+  focusAfterRestore = document.activeElement === restoreButton.value;
+  emit('restore-builtin');
+}
+
+const revision = computed(() => props.client?.status === 'ready' ? props.client.revision : undefined);
+watch([() => props.workspaceRoot, () => props.client?.source, revision], ([root], [before]) => {
   if (root !== before) browserDialog.value?.close();
-  if (root) refreshMinecraftSource(root, props.client?.revision);
+  if (root) refreshMinecraftSource(root);
+});
+
+watch(() => props.client?.source, async (source, previous) => {
+  if (source !== 'builtin' || previous !== 'local' || !focusAfterRestore) return;
+  focusAfterRestore = false;
+  const focused = document.activeElement;
+  if (focused !== restoreButton.value && focused !== document.body) return;
+  await nextTick();
+  browseButton.value?.focus();
 });
 
 watch(() => props.target.status, async (status, previous) => {

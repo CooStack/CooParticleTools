@@ -1,0 +1,14 @@
+{
+  "archive": "1.21.1-resources.zip",
+  "sha256": "15970a42858c72f84f85209a469d8f4136277f421f37d2a94b17ca827e0cfcaa",
+  "client": {
+    "url": "https://piston-data.mojang.com/v1/objects/30c73b1c5da787909b2f73340419fdf13b9def88/client.jar",
+    "size": 26836906,
+    "sha256": "499f6897d1837516680f3114072d8106e11c9adcd933fe5cf051b551089b0c99"
+  },
+  "zh_cn": {
+    "url": "https://resources.download.minecraft.net/de/de1ae476a280886cd270351333c1f05e4ee9c5a5",
+    "size": 572722,
+    "sha256": "04e511de254d02f345a8dfeb8e0fcbafe8511c7c415f178243fd63d4b4963c65"
+  }
+}

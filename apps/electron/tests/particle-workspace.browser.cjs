@@ -81,6 +81,7 @@ async function fileContaining(file, pattern) {
     await minecraft.getByText('Minecraft 1.21.1', { exact: true }).waitFor();
     await minecraft.getByText('适配 cplib 2.5.10', { exact: true }).waitFor();
     await minecraft.getByText('旧工程未设版本，当前使用默认值').waitFor();
+    await minecraft.getByText('来源：内置原版资源 · 1.21.1').waitFor();
     assert.equal(await fs.readFile(manifest, 'utf8'), legacy);
     const chooseClient = minecraft.getByRole('button', { name: '选择客户端包' });
     await chooseClient.click();
@@ -325,7 +326,8 @@ async function fileContaining(file, pattern) {
     await page.evaluate(() => window.cooParticlesShell.runMenuCommand('open-particle-workspace'));
     await page.waitForURL('**/project-workspace');
     await page.getByText('Another Workspace', { exact: true }).first().waitFor();
-    await minecraft.getByText('来源：未选择客户端包').waitFor();
+    await minecraft.getByText('来源：内置原版资源 · 1.21.1').waitFor();
+    assert.equal(await minecraft.getByText(clientJar, { exact: true }).count(), 0, 'the first workspace override does not bleed into the new root');
     assert.equal(await moduleRow.count(), 0, 'explicitly opening another root replaces the active tree');
     assert.equal(await page.getByText('Workspace With Spaces', { exact: true }).count(), 0);
     await page.getByRole('button', { name: '绑定主模块', exact: true }).click();

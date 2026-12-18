@@ -27,7 +27,8 @@
           </div>
           <WorkspaceMinecraftSettings v-if="workspace.minecraftTarget" :workspace-root="workspace.root" :target="workspace.minecraftTarget"
             :client="workspace.minecraftClient" :busy="busy" :pending="minecraftPending" :error="minecraftError"
-            @save-target="updateMinecraftSettings('target')" @choose-client="updateMinecraftSettings('client')" />
+            @save-target="updateMinecraftSettings('target')" @choose-client="updateMinecraftSettings('client')"
+            @restore-builtin="updateMinecraftSettings('builtin')" />
           <ParticleProjectTree :modules="workspace.modules" :active-path="activeProject?.filePath || ''"
             :workspace-root="workspace.root" :reveal-package="revealPackage" :reveal-file="revealFile"
             :move-disabled="busy || nestedEditor || compositionDraftPending"
@@ -328,10 +329,13 @@ function updateMinecraftSettings(kind) {
     minecraftPending.value = kind;
     try {
       const root = workspace.value.root;
-      const result = unwrap(await (kind === 'target' ? shell.saveWorkspaceMinecraftTarget(root) : shell.chooseWorkspaceMinecraftClient(root)));
-      if (result) {
-        if (kind === 'target') workspace.value.minecraftTarget = result.minecraftTarget;
-        else workspace.value.minecraftClient = result.minecraftClient;
+      if (kind === 'target') {
+        const result = unwrap(await shell.saveWorkspaceMinecraftTarget(root));
+        workspace.value.minecraftTarget = result.minecraftTarget;
+      } else {
+        const operation = kind === 'builtin' ? shell.restoreWorkspaceBuiltinMinecraftResources : shell.chooseWorkspaceMinecraftClient;
+        const result = unwrap(await operation(root));
+        if (result) workspace.value.minecraftClient = result.minecraftClient;
       }
     } finally {
       minecraftPending.value = '';

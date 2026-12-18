@@ -59,6 +59,7 @@ contextBridge.exposeInMainWorld('cooParticlesShell', {
   chooseParticleWorkspace: () => ipcRenderer.invoke('shell:chooseParticleWorkspace'),
   saveWorkspaceMinecraftTarget: (root) => ipcRenderer.invoke('shell:saveWorkspaceMinecraftTarget', root),
   chooseWorkspaceMinecraftClient: (root) => ipcRenderer.invoke('shell:chooseWorkspaceMinecraftClient', root),
+  restoreWorkspaceBuiltinMinecraftResources: (root) => ipcRenderer.invoke('shell:restoreWorkspaceBuiltinMinecraftResources', root),
   listWorkspaceMinecraftResources: (root) => ipcRenderer.invoke('shell:listWorkspaceMinecraftResources', root),
   readWorkspaceMinecraftResource: (payload) => ipcRenderer.invoke('shell:readWorkspaceMinecraftResource', payload),
   chooseParticleModule: () => ipcRenderer.invoke('shell:chooseParticleModule'),

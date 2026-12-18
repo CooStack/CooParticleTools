@@ -10,8 +10,9 @@
   },
   "scripts": {
     "ensure": "node scripts/ensure-electron.js",
-    "dev": "node scripts/ensure-electron.js && electron .",
-    "start": "node scripts/ensure-electron.js && electron .",
+    "dev": "node scripts/ensure-electron.js && node scripts/prepare-minecraft-resources.js && electron .",
+    "start": "npm run dev",
+    "prepare:minecraft": "node scripts/prepare-minecraft-resources.js",
     "build:web": "pnpm --dir ../web build",
     "build:backend": "node scripts/build-backend.js",
     "build:win": "pnpm run dist:win",
@@ -38,6 +39,7 @@
       { "ext": "cpb", "name": "CooParticles PointsBuilder Project" }
     ],
     "asar": true,
+    "beforePack": "./scripts/prepare-minecraft-resources.js",
     "directories": {
       "output": "../../dist/windows"
     },
@@ -46,6 +48,10 @@
       "package.json"
     ],
     "extraResources": [
+      {
+        "from": "build/minecraft/1.21.1-resources.zip",
+        "to": "minecraft/1.21.1-resources.zip"
+      },
       {
         "from": "../../build/backend/coo-particles-backend",
         "to": "backend",

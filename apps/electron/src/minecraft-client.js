@@ -6,6 +6,7 @@ const { createHash } = require('node:crypto');
 const { crc32 } = require('node:zlib');
 const { fromBufferPromise } = require('yauzl');
 const registry = require('./minecraft-1.21.1-registry.json');
+const builtin = require('./minecraft-builtin-lock.json');
 
 const maxArchiveBytes = 128 * 1024 * 1024;
 const maxAssetBytes = 16 * 1024 * 1024;
@@ -48,11 +49,14 @@ async function archiveSnapshot(filePath) {
   }
 }
 
-async function installedChineseLanguage(filePath) {
+function installedChineseLanguagePath(filePath) {
   const versionFolder = path.dirname(filePath);
   const versionsFolder = path.dirname(versionFolder);
   if (path.basename(versionsFolder) !== 'versions') return null;
-  const source = path.join(path.dirname(versionsFolder), 'assets', 'objects', chineseLanguageHash.slice(0, 2), chineseLanguageHash);
+  return path.join(path.dirname(versionsFolder), 'assets', 'objects', chineseLanguageHash.slice(0, 2), chineseLanguageHash);
+}
+
+async function installedChineseLanguage(source) {
   try {
     const stats = await fs.stat(source);
     if (!stats.isFile() || stats.size !== 572722) throw new Error('启动器的简体中文语言文件大小不符。');
@@ -65,7 +69,7 @@ async function installedChineseLanguage(filePath) {
   }
 }
 
-async function indexClient(data, filePath) {
+async function indexClient(data, launcherClientPath) {
   const zip = await fromBufferPromise(data, { strictFileNames: true });
   try {
     if (zip.entryCount > maxEntries) throw new Error('客户端包包含过多条目。');
@@ -117,11 +121,14 @@ async function indexClient(data, filePath) {
       }
     }
 
+    const launcherLanguagePath = launcherClientPath && !entries.has(chineseLanguageEntry) && installedChineseLanguagePath(launcherClientPath);
     return {
       version,
+      launcherLanguagePath,
       async catalog() {
         const translation = entries.has(chineseLanguageEntry)
-          ? JSON.parse(await readEntry(chineseLanguageEntry)) : await installedChineseLanguage(filePath);
+          ? JSON.parse(await readEntry(chineseLanguageEntry))
+          : launcherLanguagePath && await installedChineseLanguage(launcherLanguagePath);
         return {
           locale: translation ? 'zh_cn' : 'en_us',
           animatedTextures: [...entries.keys()].filter(name => /\/textures\/.+\.png\.mcmeta$/.test(name)),
@@ -143,25 +150,50 @@ async function indexClient(data, filePath) {
   }
 }
 
-async function loadMinecraftClient(filePath, target) {
+async function loadArchive(filePath, target, isBuiltin) {
   let snapshot;
   let client;
+  const name = isBuiltin ? 'Minecraft 内置资源包' : `Minecraft 客户端包“${path.basename(filePath)}”`;
   try {
-    if (typeof filePath !== 'string' || path.extname(filePath).toLowerCase() !== '.jar') {
-      throw new Error('请选择 Minecraft Java 客户端 .jar 文件。');
-    }
     snapshot = await archiveSnapshot(filePath);
-    client = snapshot.client || { ...await indexClient(snapshot.data, filePath), revision: snapshot.revision };
+    client = snapshot.client;
+    if (!client) {
+      if (isBuiltin && createHash('sha256').update(snapshot.data).digest('hex') !== builtin.sha256) {
+        throw new Error('SHA-256 校验失败，请重新准备资源或重装应用。');
+      }
+      const revision = isBuiltin ? `builtin:${builtin.sha256}`
+        : `local:${createHash('sha256').update(filePath).update('\0').update(snapshot.revision).digest('hex')}`;
+      client = { ...await indexClient(snapshot.data, isBuiltin ? null : filePath), revision };
+    }
   } catch (cause) {
-    const detail = cause.code === 'ENOENT' ? '文件不存在，请重新选择。' : cause.message;
-    const name = typeof filePath === 'string' ? `“${path.basename(filePath)}”` : '';
-    throw new Error(`无法读取 Minecraft 客户端包${name}：${detail}`, { cause });
+    const detail = cause.code === 'ENOENT'
+      ? (isBuiltin ? '文件不存在，请准备内置资源或重装应用。' : '文件不存在，请重新选择。') : cause.message;
+    throw new Error(`无法读取 ${name}：${detail}`, { cause });
   }
-  if (client.version !== target.version) {
-    throw new Error(`客户端包“${path.basename(filePath)}”是 Minecraft ${client.version}，与工作区目标 ${target.version} 不匹配。`);
+  if (target && client.version !== target.version) {
+    throw new Error(`${name}是 Minecraft ${client.version}，与工作区目标 ${target.version} 不匹配。`);
   }
   cachedClient = { filePath, revision: snapshot.revision, client };
+  if (client.launcherLanguagePath) {
+    const stats = await fs.stat(client.launcherLanguagePath, { bigint: true }).catch(error => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (stats) return { ...client, revision: `${client.revision}:${fileRevision(stats)}` };
+  }
   return client;
 }
 
-module.exports = { loadMinecraftClient };
+async function loadMinecraftClient(filePath, target) {
+  if (typeof filePath !== 'string' || path.extname(filePath).toLowerCase() !== '.jar') {
+    throw new Error('请选择 Minecraft Java 客户端 .jar 文件。');
+  }
+  return loadArchive(filePath, target, false);
+}
+
+function loadBuiltinMinecraftResources({ isPackaged, resourcesPath, repoRoot }, target) {
+  const directory = isPackaged ? resourcesPath : path.join(repoRoot, 'apps', 'electron', 'build');
+  return loadArchive(path.join(directory, 'minecraft', builtin.archive), target, true);
+}
+
+module.exports = { loadMinecraftClient, loadBuiltinMinecraftResources };

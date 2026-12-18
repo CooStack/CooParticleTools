@@ -3,7 +3,8 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { loadMinecraftClient } = require('../src/minecraft-client');
+const { loadMinecraftClient, loadBuiltinMinecraftResources } = require('../src/minecraft-client');
+const { archive } = require('../src/minecraft-builtin-lock.json');
 const { languagePath, texturePath, writeClientArchive } = require('./fixtures/minecraft-client.cjs');
 
 const target = { version: '1.21.1' };
@@ -48,4 +49,16 @@ test('switching packages or replacing a package at the same path cannot reuse st
   assert.equal(await read(second), 'Second stone');
   await writeClientArchive(second, { block: 'Latest stone' });
   assert.equal(await read(second), 'Latest stone');
+});
+
+test('packaged resources must come from the fixed bundle and match its pinned digest', async (t) => {
+  const resourcesPath = path.dirname(await temporaryClient(t));
+  const builtin = { isPackaged: true, resourcesPath };
+  await assert.rejects(loadBuiltinMinecraftResources(builtin, target), /内置资源包.*文件不存在/);
+  const folder = path.join(resourcesPath, 'minecraft');
+  await fs.mkdir(folder);
+  const file = path.join(folder, archive);
+  await writeClientArchive(file);
+  await assert.rejects(loadBuiltinMinecraftResources(builtin, target), /内置资源包.*SHA-256 校验失败/);
+  await assert.rejects(loadMinecraftClient(file, target), /\.jar 文件/);
 });

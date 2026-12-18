@@ -58,6 +58,19 @@ npm run dev
 
 `pnpm install` / `pnpm run dev` also works.
 
+### Minecraft 1.21.1 预览资源
+
+Electron 默认使用内置 1.21.1 资源。安装后不需要 Minecraft、客户端 JAR 或联网，即可在工作区按中文名称浏览方块和物品，并在 `.cpd` 和 Animation 中预览。需要使用别的本地 1.21.1 客户端资源时，可在工作区选择客户端包，也可随时「恢复内置资源」。旧工作区已选择的包继续有效；文件丢失或无效时会提示修复，不会静默切换或改写工作区配置。独立素材使用内置资源，不读取某个工作区的本地 JAR。
+
+正常开发启动和 Windows 打包会先校验本地资源产物，如缺失则从 Mojang 下载锁定版本。已取得原版客户端和简体中文语言文件时，也可从仓库根目录离线准备：
+
+```powershell
+pnpm --dir apps/electron prepare:minecraft --client '<1.21.1 客户端 JAR>' --zh-cn '<zh_cn.json 或启动器对象文件>'
+pnpm --dir apps/electron dist:win
+```
+
+也可用环境变量 `COO_MINECRAFT_CLIENT_JAR`、`COO_MINECRAFT_ZH_CN` 指定输入。输入和生成物均校验 SHA-256；产物位于 `apps/electron/build/minecraft/1.21.1-resources.zip`，发布包将其放在 `resources/minecraft/`。ZIP 只含版本元数据、语言、用于预览的方块状态、模型、纹理及纹理动画元数据；不含原版客户端 JAR、Java 字节码、声音或世界数据，也不提交原版资源到 Git。对外分发含原版资源的构建前需自行确认分发权限。此资源包不增加新游戏版本或原版渲染能力，不改变 Kotlin 导出。
+
 ## 项目工作区
 
 在桌面端打开一个 Java / Kotlin 项目根目录，再绑定模块和根包名。如果工作区根目录已有 `src/main/kotlin` 或 `src/main/java`，可直接选择「绑定主模块」，无需再次选择模块目录；Kotlin 仍导出到根目录的 `src/main/kotlin`。每次只打开一个工作区；通过「文件 → 打开工作区」可以换到另一个项目根目录，「文件 → 独立项目」保留原有入口，Shader 仅在独立模式下创建。

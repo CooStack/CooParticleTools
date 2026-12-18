@@ -16,7 +16,7 @@ const { mapLegacyUrlToAppUrl } = require('./legacy-navigation');
 const { resolveBackendLaunch } = require('./backend-launch');
 const { isWorkspacePopoutUrl, workspacePopoutOptions, restoreWorkspacePopoutBounds } = require('./workspace-popout');
 const particleWorkspace = require('./particle-workspace');
-const { loadMinecraftClient } = require('./minecraft-client');
+const { loadMinecraftClient, loadBuiltinMinecraftResources } = require('./minecraft-client');
 const {
   buildMenuModel,
   isRecentProjectId,
@@ -81,20 +81,30 @@ async function requireActiveWorkspaceRoot(expectedRoot) {
   return root;
 }
 
+function workspaceMinecraftClient(target, sourcePath) {
+  return sourcePath === null ? loadBuiltinMinecraftResources({
+    isPackaged: app.isPackaged, resourcesPath: process.resourcesPath, repoRoot,
+  }, target) : loadMinecraftClient(sourcePath, target);
+}
+
+function minecraftSourceDetails(sourcePath, { version, revision }) {
+  return sourcePath === null ? { status: 'ready', source: 'builtin', version, revision }
+    : { status: 'ready', source: 'local', sourcePath, version, revision };
+}
+
 async function workspaceResult(root, options) {
   const workspace = await particleWorkspace.listWorkspace(root, options);
-  if (!workspace.root) return { ok: true, ...workspace };
-  let sourcePath;
-  let minecraftClient = { status: 'unconfigured' };
+  if (!workspace.root || workspace.minecraftTarget.status === 'unsupported') return { ok: true, ...workspace };
+  let sourcePath = null;
+  let minecraftClient;
   try {
+    // 旧偏好已按工作区保存 JAR 路径，保持原选择；未保存（或恢复为 null）则读内置包。
     sourcePath = await minecraftClientPreferences.read(minecraftClientPreference(workspace.root));
-    if (sourcePath) {
-      const target = particleWorkspace.requireSupportedMinecraftTarget(workspace);
-      const { version, revision } = await loadMinecraftClient(sourcePath, target);
-      minecraftClient = { status: 'ready', sourcePath, version, revision };
-    }
+    const client = await workspaceMinecraftClient(workspace.minecraftTarget, sourcePath);
+    minecraftClient = minecraftSourceDetails(sourcePath, client);
   } catch (error) {
-    minecraftClient = { status: 'invalid', sourcePath, message: error.message };
+    minecraftClient = { status: 'invalid', source: sourcePath === null ? 'builtin' : 'local',
+      sourcePath: typeof sourcePath === 'string' ? sourcePath : undefined, message: error.message };
   }
   return { ok: true, ...workspace, minecraftClient };
 }
@@ -986,18 +996,26 @@ ipcMain.handle('shell:chooseWorkspaceMinecraftClient', (event, expectedRoot) => 
     const root = await requireActiveWorkspaceRoot(expectedRoot);
     const target = particleWorkspace.requireSupportedMinecraftTarget(await particleWorkspace.requireWorkspace(root));
     const sourcePath = selection.filePaths[0];
-    const { version, revision } = await loadMinecraftClient(sourcePath, target);
-    await requireActiveWorkspaceRoot(root);
+    const client = await workspaceMinecraftClient(target, sourcePath);
     await minecraftClientPreferences.write(minecraftClientPreference(root), sourcePath);
-    return { ok: true, minecraftClient: { status: 'ready', sourcePath, version, revision } };
+    return { ok: true, minecraftClient: minecraftSourceDetails(sourcePath, client) };
   });
 }));
+ipcMain.handle('shell:restoreWorkspaceBuiltinMinecraftResources', (_event, expectedRoot) => withIpcErrors(() => mutateWorkspace(async () => {
+  const root = await requireActiveWorkspaceRoot(expectedRoot);
+  const target = particleWorkspace.requireSupportedMinecraftTarget(await particleWorkspace.requireWorkspace(root));
+  const client = await workspaceMinecraftClient(target, null);
+  await minecraftClientPreferences.write(minecraftClientPreference(root), null);
+  return { ok: true, minecraftClient: minecraftSourceDetails(null, client) };
+})));
+
 async function activeMinecraftClient(expectedRoot) {
+  // 独立素材没有工作区偏好，只允许读取随应用提供的资源。
+  if (expectedRoot === '') return workspaceMinecraftClient(null, null);
   const root = await requireActiveWorkspaceRoot(expectedRoot);
   const target = particleWorkspace.requireSupportedMinecraftTarget(await particleWorkspace.requireWorkspace(root));
   const sourcePath = await minecraftClientPreferences.read(minecraftClientPreference(root));
-  if (!sourcePath) throw new Error('请先选择工作区的 Minecraft 客户端包。');
-  return loadMinecraftClient(sourcePath, target);
+  return workspaceMinecraftClient(target, sourcePath);
 }
 
 ipcMain.handle('shell:listWorkspaceMinecraftResources', (_event, root) => withIpcErrors(async () => {
@@ -1006,7 +1024,7 @@ ipcMain.handle('shell:listWorkspaceMinecraftResources', (_event, root) => withIp
 }));
 ipcMain.handle('shell:readWorkspaceMinecraftResource', (_event, { root, path: resourcePath, revision } = {}) => withIpcErrors(async () => {
   const client = await activeMinecraftClient(root);
-  if (revision && revision !== client.revision) throw new Error('Minecraft 客户端包已更换，请刷新资源。');
+  if (revision && revision !== client.revision) throw new Error('Minecraft 资源来源已更换，请刷新资源。');
   return { ok: true, revision: client.revision, bytes: Uint8Array.from(await client.read(resourcePath)) };
 }));
 ipcMain.handle('shell:chooseParticleModule', (event) => withIpcErrors(async () => {

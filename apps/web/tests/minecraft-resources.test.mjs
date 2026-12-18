@@ -1,12 +1,20 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { blockModelChoices, loadMinecraftModel, resolveTexture } from '../src/modules/minecraft/models.ts';
 import { resourcePath } from '../src/modules/minecraft/resources.ts';
 import { specialGeometry } from '../src/modules/minecraft/special.ts';
 
-const { loadMinecraftClient } = createRequire(import.meta.url)('../../electron/src/minecraft-client');
+const require = createRequire(import.meta.url);
+const { loadMinecraftClient, loadBuiltinMinecraftResources } = require('../../electron/src/minecraft-client');
+const { archive } = require('../../electron/src/minecraft-builtin-lock.json');
 const clientPath = process.env.COO_MINECRAFT_CLIENT_TEST_JAR;
+const repoRoot = fileURLToPath(new URL('../../../', import.meta.url));
+const resourcesPath = process.env.COO_PACKAGED_RESOURCES_PATH;
+const hasBuiltin = resourcesPath || existsSync(new URL(`../../electron/build/minecraft/${archive}`, import.meta.url));
+const target = { version: '1.21.1' };
 
 test('weighted variants replay deterministically and multipart combines matching conditions', () => {
   const one = { model: 'primary', weight: 2 };
@@ -59,9 +67,7 @@ test('vanilla 1.21.1 provides real registry IDs and model dependencies', { skip:
   assert.equal(resolveTexture(coreModel, coreModel.elements[0].faces.up.texture), 'block/heavy_core');
 });
 
-test('the 1.21.1 registry has default model paths with readable textures', { skip: !clientPath }, async () => {
-  const client = await loadMinecraftClient(clientPath, { version: '1.21.1' });
-  const source = { catalog: await client.catalog(), read: client.read };
+async function verifyDefaultModels(source) {
   const stats = { static: 0, generated: 0, special: 0, invisible: 0 };
   const textures = new Set();
   for (const entry of source.catalog.resources) {
@@ -93,4 +99,18 @@ test('the 1.21.1 registry has default model paths with readable textures', { ski
     assert.equal(png.subarray(1, 4).toString(), 'PNG', path);
   }
   assert.deepEqual(stats, { static: 1585, generated: 605, special: 194, invisible: 9 });
+}
+
+test('the official 1.21.1 client provides 2393 default model paths with readable textures', { skip: !clientPath }, async () => {
+  const client = await loadMinecraftClient(clientPath, target);
+  await verifyDefaultModels({ catalog: await client.catalog(), read: client.read });
+});
+
+test('the built-in 1.21.1 archive provides all 2393 default models and offline Chinese names', { skip: !hasBuiltin }, async () => {
+  const client = await loadBuiltinMinecraftResources({ isPackaged: Boolean(resourcesPath), resourcesPath, repoRoot }, target);
+  const catalog = await client.catalog();
+  assert.equal(catalog.locale, 'zh_cn');
+  assert.equal(catalog.resources.find(row => row.id === 'minecraft:oak_stairs' && row.kind === 'block').name, '橡木楼梯');
+  assert.equal(catalog.resources.find(row => row.id === 'minecraft:diamond_sword').name, '钻石剑');
+  await verifyDefaultModels({ catalog, read: client.read });
 });
