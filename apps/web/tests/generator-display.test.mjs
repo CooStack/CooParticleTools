@@ -67,3 +67,19 @@ test('display and particle cards coexist, and emitted instances are scoped to th
   project.emitters[0].displayEmission.enabled = false;
   assert.doesNotMatch(generateEmitterKotlin(project), /DisplayEntityManager/);
 });
+
+test('Yarn 展示发射有正确覆写和速度、姿态类型，混用映射时明确失败', () => {
+  const project = fixture();
+  const display = project.emitters[0].displayEmission.asset.project;
+  project.kotlin.mapping = 'yarn';
+  assert.throws(() => generateEmitterKotlin(project), /Shard.*使用 Mojmap，当前导出使用 Yarn/);
+  display.mapping = 'yarn';
+  const kotlin = generateEmitterKotlin(project);
+  assert.match(kotlin, /override fun spawnParticle\(pos: Vec3d, lerpProgress: Float\) \{\n        if \(world\?\.isClient != true\) return/);
+  assert.match(kotlin, /baseDir\.lengthSquared\(\).*baseDir\.normalize\(\)\.multiply\(speed\)/);
+  assert.match(kotlin, /entity\.rotationDegrees = Vec3d\(0\.0, 0\.0, 90\.0\)/);
+  assert.match(kotlin, /entity\.displayScale = Vec3d\(2\.0, 1\.0, 1\.0\)/);
+  assert.match(kotlin, /entity\.lifetime = .*getRandomParticleMaxAge\(\)/);
+  project.kotlin.mapping = 'mojmap';
+  assert.throws(() => generateEmitterKotlin(project), /Shard.*使用 Yarn，当前导出使用 Mojmap/);
+});

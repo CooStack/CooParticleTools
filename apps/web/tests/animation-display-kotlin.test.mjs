@@ -11,10 +11,10 @@ import { createAction, createDisplayProject, createNode } from '../src/modules/d
 import { generateDisplayKotlin } from '../src/modules/display/kotlin.ts';
 import { generateEmitterKotlin } from '../src/modules/generator/codegen.js';
 
-function example() {
-  const project = createProjectPayload('animation', 'Show', { packageName: 'test.fx', mapping: 'mojmap' });
+function example(mapping = 'mojmap') {
+  const project = createProjectPayload('animation', 'Show', { packageName: 'test.fx', mapping });
   const asset = { id: 'asset', name: 'Prop', type: 'display' };
-  const source = createDisplayProject('Prop', 'test.fx', 'mojmap');
+  const source = createDisplayProject('Prop', 'test.fx', mapping);
   const item = createNode('item');
   const tip = createNode('anchor', 'Tip', item.id);
   tip.position = vector(0, 1, 0);
@@ -66,7 +66,7 @@ test('局部覆盖和中途脱离只写入当前实例的展示帧', () => {
 test('错误指出不可导出的实例与组合', () => {
   const { code, project, parent, follower } = example();
   project.mapping = 'yarn';
-  assert.throws(code, /跟随.*Mojmap/);
+  assert.throws(code, /跟随.*素材「Prop」使用 Mojmap，当前导出使用 Yarn/);
   project.mapping = 'mojmap';
   follower.autoStop = false;
   assert.throws(code, /跟随.*结束时间/);
@@ -80,7 +80,7 @@ test('错误指出不可导出的实例与组合', () => {
 
 function addEmitter(project, source) {
   const asset = { id: 'emitter', type: 'generator', name: 'Sparks' };
-  const emitter = createProjectPayload('generator', 'Sparks', { packageName: 'test.fx', mapping: 'mojmap' });
+  const emitter = createProjectPayload('generator', 'Sparks', { packageName: 'test.fx', mapping: project.mapping });
   emitter.emitters[0].displayEmission = { enabled: true, asset: {project:source, className:'Prop', packageName:'test.fx'} };
   project.assets.push(asset);
   project.clips.push({...newClip(asset), end: 5, bindings: [{ tick: 0, target: 'root' }]});
@@ -96,20 +96,42 @@ test('展示发射器仅客户端能在中断时回收已发射对象', () => {
   assert.match(mixed(), /if \(tickCount <= 5\) clip2\?\.cancelEmittedDisplays\(\)/);
 });
 
-test('1.21.1 Mojmap 编译真实展示素材、客户端动画和服务端动画', async t => {
-  if (!process.env.COO_DISPLAY_CP_FILE) return t.skip('需要 COO_DISPLAY_CP_FILE 指向 Kotlin 编译器及 1.21.1 依赖类路径');
-  const cp = (await readFile(process.env.COO_DISPLAY_CP_FILE, 'utf8')).trim();
-  const dir = await mkdtemp(path.join(tmpdir(), 'display-animate-'));
-  const { code, project, source } = example();
-  await writeFile(path.join(dir,'Prop.kt'), generateDisplayKotlin(source));
-  await writeFile(path.join(dir,'Show.kt'), code());
+for (const [mapping, cpEnv] of Object.entries({ mojmap: 'COO_DISPLAY_CP_FILE', yarn: 'COO_DISPLAY_YARN_CP_FILE' })) {
+  test(`1.21.1 ${mapping} 编译真实展示素材、展示发射器和双端动画`, async t => {
+    if (!process.env[cpEnv]) return t.skip(`需要 ${cpEnv} 指向 Kotlin 编译器及匹配的 1.21.1 和 cplib 2.5.10 类路径`);
+    const cp = (await readFile(process.env[cpEnv], 'utf8')).trim();
+    const dir = await mkdtemp(path.join(tmpdir(), 'display-animate-'));
+    const { code, project, source, item } = example(mapping);
+    item.itemContext = 'firstperson_lefthand';
+    item.glint = true;
+    const block = createNode('block');
+    block.resource = 'minecraft:oak_log';
+    block.state = { axis: 'x' };
+    block.facing = 'billboard';
+    source.nodes.push(block);
+    await writeFile(path.join(dir,'Prop.kt'), generateDisplayKotlin(source));
+    await writeFile(path.join(dir,'Show.kt'), code());
+    project.playSide = 'client';
+    project.projectName = 'ShowClient';
+    const {emitter,mixed} = addEmitter(project,source);
+    emitter.emitters[0].particle.velocityMode = 'spawn_inward';
+    await writeFile(path.join(dir,'Sparks.kt'), generateEmitterKotlin(emitter));
+    await writeFile(path.join(dir,'ShowClient.kt'), mixed());
+    execFileSync('java', ['-cp', cp, 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler', '-jvm-target', '21', '-no-stdlib',
+      '-no-reflect', '-cp', cp, '-d', 'out', 'Prop.kt', 'Show.kt', 'Sparks.kt', 'ShowClient.kt'], {cwd: dir, stdio:'inherit'});
+  });
+}
+
+test('Yarn 动画生成客户端联动并拒绝使用 Mojmap 的发射器', () => {
+  const {project,source} = example('yarn');
   project.playSide = 'client';
-  project.projectName = 'ShowClient';
   const {emitter,mixed} = addEmitter(project,source);
-  await writeFile(path.join(dir,'Sparks.kt'), generateEmitterKotlin(emitter));
-  await writeFile(path.join(dir,'ShowClient.kt'), mixed());
-  execFileSync('java', ['-cp', cp, 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler', '-jvm-target', '21', '-no-stdlib',
-    '-no-reflect', '-cp', cp, '-d', 'out', 'Prop.kt', 'Show.kt', 'Sparks.kt', 'ShowClient.kt'], {cwd: dir, stdio:'inherit'});
+  const code = mixed();
+  assert.match(code, /fun play\(world: ClientWorld, origin: Vec3d\)/);
+  assert.match(code, /ParticleEmittersManager.addEmitters\(effect\)/);
+  assert.match(code, /DisplayEntityManager.addClient\(effect\)/);
+  emitter.kotlin.mapping = 'mojmap';
+  assert.throws(mixed, /Sparks.*使用 Mojmap，当前导出使用 Yarn/);
 });
 
 test('真实 AnimateManager 驱动客户端，提前取消与正常结束都只回收自己的实例', async t => {

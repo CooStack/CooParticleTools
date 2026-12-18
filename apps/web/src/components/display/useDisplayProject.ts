@@ -112,8 +112,11 @@ export function useDisplayProject() {
         if (!shell) download(`${name}.cpd`, lastSaved);
         return;
       }
-      const code = generateDisplayKotlin(project.value);
       if (root) {
+        const lookup = await shell.getWorkspaceExportTarget(path);
+        if (!lookup?.ok || !lookup.target) throw new Error(lookup?.message || '找不到 Kotlin 导出位置。');
+        const { name, packageName } = lookup.target;
+        const code = generateDisplayKotlin({ ...project.value, projectName: name, packageName });
         let result = await shell.exportWorkspaceKotlin(path, code, { overwrite: false });
         if (result.conflict) {
           const { choice } = await shell.confirmWorkspaceOverwrite(path);
@@ -121,7 +124,7 @@ export function useDisplayProject() {
           result = await shell.exportWorkspaceKotlin(path, code, { overwrite: true });
         }
         if (!result.ok) throw new Error(result.message);
-      } else download(`${name}.kt`, code);
+      } else download(`${name}.kt`, generateDisplayKotlin(project.value));
       notice.value = '已导出 Kotlin';
     } catch (reason) { error.value = String(reason); }
   }

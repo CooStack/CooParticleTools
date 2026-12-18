@@ -4,6 +4,7 @@ import { createProjectPayload, parseProjectText, PARTICLE_PROJECT_EXTENSIONS } f
 import { pointsWorkspaceKotlin } from '../src/services/shell/workspace-kotlin.js';
 import { exportWorkspaceBatch, workspaceProjectFiles } from '../src/services/shell/workspace-batch.js';
 import { assetCatalog } from '../src/modules/animation/assets.js';
+import { newClip } from '../src/modules/animation/score.js';
 
 test('batch export and the asset catalog include projects in sibling packages', async () => {
   const file = { name: 'Wave.cpe', filePath: '/work/particle-tools/common/cn/effects/Wave.cpe' };
@@ -38,7 +39,7 @@ test('typed project extensions route their existing formats and generic .cp dete
   }
 });
 
-test('display export uses the bound class and package and reports unsupported mappings', async () => {
+test('display export uses the bound class and package in either mapping', async () => {
   const project = createProjectPayload('display', 'Sword', { packageName: 'old.assets' });
   assert.equal(project.mapping, 'mojmap');
   const file = { name: 'Blade', filePath: 'Blade.cpd' };
@@ -51,11 +52,51 @@ test('display export uses the bound class and package and reports unsupported ma
   assert.deepEqual(await exportWorkspaceBatch([file], shell, {}), { written: 1, skipped: 0, failures: [], stopped: false });
   assert.match(output, /^package cn\.effects\b/);
   assert.match(output, /class Blade\b/);
+  assert.match(output, /class Blade\(pos: Vec3, world: Level\?\)/);
   project.mapping = 'yarn';
-  output = undefined;
-  const result = await exportWorkspaceBatch([file], shell, {});
-  assert.match(result.failures[0], /Mojmap/i);
-  assert.equal(output, undefined);
+  assert.deepEqual(await exportWorkspaceBatch([file], shell, {}), { written: 1, skipped: 0, failures: [], stopped: false });
+  assert.match(output, /^package cn\.effects\b/);
+  assert.match(output, /class Blade\(pos: Vec3d, world: World\?\)/);
+});
+
+test('batch uses saved linked mappings and continues unrelated exports without rewriting snapshots', async () => {
+  const root = '/work';
+  const packageName = 'cn.effects';
+  const ref = name => `data/${name}`;
+  const files = ['Blade.cpd', 'Birth.cpe', 'Show.cpa', 'Other.cpe'].map(name => ({ name, filePath: `${root}/${ref(name)}` }));
+  const [displayFile, emitterFile, animationFile, otherFile] = files;
+  const config = { packageName: 'old.assets', mapping: 'yarn' };
+  const blade = createProjectPayload('display', 'Original', config);
+  const emitter = createProjectPayload('generator', 'OriginalEmitter', config);
+  emitter.emitters[0].displayEmission = { enabled: true, asset: { path: ref(displayFile.name),
+    className: 'OldBlade', packageName: 'old.assets', project: { ...blade, mapping: 'mojmap' } } };
+  const animation = createProjectPayload('animation', 'OriginalAnimation', config);
+  animation.playSide = 'client';
+  animation.assets = [{ id: 'blade', name: 'Blade', type: 'display', ref: ref(displayFile.name) },
+    { id: 'birth', name: 'Birth', type: 'generator', ref: ref(emitterFile.name) }];
+  animation.clips = animation.assets.map(asset => ({ ...newClip(asset), end: 5 }));
+  const other = createProjectPayload('generator', 'Other', { ...config, mapping: 'mojmap' });
+  const projects = new Map(files.map((file, i) => [file.filePath, [blade, emitter, animation, other][i]]));
+  const output = new Map();
+  const shell = {
+    listParticleWorkspace: async () => ({ ok: true, root, modules: [{ path: 'fabric', tree: { packageName, files, folders: [] } }] }),
+    readTextFile: async path => ({ ok: true, workspaceRoot: root, text: JSON.stringify(projects.get(path)) }),
+    getWorkspaceExportTarget: async path => ({ ok: true, target: { name: path.split('/').at(-1).split('.')[0], packageName } }),
+    exportWorkspaceKotlin: async (path, text) => { output.set(path, text); return { ok: true }; }
+  };
+  assert.deepEqual(await exportWorkspaceBatch(files, shell, {}), { written: 4, skipped: 0, failures: [], stopped: false });
+  assert.match(output.get(emitterFile.filePath), /cn\.effects\.Blade\(pos\.add\(rel\.toVector\(\)\), world\)/);
+  assert.match(output.get(animationFile.filePath), /object Show[\s\S]*ClientWorld[\s\S]*DisplayEntityManager\.addClient/);
+  assert.match(output.get(otherFile.filePath), /class Other\(pos: Vec3, world: Level\?\)/);
+  assert.equal(emitter.emitters[0].displayEmission.asset.project.mapping, 'mojmap');
+
+  output.clear();
+  blade.mapping = 'mojmap';
+  const result = await exportWorkspaceBatch(files, shell, {});
+  assert.equal(result.written, 2);
+  assert.equal(result.failures.length, 2);
+  assert.ok(result.failures.every(message => /Blade.*使用 Mojmap，当前导出使用 Yarn/.test(message)));
+  assert.deepEqual([...output.keys()], [displayFile.filePath, otherFile.filePath]);
 });
 
 test('batch export prompts per conflict, supports one or all, and stops before writing remaining files', async () => {

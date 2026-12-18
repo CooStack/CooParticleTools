@@ -3,6 +3,8 @@ import { withBranches } from './branches.js';
 import { emitsDisplays, exportMotion } from './kotlin-motion.ts';
 import { formatGeneratorKotlinLiteral, parseGeneratorVectorLiteral } from '../generator/bindings.js';
 import { activeKeys, channels, controlValues, defaultHandles, independent, initialFor, segments, spatial, spatialControls, vectorTypes } from './keyframes.js';
+import { kotlinMapping, kotlinMappingMismatch } from '../minecraft/kotlin-mapping.ts';
+import { normalizeCompositionMapping } from '../composition/editor/kotlin_mapping.ts';
 
 const identifier = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const kotlinKeywords = new Set('as break class continue do else false for fun if in interface is null object package return super this throw true try typealias typeof val var when while'.split(' '));
@@ -15,12 +17,22 @@ export function animationKotlin(project, sources, target) {
   project=withBranches(project);
   const { entries, errors, starts, finishes, limits, lineage } = compileScore(project, sources);
   if (errors.length) throw new Error(errors.join('\n'));
-  const yarn = project.mapping === 'yarn', vec = yarn ? 'Vec3d' : 'Vec3';
+  const mapping = kotlinMapping(project.mapping);
+  // 保持普通粒子动画的导出行为；展示联动中的所有运行实例必须使用同一套编译映射。
+  const active = entries.filter(entry => entry.life !== 0);
+  if (active.some(entry => entry.asset.type === 'display' || emitsDisplays(entry))) {
+    for (const { clip, asset, source } of active) {
+      const sourceMapping = asset.type === 'generator' ? (source.kotlin?.mapping === 'yarn' ? 'yarn' : 'mojmap')
+        : asset.type === 'composition' ? normalizeCompositionMapping(source.mapping) : source.mapping;
+      const mismatch = kotlinMappingMismatch(project.mapping, sourceMapping, asset.name);
+      if (mismatch) throw new Error(`${clip.name} [${clip.id.slice(0, 8)}]：${mismatch}`);
+    }
+  }
+  const vec = mapping.vec3Type;
   const server = project.playSide !== 'client';
-  const world = server ? (yarn ? 'ServerWorld' : 'ServerLevel') : (yarn ? 'ClientWorld' : 'ClientLevel');
-  const imports = new Set([yarn ? 'net.minecraft.util.math.Vec3d' : 'net.minecraft.world.phys.Vec3',
-    server ? (yarn ? 'net.minecraft.server.world.ServerWorld' : 'net.minecraft.server.level.ServerLevel') :
-      (yarn ? 'net.minecraft.client.world.ClientWorld' : 'net.minecraft.client.multiplayer.ClientLevel'),
+  const worldImport = server ? mapping.serverWorld : mapping.clientWorld;
+  const world = worldImport.slice(worldImport.lastIndexOf('.') + 1);
+  const imports = new Set([mapping.vec3Import, worldImport,
     'cn.coostack.cooparticlesapi.animation.Animate','cn.coostack.cooparticlesapi.animation.AnimateManager']);
   const name = target?.name || project.projectName, pkg = target?.packageName || project.packageName;
   if (!identifier.test(name) || (pkg && !pkg.split('.').every(x => identifier.test(x)))) throw new Error('Kotlin 类名或包名无效');

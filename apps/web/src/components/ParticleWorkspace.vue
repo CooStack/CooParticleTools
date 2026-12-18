@@ -181,7 +181,6 @@
           <button type="button" :aria-pressed="form.mapping === 'yarn'" @click="form.mapping = 'yarn'">Yarn</button>
           <button type="button" :aria-pressed="form.mapping === 'mojmap'" @click="form.mapping = 'mojmap'">Mojmap</button>
         </fieldset>
-        <small v-if="form.type === 'display' && form.mapping === 'yarn'" role="status">1.21.1 展示素材目前仅支持 Mojmap 导出。</small>
         <div v-if="error" class="explorer-error" role="alert">{{ error }}</div>
         <div class="dialog-actions">
           <button ref="cancelButton" type="button" :aria-disabled="busy || undefined" @click="closeForm">取消</button>

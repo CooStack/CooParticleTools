@@ -1,5 +1,6 @@
 import { actionDuration, evaluateScene, normalizeDisplayProject } from './scene.ts';
 import type { DisplayProject, EvaluatedNode, Vec3 } from './scene.ts';
+import { kotlinMapping } from '../minecraft/kotlin-mapping.ts';
 
 const origin = { x: 0, y: 0, z: 0 };
 const utf8 = new TextEncoder();
@@ -70,9 +71,44 @@ function bake(project: DisplayProject) {
   return data.match(/.{1,60000}/g)!.map(chunk => `            "${chunk}"`).join(',\n');
 }
 
+// 这些成员在 1.21.1 两套命名中语义相同，只替换调用位置，不改展示帧数据。
+const displayTargets = {
+  Mojmap: {
+    stack: 'com.mojang.blaze3d.vertex.PoseStack', client: 'net.minecraft.client.Minecraft', camera: 'net.minecraft.client.Camera',
+    light: 'net.minecraft.client.renderer.LightTexture', buffer: 'net.minecraft.client.renderer.MultiBufferSource',
+    overlay: 'net.minecraft.client.renderer.texture.OverlayTexture', components: 'net.minecraft.core.component.DataComponents',
+    registries: 'net.minecraft.core.registries.BuiltInRegistries', resource: 'net.minecraft.resources.ResourceLocation',
+    context: 'net.minecraft.world.item.ItemDisplayContext', item: 'net.minecraft.world.item.ItemStack',
+    state: 'net.minecraft.world.level.block.state.BlockState', property: 'net.minecraft.world.level.block.state.properties.Property',
+    cameraPosition: 'position', push: 'pushPose', pop: 'popPose', mul: 'mulPose',
+    renderBlock: 'blockRenderer.renderSingleBlock', renderItem: 'renderStatic', fullBright: 'FULL_BRIGHT', overlayUv: 'NO_OVERLAY',
+    lookup: 'getOptional', parseId: 'parse', defaultState: 'defaultBlockState()', stateManager: 'stateDefinition',
+    setState: 'setValue', parseProperty: 'getValue'
+  },
+  Yarn: {
+    stack: 'net.minecraft.client.util.math.MatrixStack', client: 'net.minecraft.client.MinecraftClient', camera: 'net.minecraft.client.render.Camera',
+    light: 'net.minecraft.client.render.LightmapTextureManager', buffer: 'net.minecraft.client.render.VertexConsumerProvider',
+    overlay: 'net.minecraft.client.render.OverlayTexture', components: 'net.minecraft.component.DataComponentTypes',
+    registries: 'net.minecraft.registry.Registries', resource: 'net.minecraft.util.Identifier',
+    context: 'net.minecraft.client.render.model.json.ModelTransformationMode', item: 'net.minecraft.item.ItemStack',
+    state: 'net.minecraft.block.BlockState', property: 'net.minecraft.state.property.Property',
+    cameraPosition: 'pos', push: 'push', pop: 'pop', mul: 'multiplyPositionMatrix',
+    renderBlock: 'blockRenderManager.renderBlockAsEntity', renderItem: 'renderItem', fullBright: 'MAX_LIGHT_COORDINATE', overlayUv: 'DEFAULT_UV',
+    lookup: 'getOrEmpty', parseId: 'of', defaultState: 'defaultState', stateManager: 'stateManager',
+    setState: 'with', parseProperty: 'parse'
+  }
+} as const;
+
 export function generateDisplayKotlin(input: DisplayProject): string {
   const project = normalizeDisplayProject(input);
-  if (project.mapping !== 'mojmap') throw new Error('展示实体仅支持 Minecraft 1.21.1 官方映射，请切换至 Mojmap 后导出');
+  const { label, vec3Type: vec, vec3Import, worldType, worldImport } = kotlinMapping(project.mapping);
+  const names = displayTargets[label];
+  const typePaths = [names.stack, names.camera, names.client, names.light, names.buffer, names.overlay,
+    names.components, names.registries, names.resource, names.context, names.item, worldImport, names.state, names.property, vec3Import];
+  const simple = (path: string) => path.slice(path.lastIndexOf('.') + 1);
+  const contextType = simple(names.context);
+  const light = `${simple(names.light)}.${names.fullBright}`;
+  const overlay = `OverlayTexture.${names.overlayUv}`;
   const { projectName, packageName } = project;
   const identifier = (value: string) => {
     if (!/^[\p{L}_][\p{L}\p{Nd}_]*$/u.test(value)) throw new Error(`Kotlin 标识符无效：${value}`);
@@ -86,21 +122,7 @@ import cn.coostack.cooparticlesapi.display.AutoDisplayEntity
 import cn.coostack.cooparticlesapi.extend.plus
 import com.google.gson.JsonArray
 import com.google.gson.JsonParser
-import com.mojang.blaze3d.vertex.PoseStack
-import net.minecraft.client.Camera
-import net.minecraft.client.Minecraft
-import net.minecraft.client.renderer.LightTexture
-import net.minecraft.client.renderer.MultiBufferSource
-import net.minecraft.client.renderer.texture.OverlayTexture
-import net.minecraft.core.component.DataComponents
-import net.minecraft.core.registries.BuiltInRegistries
-import net.minecraft.resources.ResourceLocation
-import net.minecraft.world.item.ItemDisplayContext
-import net.minecraft.world.item.ItemStack
-import net.minecraft.world.level.Level
-import net.minecraft.world.level.block.state.BlockState
-import net.minecraft.world.level.block.state.properties.Property
-import net.minecraft.world.phys.Vec3
+${typePaths.map(path => `import ${path}`).join('\n')}
 import org.joml.Matrix4f
 import org.joml.Quaternionf
 import org.joml.Vector3f
@@ -109,10 +131,10 @@ import kotlin.math.PI
 
 /** 从受扫描的包注册。动作按本素材的变量值和每个整数 tick 的场景姿态导出。 */
 @CooAutoRegister
-class ${name}(pos: Vec3, world: Level?) : AutoDisplayEntity(pos, world) {
-    @CodecField var velocity: Vec3 = Vec3.ZERO
-    @CodecField var rotationDegrees: Vec3 = Vec3.ZERO
-    @CodecField var displayScale = Vec3(1.0, 1.0, 1.0)
+class ${name}(pos: ${vec}, world: ${worldType}?) : AutoDisplayEntity(pos, world) {
+    @CodecField var velocity: ${vec} = ${vec}.ZERO
+    @CodecField var rotationDegrees: ${vec} = ${vec}.ZERO
+    @CodecField var displayScale = ${vec}(1.0, 1.0, 1.0)
     @CodecField var actionId = ""
     @CodecField var actionTick = 0
     @CodecField var lifetime = -1
@@ -148,7 +170,7 @@ class ${name}(pos: Vec3, world: Level?) : AutoDisplayEntity(pos, world) {
         if (lifetime >= 0 && age >= lifetime) remove()
     }
 
-    override fun renderCenterOffset(): Vec3 = Vec3.ZERO
+    override fun renderCenterOffset(): ${vec} = ${vec}.ZERO
 
     private fun parts(): List<Part> {
         if (externalFrame.isNotEmpty()) {
@@ -171,7 +193,7 @@ class ${name}(pos: Vec3, world: Level?) : AutoDisplayEntity(pos, world) {
     }
 
     /** 通过节点或排列成员标识获取世界变换。相机朝向仅在给出相机坐标时参与计算。 */
-    fun anchorMatrix(id: String, cameraPos: Vec3? = null): Matrix4f {
+    fun anchorMatrix(id: String, cameraPos: ${vec}? = null): Matrix4f {
         val nodes = parts()
         val root = rootMatrix()
         val corrections = cameraCorrections(nodes, root, cameraPos, pos)
@@ -180,36 +202,36 @@ class ${name}(pos: Vec3, world: Level?) : AutoDisplayEntity(pos, world) {
             .mul(corrections[id] ?: root).mul(node.world)
     }
 
-    override fun render(view: Matrix4f, proj: Matrix4f, modelMatrixStack: PoseStack,
-                        buffer: MultiBufferSource, delta: Float, camera: Camera) {
-        val client = Minecraft.getInstance()
+    override fun render(view: Matrix4f, proj: Matrix4f, modelMatrixStack: ${simple(names.stack)},
+                        buffer: ${simple(names.buffer)}, delta: Float, camera: Camera) {
+        val client = ${simple(names.client)}.getInstance()
         val root = rootMatrix()
         val nodes = parts()
-        val corrections = cameraCorrections(nodes, root, camera.position, position(delta))
+        val corrections = cameraCorrections(nodes, root, camera.${names.cameraPosition}, position(delta))
         for (node in nodes) {
             if (node.kind.isEmpty()) continue
-            modelMatrixStack.pushPose()
+            modelMatrixStack.${names.push}()
             try {
-                modelMatrixStack.mulPose(corrections[node.id] ?: root)
-                modelMatrixStack.mulPose(node.model)
+                modelMatrixStack.${names.mul}(corrections[node.id] ?: root)
+                modelMatrixStack.${names.mul}(node.model)
                 if (node.kind == "block") {
                     modelMatrixStack.translate(-0.5, -0.5, -0.5)
-                    client.blockRenderer.renderSingleBlock(node.block, modelMatrixStack, buffer,
-                        LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY)
+                    client.${names.renderBlock}(node.block, modelMatrixStack, buffer,
+                        ${light}, ${overlay})
                 } else {
                     val context = node.context
-                    val left = context == ItemDisplayContext.FIRST_PERSON_LEFT_HAND ||
-                        context == ItemDisplayContext.THIRD_PERSON_LEFT_HAND
-                    client.itemRenderer.renderStatic(null, node.item, context, left, modelMatrixStack,
-                        buffer, world, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY, 0)
+                    val left = context == ${contextType}.FIRST_PERSON_LEFT_HAND ||
+                        context == ${contextType}.THIRD_PERSON_LEFT_HAND
+                    client.itemRenderer.${names.renderItem}(null, node.item, context, left, modelMatrixStack,
+                        buffer, world, ${light}, ${overlay}, 0)
                 }
             } finally {
-                modelMatrixStack.popPose()
+                modelMatrixStack.${names.pop}()
             }
         }
     }
 
-    private fun cameraCorrections(nodes: List<Part>, root: Matrix4f, cameraPos: Vec3?, origin: Vec3): Map<String, Matrix4f> {
+    private fun cameraCorrections(nodes: List<Part>, root: Matrix4f, cameraPos: ${vec}?, origin: ${vec}): Map<String, Matrix4f> {
         if (cameraPos == null || nodes.none { it.pivot != null }) return emptyMap()
         val byId = nodes.associateBy { it.id }
         val result = mutableMapOf<String, Matrix4f>()
@@ -243,23 +265,23 @@ class ${name}(pos: Vec3, world: Level?) : AutoDisplayEntity(pos, world) {
         }
         val kind = row[5].asString
         private val resource = row[6].asString
-        val context by lazy { ItemDisplayContext.valueOf(row[8].asString) }
+        val context by lazy { ${contextType}.valueOf(row[8].asString) }
         val item by lazy {
-            val type = BuiltInRegistries.ITEM.getOptional(ResourceLocation.parse(resource)).orElseThrow()
-            ItemStack(type).apply { if (row[9].asBoolean) set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true) }
+            val type = ${simple(names.registries)}.ITEM.${names.lookup}(${simple(names.resource)}.${names.parseId}(resource)).orElseThrow()
+            ItemStack(type).apply { if (row[9].asBoolean) set(${simple(names.components)}.ENCHANTMENT_GLINT_OVERRIDE, true) }
         }
         val block by lazy {
-            val type = BuiltInRegistries.BLOCK.getOptional(ResourceLocation.parse(resource)).orElseThrow()
-            var state = type.defaultBlockState()
+            val type = ${simple(names.registries)}.BLOCK.${names.lookup}(${simple(names.resource)}.${names.parseId}(resource)).orElseThrow()
+            var state = type.${names.defaultState}
             for ((key, value) in row[7].asJsonObject.entrySet()) {
-                val property = requireNotNull(type.stateDefinition.getProperty(key)) { "$resource 缺少属性 $key" }
+                val property = requireNotNull(type.${names.stateManager}.getProperty(key)) { "$resource 缺少属性 $key" }
                 state = applyProperty(state, property, value.asString)
             }
             state
         }
 
         private fun <T : Comparable<T>> applyProperty(state: BlockState, property: Property<T>, value: String): BlockState =
-            state.setValue(property, property.getValue(value).orElseThrow())
+            state.${names.setState}(property, property.${names.parseProperty}(value).orElseThrow())
 
         private fun matrix(values: JsonArray) = Matrix4f().set(FloatArray(16) { values[it].asFloat })
     }

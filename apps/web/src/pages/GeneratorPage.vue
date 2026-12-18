@@ -770,7 +770,7 @@ import {
   sanitizeFileBase,
   workspaceProjectFromRoute
 } from '../services/shell/electron-shell.js';
-import { tryExportWorkspaceKotlin } from '../services/shell/workspace-kotlin.js';
+import { tryExportWorkspaceKotlin, workspaceEmitterKotlin } from '../services/shell/workspace-kotlin.js';
 import { readAutoSaveIntervals, readCurrentBackupEnabled } from '../modules/preferences/auto-save.js';
 import { classifyProjectData, parseProjectText } from '../modules/projects/project-types.js';
 import { getProjectRepository } from '../services/repositories/project-repository.js';
@@ -3458,31 +3458,31 @@ function handleProjectCloseRequest(event) {
 }
 
 async function exportKotlinWithShell() {
+  const shell = getElectronShell();
   try {
-    const exported = await tryExportWorkspaceKotlin(currentProjectPath.value, ({ name, packageName }) =>
-      generateEmitterKotlin({ ...project.value, kotlin: { ...project.value.kotlin, className: name, packageName } }));
+    const exported = await tryExportWorkspaceKotlin(currentProjectPath.value, target =>
+      workspaceEmitterKotlin(project.value, target, shell, displayRoot.value));
     if (exported) return;
+    const text = generateEmitterKotlin(project.value);
+    const filename = `${sanitizeFileBase(project.value.kotlin?.className || project.value.name || 'EmitterGenerator', 'EmitterGenerator')}.kt`;
+    if (!shell?.saveTextFile) {
+      downloadTextFile(filename, text);
+      return;
+    }
+    const result = await shell.saveTextFile({
+      title: 'Export Kotlin',
+      defaultPath: filename,
+      filters: [
+        { name: 'Kotlin Source', extensions: ['kt'] },
+        { name: 'All Files', extensions: ['*'] }
+      ],
+      addToRecent: false,
+      text
+    });
+    showShellError(result);
   } catch (error) {
     showShellError(error);
-    return;
   }
-  const shell = getElectronShell();
-  const filename = `${sanitizeFileBase(project.value.kotlin?.className || project.value.name || 'EmitterGenerator', 'EmitterGenerator')}.kt`;
-  if (!shell?.saveTextFile) {
-    downloadTextFile(filename, kotlinOutput.value);
-    return;
-  }
-  const result = await shell.saveTextFile({
-    title: 'Export Kotlin',
-    defaultPath: filename,
-    filters: [
-      { name: 'Kotlin Source', extensions: ['kt'] },
-      { name: 'All Files', extensions: ['*'] }
-    ],
-    addToRecent: false,
-    text: kotlinOutput.value
-  });
-  showShellError(result);
 }
 
 async function handleShellCommand(event) {
@@ -3544,7 +3544,19 @@ function resetProject() {
 }
 
 async function copyKotlin() {
-  await navigator.clipboard?.writeText(kotlinOutput.value);
+  try {
+    const path = currentProjectPath.value;
+    const shell = getElectronShell();
+    let text;
+    if (displayRoot.value && path) {
+      const lookup = await shell.getWorkspaceExportTarget(path);
+      if (!lookup?.ok || !lookup.target) throw new Error(lookup?.message || '找不到 Kotlin 导出位置。');
+      text = await workspaceEmitterKotlin(project.value, lookup.target, shell, displayRoot.value);
+    } else text = generateEmitterKotlin(project.value);
+    await navigator.clipboard?.writeText(text);
+  } catch (error) {
+    showShellError(error);
+  }
 }
 
 function serializeProject() {

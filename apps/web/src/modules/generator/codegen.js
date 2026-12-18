@@ -26,6 +26,7 @@ import {
 import { generatePointsBuilderKotlinParts } from '../pointsbuilder/codegen.js';
 import { normalizeBuilderSnapshots } from '../pointsbuilder/references.js';
 import { compileTickActions, emitTickActions } from '../tick-actions.ts';
+import { kotlinMapping, kotlinMappingMismatch } from '../minecraft/kotlin-mapping.ts';
 import { effectiveGeneratorProject, emitSharedGpuAction, emitSharedGpuInit, isSharedGpuBaseMember, sharedGpuSpaceErrors } from './shared-gpu-space.js';
 
 function safeIdent(raw, fallback = 'GeneratedEmitter') {
@@ -80,8 +81,8 @@ function indent(text, spaces = 4) {
   return String(text || '').split('\n').map((line) => `${pad}${line}`).join('\n');
 }
 
-function vec3(value = {}) {
-  return `Vec3(${fmtD(value.x)}, ${fmtD(value.y)}, ${fmtD(value.z)})`;
+function vec3(type, value) {
+  return `${type}(${fmtD(value.x)}, ${fmtD(value.y)}, ${fmtD(value.z)})`;
 }
 
 function resolveBindingRef(bindingResolver, card, path, expectedType = '') {
@@ -1460,8 +1461,8 @@ function emitEmitterBlock(bindingResolver, card, index, target, variables, const
     lines.push(`                val entity = ${type}(pos.add(rel.toVector()), world)`,
       '                entity.velocity = velocity',
       `                entity.lifetime = ${dataVar}.getRandomParticleMaxAge().coerceAtLeast(1)`,
-      `                entity.rotationDegrees = ${vec3(display.rotation)}`,
-      `                entity.displayScale = ${vec3(display.scale)}`,
+      `                entity.rotationDegrees = ${vec3(target.vec3Type, display.rotation)}`,
+      `                entity.displayScale = ${vec3(target.vec3Type, display.scale)}`,
       `                entity.actionId = ${action}`,
       `                entity.actionTick = ${fmtI(display.startTick)}`,
       '                DisplayEntityManager.addClient(entity)',
@@ -1818,12 +1819,10 @@ export function generateEmitterKotlin(rawProject) {
     throw new Error(compatibilityErrors.join('\n'));
   }
   const bindingResolver = createGeneratorBindingResolver(project.parameters);
+  const mapping = kotlinMapping(project.kotlin.mapping);
   const target = project.kotlin.mapping === 'yarn'
     ? {
-        vec3Type: 'Vec3d',
-        worldType: 'World',
-        lengthSquaredMethod: 'lengthSquared',
-        multiplyMethod: 'multiply',
+        ...mapping,
         lifetimeProperty: 'maxAge',
         resourceLocationImport: 'net.minecraft.util.Identifier',
         resourceLocationFactory: (namespace, path) => `Identifier.of(${fmtString(namespace)}, ${fmtString(path)})`,
@@ -1831,10 +1830,7 @@ export function generateEmitterKotlin(rawProject) {
         hitResultImport: 'net.minecraft.util.hit.HitResult'
       }
     : {
-        vec3Type: 'Vec3',
-        worldType: 'Level',
-        lengthSquaredMethod: 'lengthSqr',
-        multiplyMethod: 'scale',
+        ...mapping,
         lifetimeProperty: 'lifetime',
         resourceLocationImport: 'net.minecraft.resources.ResourceLocation',
         resourceLocationFactory: (namespace, path) => `ResourceLocation.fromNamespaceAndPath(${fmtString(namespace)}, ${fmtString(path)})`,
@@ -1851,7 +1847,9 @@ export function generateEmitterKotlin(rawProject) {
     if (!asset?.project || !asset.className || asset.className !== safeIdent(asset.className) || (asset.packageName && asset.packageName !== safePackage(asset.packageName))) {
       throw new Error(`${card.name}：请选择具有有效 Kotlin 类名和包名的展示素材。`);
     }
-    if (sharedGpu || project.kotlin.mapping === 'yarn' || asset.project.mapping === 'yarn') throw new Error(`${card.name}：展示实体需要普通发射器与 Mojmap 映射。`);
+    if (sharedGpu) throw new Error(`${card.name}：展示实体需要普通发射器，不支持共享 GPU 空间。`);
+    const mismatch = kotlinMappingMismatch(project.kotlin.mapping, asset.project.mapping, asset.className);
+    if (mismatch) throw new Error(`${card.name}：${mismatch}`);
     if (action && !asset.project.actions.some(item => item.id === action)) throw new Error(`${card.name}：找不到展示动作 ${action}`);
   }
   const respawnEntries = project.deathRespawn.enabled ? project.deathRespawn.stages.flatMap((stage, stageIndex) =>
@@ -1980,12 +1978,7 @@ export function generateEmitterKotlin(rawProject) {
   const collisionEnabled = resolveCollisionTargets(project) !== null;
   if (collisionEnabled) lines.push('import cn.coostack.cooparticlesapi.utils.PhysicsUtil');
   lines.push('import cn.coostack.cooparticlesapi.utils.builder.PointsBuilder');
-  lines.push(project.kotlin.mapping === 'yarn'
-    ? 'import net.minecraft.world.World'
-    : 'import net.minecraft.world.level.Level');
-  lines.push(project.kotlin.mapping === 'yarn'
-    ? 'import net.minecraft.util.math.Vec3d'
-    : 'import net.minecraft.world.phys.Vec3');
+  lines.push(`import ${target.worldImport}`, `import ${target.vec3Import}`);
   if (hasTextureForce || hasFluidFlowForce) lines.push(`import ${target.resourceLocationImport}`);
   if (collisionEnabled) {
     lines.push(`import ${target.blockHitResultImport}`);
@@ -2085,8 +2078,8 @@ export function generateEmitterKotlin(rawProject) {
       '    fun cancelEmittedDisplays() {',
       '        emittedDisplays.forEach { it.remove() }',
       '        emittedDisplays.clear()', '    }', '',
-      '    override fun spawnParticle(pos: Vec3, lerpProgress: Float) {',
-      '        if (world?.isClientSide != true) return',
+      `    override fun spawnParticle(pos: ${target.vec3Type}, lerpProgress: Float) {`,
+      `        if (world?.${target.isClient} != true) return`,
       '        super.spawnParticle(pos, lerpProgress)',
       '        emittedDisplays.removeAll { !it.isValid() }');
     if (projectBindingsUseProgress(project)) lines.push(...emitterProgressKotlin(project, 8));
