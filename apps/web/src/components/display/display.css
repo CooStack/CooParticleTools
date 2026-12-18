@@ -13,6 +13,8 @@
 .display-bar > span { max-width:16em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .display-bar small { margin-right:auto; }
 .display-bar .cp-select { width:135px; }
+.display-bar .timeline-toggle { display:inline-flex; align-items:center; gap:4px; }
+.display-bar .timeline-toggle[aria-expanded=true] .shared-icon { transform:rotate(90deg); }
 .display-alert { color:var(--danger-text); padding:4px 10px; max-height:60px; overflow:auto; }
 .display-feedback { color:var(--text); background:var(--panel); border-bottom:1px solid var(--line); padding:4px 10px; }
 .display-feedback > button { margin-inline-start:auto; }

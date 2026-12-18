@@ -1,8 +1,17 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue';
+import CollapsibleCard from '../CollapsibleCard.vue';
+import CustomSelect from '../CustomSelect.vue';
 import NumericInput from '../NumericInput.vue';
+import SharedIcon from '../SharedIcon.vue';
 import DisplayFrameFields from './DisplayFrameFields.vue';
+import DisplayTimelineMenu, { type DisplayTimelineMenuState, type TimelineCommand } from './DisplayTimelineMenu.vue';
+import DisplayTimelineTracks from './DisplayTimelineTracks.vue';
 import type { DisplayAction, DisplayKey, DisplayTrack, Properties, Property } from '../../modules/display/scene';
+import {
+  cloneTimelineKey, discreteProperties, duplicateStart, makeTimelineClipboard, planTimelineMove,
+  planTimelinePaste, timelineRange, type TimelineClipboardKey, type TimelineKeyRef
+} from '../../modules/display/timeline-selection';
 
 const props = defineProps<{
   action?: DisplayAction; tick: number; end: number; target: string; targetLabel: string; selectionCount: number;
@@ -13,345 +22,382 @@ const emit = defineEmits<{
   seek: [tick: number]; play: []; drag: [active: boolean]; add: []; remove: []; shift: [index: number]; history: [delta: number];
 }>();
 const timeline = ref<HTMLElement>();
-const selection = ref<{ property: Property; tick: number }>();
+const settingsId = useId();
+const compact = ref(false);
+const observer = new ResizeObserver(([entry]) => { compact.value = entry.contentRect.width < 950; });
+onMounted(() => observer.observe(timeline.value!));
+onBeforeUnmount(() => observer.disconnect());
+const sheet = ref<InstanceType<typeof DisplayTimelineTracks>>();
+const inspectorOpen = ref(true);
+const selectedKeys = ref(new Set<DisplayKey>());
+const clipboard = shallowRef<TimelineClipboardKey[]>([]);
+const menu = shallowRef<DisplayTimelineMenuState>();
 const feedback = ref('');
-const tracks = computed(() => props.action?.tracks.filter(track => track.nodeId === props.target) ?? []);
-const rows = computed(() => props.target ? [...new Set([...props.properties, ...tracks.value.map(track => track.property)])]
-  .map(property => ({ property, track: tracks.value.find(track => track.property === property) })) : []);
-const selectedTrack = computed(() => tracks.value.find(track => track.property === selection.value?.property));
-const selectedFrame = computed(() => selectedTrack.value?.keys.find(key => key.tick === selection.value?.tick));
 const duration = computed(() => props.action?.duration ?? 0);
 const previewEnd = computed(() => Math.max(1, props.end, duration.value));
 const inPreviewTail = computed(() => props.tick > duration.value);
 const canWrite = computed(() => !!props.action && !!props.target && !props.playing && !inPreviewTail.value);
-const frameTicks = computed(() => [...new Set((selectedTrack.value ? [selectedTrack.value] : tracks.value)
+const tracks = computed(() => props.action?.tracks.filter(track => track.nodeId === props.target) ?? []);
+const rows = computed(() => props.target ? [...new Set([...props.properties, ...tracks.value.map(track => track.property)])]
+  .map(property => ({ property, track: tracks.value.find(track => track.property === property) })) : []);
+const selected = computed<TimelineKeyRef[]>(() => tracks.value.flatMap(track => track.keys
+  .filter(key => selectedKeys.value.has(key)).map(key => ({ track, key }))));
+const single = computed(() => selected.value.length === 1 ? selected.value[0] : undefined);
+const range = computed(() => timelineRange(selected.value));
+const numeric = computed(() => selected.value.filter(({ track }) => !discreteProperties.has(track.property)));
+const commonMode = computed(() => {
+  const first = numeric.value[0]?.key.interpolation;
+  return numeric.value.every(({ key }) => key.interpolation === first) ? first : '';
+});
+const frameTicks = computed(() => [...new Set((single.value ? [single.value.track] : tracks.value)
   .flatMap(track => track.keys.map(key => key.tick)))].sort((a, b) => a - b));
 const previous = computed(() => frameTicks.value.filter(tick => tick < props.tick).at(-1));
 const next = computed(() => frameTicks.value.find(tick => tick > props.tick));
-const marks = computed(() => [...new Set(Array.from({ length: 5 }, (_, index) => Math.round(previewEnd.value * index / 4)))]);
-const percent = (tick: number) => `${100 * Math.min(tick, previewEnd.value) / previewEnd.value}%`;
-const discrete = new Set<Property>(['visible', 'resource', 'state']);
-const ids = new WeakMap<DisplayKey, number>();
-let keyCounter = 0;
-function keyId(key: DisplayKey) {
-  if (!ids.has(key)) ids.set(key, ++keyCounter);
-  return ids.get(key)!;
-}
+const sortKeys = (track: DisplayTrack) => track.keys.sort((a, b) => a.tick - b.tick);
+const resetTime = ref(0);
+const resetDuration = ref(0);
 
-function parseNumber(value: string | number) {
-  return value === '' ? NaN : Number(value);
-}
-function seekValue(value: string | number) {
-  const tick = parseNumber(value);
-  if (Number.isFinite(tick)) seek(tick);
-}
-function setDuration(value: string | number) {
-  const limit = parseNumber(value);
-  if (!props.action || !Number.isSafeInteger(limit) || limit < 1) {
-    feedback.value = '单动作时长须为至少 1 tick 的整数。';
-    return;
-  }
-  if (props.action.tracks.some(track => track.keys.some(key => key.tick > limit))) {
-    feedback.value = '有关键帧超出新时长，请先移动或删除这些帧。';
-    return;
-  }
-  props.action.duration = limit;
-  feedback.value = '';
-  emit('seek', props.tick);
-}
-function tickAt(x: number, bounds: DOMRect) {
-  return Math.min(previewEnd.value, Math.max(0, Math.round((x - bounds.left) / bounds.width * previewEnd.value)));
-}
 function seek(tick: number) {
   feedback.value = '';
   emit('seek', tick);
 }
-function selectFrame(property: Property, key: DisplayKey) {
-  selection.value = { property, tick: key.tick };
+function seekValue(value: string | number) {
+  if (value !== '' && Number.isFinite(Number(value))) seek(Number(value));
+}
+function setDuration(value: string | number) {
+  const limit = Number(value);
+  if (!props.action) return;
+  if (!Number.isSafeInteger(limit) || limit < 1) feedback.value = '单动作时长须为至少 1 tick 的整数。';
+  else if (props.action.tracks.some(track => track.keys.some(key => key.tick > limit))) {
+    feedback.value = '有关键帧超出新时长，请先移动或删除这些帧。';
+  } else {
+    props.action.duration = limit;
+    seek(Math.min(props.tick, limit));
+    return;
+  }
+  resetDuration.value++;
+}
+function selectOne(key: DisplayKey) {
+  selectedKeys.value = new Set([key]);
   seek(key.tick);
 }
-function addFrame(property: Property, tick = props.tick) {
-  if (!props.action || !props.target || props.playing || tick > duration.value) return;
-  let track = tracks.value.find(item => item.property === property);
-  const existing = track?.keys.find(key => key.tick === tick);
-  if (existing) return selectFrame(property, existing);
-  const value = props.sample(property, tick, props.target);
-  if (value === undefined) return;
-  if (!track) {
-    track = { nodeId: props.target, property, keys: [] };
-    props.action.tracks.push(track);
-  }
-  const key: DisplayKey = { tick, value: typeof value === 'object' ? { ...value } : value, interpolation: discrete.has(property) ? 'hold' : 'linear' };
-  track.keys.push(key);
-  track.keys.sort((a, b) => a.tick - b.tick);
-  selectFrame(property, key);
+function selectAll(property?: Property) {
+  selectedKeys.value = new Set(tracks.value.filter(t => !property || t.property === property).flatMap(t => t.keys));
+  feedback.value = '';
 }
 function seeNeighbor(tick: number | undefined) {
   if (tick === undefined) return;
-  const track = selectedTrack.value ?? tracks.value.find(track => track.keys.some(key => key.tick === tick));
+  const track = single.value?.track ?? tracks.value.find(t => t.keys.some(key => key.tick === tick));
   const key = track?.keys.find(key => key.tick === tick);
-  if (track && key) selectFrame(track.property, key);
+  if (key) {
+    selectOne(key);
+    sheet.value?.focus();
+  }
 }
-function moveFrame(track: DisplayTrack, key: DisplayKey, tick: number) {
-  key.tick = tick;
-  track.keys.sort((a, b) => a.tick - b.tick);
-  selectFrame(track.property, key);
+function ensureTrack(property: Property) {
+  let track = tracks.value.find(t => t.property === property);
+  if (!track) {
+    const list = props.action!.tracks;
+    list.push({ nodeId: props.target, property, keys: [] });
+    track = list[list.length - 1];
+  }
+  return track;
+}
+function addFrame(property: Property, tick = props.tick) {
+  if (!canWrite.value || tick > duration.value) return;
+  const existing = tracks.value.find(track => track.property === property)?.keys.find(key => key.tick === tick);
+  if (existing) return selectOne(existing);
+  const value = props.sample(property, tick, props.target);
+  if (value === undefined) return;
+  const track = ensureTrack(property);
+  const key: DisplayKey = { tick, value: typeof value === 'object' ? { ...value } : value,
+    interpolation: discreteProperties.has(property) ? 'hold' : 'linear' };
+  track.keys.push(key);
+  sortKeys(track);
+  selectOne(key);
+}
+function removeSelected() {
+  if (!canWrite.value || !selected.value.length) return;
+  for (const track of new Set(selected.value.map(item => item.track))) {
+    track.keys = track.keys.filter(key => !selectedKeys.value.has(key));
+  }
+  selectedKeys.value = new Set();
+  feedback.value = '';
+  sheet.value?.focus();
+}
+function moveSelected(delta: number, anchor?: DisplayKey) {
+  if (!canWrite.value || !selected.value.length) return;
+  const plan = planTimelineMove(selected.value, delta, duration.value);
+  if (!plan.ok) {
+    feedback.value = plan.reason === 'collision' ? '同轨已有关键帧，未覆盖。' : `关键帧时间须在 0–${duration.value} tick 内。`;
+    resetTime.value++;
+    return;
+  }
+  for (const { ref, to } of plan.moves) ref.key.tick = to;
+  for (const track of new Set(plan.moves.map(({ ref }) => ref.track))) sortKeys(track);
+  seek(anchor?.tick ?? range.value!.start);
 }
 function changeFrameTime(value: string | number) {
-  const track = selectedTrack.value, key = selectedFrame.value;
-  if (!canWrite.value || !track || !key) return;
-  const tick = parseNumber(value);
-  if (!Number.isSafeInteger(tick) || tick < 0 || tick > duration.value) {
-    feedback.value = `关键帧时间须在 0–${duration.value} tick 内。`;
-  } else if (track.keys.some(other => other !== key && other.tick === tick)) {
-    feedback.value = `${tick} tick 已有${props.labels[track.property]}帧，未覆盖。`;
-  } else moveFrame(track, key, tick);
+  if (range.value) moveSelected(value === '' ? NaN : Number(value) - range.value.start);
 }
-function duplicate() {
-  const track = selectedTrack.value, key = selectedFrame.value;
-  if (!canWrite.value || !track || !key) return;
-  let tick = props.tick;
-  const occupied = new Set(track.keys.map(frame => frame.tick));
-  while (occupied.has(tick)) tick++;
-  if (tick > duration.value) {
-    tick = 0;
-    while (occupied.has(tick)) tick++;
-    if (tick > duration.value) {
-      feedback.value = '此轨道的可编辑时间已填满，无法复制。';
-      return;
-    }
-  }
-  const copy: DisplayKey = { ...key, tick, value: typeof key.value === 'object' ? { ...key.value } : key.value };
-  if (key.handles) copy.handles = [...key.handles];
-  track.keys.push(copy);
-  track.keys.sort((a, b) => a.tick - b.tick);
-  selectFrame(track.property, copy);
-}
-function remove() {
-  const track = selectedTrack.value, key = selectedFrame.value;
-  if (!canWrite.value || !track || !key) return;
-  track.keys.splice(track.keys.indexOf(key), 1);
+function interpolate(mode: string) {
+  if (!canWrite.value || (mode !== 'hold' && mode !== 'linear' && mode !== 'bezier')) return;
+  for (const { key } of numeric.value) key.interpolation = mode;
   feedback.value = '';
-  selection.value = undefined;
-  emit('seek', props.tick);
-  void nextTick(() => timeline.value?.focus({ preventScroll: true }));
+}
+function copySelection(cut = false) {
+  if (!selected.value.length || (cut && !canWrite.value)) return;
+  clipboard.value = makeTimelineClipboard(selected.value);
+  if (cut) removeSelected();
+  feedback.value = `${cut ? '已剪切' : '已复制'} ${clipboard.value.length} 帧`;
+}
+function paste(tick = props.tick, items = clipboard.value) {
+  if (!canWrite.value || !items.length) return;
+  const plan = planTimelinePaste(items, tracks.value, props.target, tick, duration.value);
+  if (!plan.ok) {
+    feedback.value = plan.reason === 'collision' ? '粘贴位置已有同轨关键帧，未覆盖。' : '粘贴内容超出动作时长。';
+    return;
+  }
+  const added = new Set<DisplayKey>();
+  const changed = new Set<DisplayTrack>();
+  for (const entry of plan.entries) {
+    const track = entry.track ?? ensureTrack(entry.item.property);
+    const key = cloneTimelineKey(entry.item, entry.tick);
+    track.keys.push(key);
+    changed.add(track);
+    added.add(key);
+  }
+  for (const track of changed) sortKeys(track);
+  selectedKeys.value = added;
+  seek(tick);
+  sheet.value?.focus();
+}
+function duplicateSelection() {
+  if (!canWrite.value || !range.value) return;
+  const items = makeTimelineClipboard(selected.value);
+  const start = duplicateStart(items, tracks.value, single.value ? props.tick : range.value.end + 1, duration.value);
+  if (start === undefined) feedback.value = '没有可容纳整个选区的空位。';
+  else paste(start, items);
 }
 
-// Capture keeps the same frame/focus even as it crosses neighboring frames.
-let drag: { element: HTMLElement; pointer: number; track: DisplayTrack; key: DisplayKey; tick: number; x: number; scale: number; changed: boolean } | undefined;
-function startDrag(event: PointerEvent, track: DisplayTrack, key: DisplayKey) {
-  if (event.button !== 0 || drag || key.tick > duration.value) return;
-  const element = event.currentTarget as HTMLElement;
-  element.focus({ preventScroll: true });
-  selectFrame(track.property, key);
-  const width = element.parentElement!.getBoundingClientRect().width;
-  drag = { element, pointer: event.pointerId, track, key, tick: key.tick, x: event.clientX, scale: previewEnd.value / width, changed: false };
-  element.setPointerCapture(event.pointerId);
+const menuTick = computed(() => menu.value?.key ? props.tick : menu.value?.tick ?? props.tick);
+const canPaste = computed(() => canWrite.value && menuTick.value <= duration.value && clipboard.value.length > 0);
+function openMenu(event: MouseEvent | KeyboardEvent, property: Property, tick: number, key?: DisplayKey) {
+  sheet.value?.cancel();
+  if (key && !selectedKeys.value.has(key)) selectedKeys.value = new Set([key]);
+  feedback.value = '';
+  const trigger = ('clientX' in event ? event.currentTarget : timeline.value!.ownerDocument.activeElement) as HTMLElement;
+  const rect = trigger.getBoundingClientRect();
+  const keys = tracks.value.find(t => t.property === property)?.keys ?? [];
+  menu.value = { property, key, tick, label: props.labels[property], trigger,
+    occupied: keys.some(k => k.tick === tick), hasKeys: keys.length > 0,
+    x: 'clientX' in event ? event.clientX : rect.right, y: 'clientY' in event ? event.clientY : rect.bottom };
 }
-function dragTick(event: PointerEvent, current: NonNullable<typeof drag>) {
-  return Math.max(0, Math.round(current.tick + (event.clientX - current.x) * current.scale));
+function closeMenu(restore: boolean) {
+  const trigger = menu.value?.trigger;
+  menu.value = undefined;
+  if (!restore) return;
+  void nextTick(() => {
+    if (trigger?.isConnected && trigger.matches('button:enabled')) trigger.focus({ preventScroll: true });
+    else sheet.value?.focus();
+  });
 }
-function moveDrag(event: PointerEvent) {
-  const current = drag;
-  if (!current || current.pointer !== event.pointerId) return;
-  if (!current.changed && Math.abs(event.clientX - current.x) < 3) return;
-  const tick = dragTick(event, current);
-  if (tick > duration.value || current.track.keys.some(key => key !== current.key && key.tick === tick)) return;
-  if (tick !== current.key.tick) {
-    if (!current.changed) emit('drag', true);
-    current.changed = true;
-    moveFrame(current.track, current.key, tick);
+function menuAction(command: TimelineCommand) {
+  const state = menu.value;
+  if (!state) return;
+  const tick = menuTick.value;
+  closeMenu(command !== 'paste' && command !== 'duplicate');
+  switch (command) {
+    case 'add': addFrame(state.property, state.tick); break;
+    case 'seek': seek(state.tick); break;
+    case 'track': selectAll(state.property); break;
+    case 'all': selectAll(); break;
+    case 'copy': copySelection(); break;
+    case 'cut': copySelection(true); break;
+    case 'delete': removeSelected(); break;
+    case 'duplicate': duplicateSelection(); break;
+    case 'paste': paste(tick); break;
+    default: interpolate(command);
   }
-}
-function finishDrag(restore: boolean) {
-  const current = drag;
-  if (!current) return;
-  drag = undefined;
-  if (current.changed) {
-    if (restore) moveFrame(current.track, current.key, current.tick);
-    emit('drag', false);
-  }
-  if (current.element.hasPointerCapture(current.pointer)) current.element.releasePointerCapture(current.pointer);
-}
-function endDrag(event: PointerEvent) {
-  const current = drag;
-  if (!current || event.pointerId !== current.pointer) return;
-  moveDrag(event);
-  const tick = dragTick(event, current);
-  const conflict = current.track.keys.some(key => key !== current.key && key.tick === tick);
-  finishDrag(tick > duration.value || conflict);
-}
-function cancelDrag(event: PointerEvent) {
-  if (event.pointerId === drag?.pointer) finishDrag(true);
-}
-function focusFrameCommand(event: KeyboardEvent, property: Property, frame: DisplayKey) {
-  if (!canWrite.value || event.isComposing || event.defaultPrevented) return;
-  if (event.key === 'Delete' || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'd')) {
-    selection.value = { property, tick: frame.tick };
-  }
-}
-function seekPlot(event: PointerEvent | MouseEvent) {
-  return tickAt(event.clientX, (event.currentTarget as HTMLElement).getBoundingClientRect());
-}
-function scrubRuler(event: PointerEvent) {
-  if (event.button !== 0) return;
-  (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-  seek(seekPlot(event));
+  if (command === 'paste' || command === 'duplicate') sheet.value?.focus();
 }
 function shortcuts(event: KeyboardEvent) {
-  if (event.defaultPrevented || event.isComposing || (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable], .cp-select'))) return;
+  const target = event.target as HTMLElement;
+  if (event.defaultPrevented || event.isComposing || target.closest('input, textarea, select, [contenteditable], [role=menu], .cp-select')) return;
   const key = event.key.toLowerCase();
   if (event.ctrlKey || event.metaKey) {
     if (key === 'z' || key === 'y') {
       emit('history', key === 'y' || event.shiftKey ? 1 : -1);
-      void nextTick(() => timeline.value?.focus({ preventScroll: true }));
-    }
-    else if (key === 'd') duplicate();
+      void nextTick(() => sheet.value?.focus());
+    } else if (key === 'a') selectAll();
+    else if (key === 'c') copySelection();
+    else if (key === 'x') copySelection(true);
+    else if (key === 'v') paste();
+    else if (key === 'd') duplicateSelection();
     else return;
-  } else if (key === 'delete') remove();
+  } else if (key === 'delete' || key === 'backspace') removeSelected();
   else if (key === 'escape') {
-    if (drag) finishDrag(true);
-    else { selection.value = undefined; feedback.value = ''; }
+    selectedKeys.value = new Set();
+    feedback.value = '';
+    sheet.value?.focus();
   } else if (key === 'arrowleft' || key === 'arrowright') {
-    if (event.shiftKey) seeNeighbor(key === 'arrowleft' ? previous.value : next.value);
-    else seek(props.tick + (key === 'arrowleft' ? -1 : 1));
+    const direction = key === 'arrowleft' ? -1 : 1;
+    if (event.altKey) moveSelected(direction);
+    else if (event.shiftKey) seeNeighbor(direction < 0 ? previous.value : next.value);
+    else seek(props.tick + direction);
   } else return;
   event.preventDefault();
   event.stopPropagation();
 }
-
-watch([() => props.action?.id, () => props.target], () => {
-  finishDrag(true);
-  selection.value = undefined;
+// Undo replaces the action object, even when the ID is unchanged. Never reuse stale key references.
+watch([() => props.action, () => props.target], () => {
+  sheet.value?.cancel();
+  selectedKeys.value = new Set();
+  menu.value = undefined;
   feedback.value = '';
 });
-onBeforeUnmount(() => finishDrag(true));
+watch([() => props.action?.id, () => props.target], () => { clipboard.value = []; });
 </script>
 
 <template>
   <div ref="timeline" class="display-timeline" tabindex="0" aria-label="动作时间线" @keydown="shortcuts">
     <div class="timeline-tools">
-    <div class="row action-tools">
-      <button type="button" @click="emit('add')">＋ 新建动作</button>
-      <template v-if="action">
-        <input class="input action-name" aria-label="动作名称" v-model="action.name" />
-        <label class="time-input">单动作 <NumericInput aria-label="动作时长" :model-value="action.duration" :min="1" integer :step="1" @commit="setDuration" /> tick</label>
-        <label><input type="checkbox" v-model="action.loop" />循环</label>
-        <button type="button" @click="emit('shift', -1)">提前</button><button type="button" @click="emit('shift', 1)">推后</button>
-        <button type="button" @click="emit('remove')">删除动作</button>
-      </template>
-      <small v-else>布局保存初始姿态。新建动作后，可直接在时间线为选中对象打帧。</small>
-    </div>
+      <button v-if="action && compact" type="button" class="settings-trigger" :popovertarget="settingsId">动作设置</button>
+      <div :id="settingsId" class="row action-tools" :popover="action && compact ? 'auto' : undefined" @keydown.esc="compact && $event.stopPropagation()">
+        <button type="button" @click="emit('add')">＋ 新建动作</button>
+        <template v-if="action">
+          <input class="input action-name" aria-label="动作名称" v-model="action.name" />
+          <label class="time-input">单动作
+            <NumericInput :key="resetDuration" aria-label="动作时长" :model-value="action.duration" :min="1" integer :step="1" @commit="setDuration" /> tick
+          </label>
+          <label><input type="checkbox" v-model="action.loop" />循环</label>
+          <button type="button" @click="emit('shift', -1)">提前</button>
+          <button type="button" @click="emit('shift', 1)">推后</button>
+          <button type="button" @click="emit('remove')">删除动作</button>
+        </template>
+        <small v-else>布局保存初始姿态。新建动作后，可直接在时间线为选中对象打帧。</small>
+      </div>
       <div v-if="action" class="row transport">
-        <button type="button" @click="seek(0)">回到起点</button>
-        <button type="button" @click="emit('play')">{{ playing ? '暂停' : '播放' }}</button>
-        <button type="button" title="上一帧（Shift + ←）" :disabled="previous === undefined" @click="seeNeighbor(previous)">上一帧</button>
-        <button type="button" title="下一帧（Shift + →）" :disabled="next === undefined" @click="seeNeighbor(next)">下一帧</button>
+        <button type="button" aria-label="回到起点" title="回到起点" @click="seek(0)"><SharedIcon class="back" name="skip-forward" /></button>
+        <button type="button" aria-label="上一帧" title="上一帧（Shift + ←）" :disabled="previous === undefined" @click="seeNeighbor(previous)"><SharedIcon class="back" name="step-forward" /></button>
+        <button type="button" :aria-label="playing ? '暂停' : '播放'" :title="playing ? '暂停' : '播放'" @click="emit('play')"><SharedIcon :name="playing ? 'pause' : 'play'" /></button>
+        <button type="button" aria-label="下一帧" title="下一帧（Shift + →）" :disabled="next === undefined" @click="seeNeighbor(next)"><SharedIcon name="step-forward" /></button>
         <label class="time-input"><NumericInput aria-label="播放头" :model-value="tick" :min="0" :max="end" integer :step="1" @commit="seekValue" /> / {{ end }} tick</label>
       </div>
     </div>
-    <template v-if="action">
-      <div class="row target-row">
+    <div v-if="action" class="timeline-workspace" :class="{ folded: !inspectorOpen }">
+      <div class="target-row">
         <strong v-if="target" :title="targetLabel">作用对象：{{ targetLabel }}</strong>
-        <small v-if="!target">选择一个场景节点或排列成员以编辑关键帧。</small>
-        <small v-else-if="selectionCount > 1">已选 {{ selectionCount }} 项，时间线只编辑上方对象。</small>
-        <small v-if="end > duration" class="range-note">可编辑 0–{{ duration }} tick · 整阵预览 {{ end }} tick，超出单动作的区间只读。</small>
-        <small v-if="end > duration" class="compact-range">{{ duration }} tick 后只读</small>
-        <span v-if="feedback" class="timeline-feedback" role="status">{{ feedback }}</span>
-      </div>
-      <div class="timeline-workspace">
-      <div class="track-list">
-      <div class="track-row time-scale">
-        <small>时间</small>
-        <div class="plot ruler" aria-label="时间标尺" @pointerdown="scrubRuler" @pointermove="$event.buttons === 1 && $event.currentTarget === $event.target && seek(seekPlot($event))">
-          <div v-if="end > duration" class="preview-tail" :style="{ left: percent(duration) }" />
-          <span v-for="mark in marks" :key="mark" class="ruler-mark" :style="{ left: percent(mark) }">{{ mark }}</span>
-          <span class="cursor" :style="{ left: percent(tick) }" />
-        </div>
-      </div>
-      <div v-for="{ property, track } in rows" :key="property" class="track" :data-track="property">
-        <div class="track-row">
-          <div class="track-label">
-            <span :title="labels[property]">{{ labels[property] }}</span>
-            <button type="button" :aria-label="`添加${labels[property]}关键帧`" :disabled="!canWrite"
-              :title="inPreviewTail ? '此段仅供预览，请回到单动作范围后打帧' : `在播放头添加${labels[property]}关键帧`" @click="addFrame(property)">＋</button>
-          </div>
-          <div class="plot lane" :aria-label="`${labels[property]}轨道`" @pointerdown.self="$event.button === 0 && seek(seekPlot($event))" @dblclick.self="addFrame(property, seekPlot($event))">
-            <div v-if="end > duration" class="preview-tail" :style="{ left: percent(duration) }" />
-            <small v-if="!track?.keys.length && property === 'position'" class="empty-track">无关键帧 · 双击打帧</small>
-            <span class="cursor" :style="{ left: percent(tick) }" />
-            <template v-if="track">
-              <button v-for="key in track.keys" :key="keyId(key)" type="button" class="diamond"
-                :title="`${labels[property]} · ${key.tick} tick`" :aria-label="`${labels[property]} · ${key.tick} tick`"
-                :aria-pressed="selectedFrame === key" :style="{ left: percent(key.tick) }"
-                @pointerdown.stop="startDrag($event, track, key)" @pointermove.stop="moveDrag" @pointerup.stop="endDrag"
-                @lostpointercapture.stop="cancelDrag" @pointercancel.stop="cancelDrag" @click="selectFrame(property, key)"
-                @keydown="focusFrameCommand($event, property, key)">◆</button>
-            </template>
-          </div>
-        </div>
-      </div>
-      </div>
-      <div class="frame-inspector">
-        <DisplayFrameFields v-if="canWrite && selectedTrack && selectedFrame" :key="keyId(selectedFrame)"
-          :label="labels[selectedTrack.property]" :track="selectedTrack" :frame="selectedFrame" :duration="duration"
-          @time="changeFrameTime" @duplicate="duplicate" @remove="remove" @drag="emit('drag', $event)" />
-        <template v-else>
-          <strong>关键帧属性</strong>
-          <small>{{ playing ? '暂停播放后可打帧。' : inPreviewTail ? '预览区只读，请回到单动作范围。' : '点选菱形编辑关键帧，双击空白轨道添加。' }}</small>
+        <small v-else>选择场景节点或排列成员以编辑关键帧。</small>
+        <small v-if="selectionCount > 1">已选 {{ selectionCount }} 项，仅编辑当前对象</small>
+        <template v-if="end > duration">
+          <small class="range-note">可编辑 0–{{ duration }} tick · 整阵预览 {{ end }} tick，超出单动作的区间只读。</small>
+          <small class="compact-range">{{ duration }} tick 后只读</small>
         </template>
+        <span v-if="feedback" class="timeline-feedback" role="status" :title="feedback">{{ feedback }}</span>
+        <span v-else-if="selected.length > 1" class="selection-info">已选 {{ selected.length }} 帧</span>
       </div>
-      </div>
-    </template>
+      <DisplayTimelineTracks ref="sheet" v-model:selection="selectedKeys" :selected="selected" :rows="rows" :labels="labels"
+        :tick="tick" :end="previewEnd" :duration="duration" :can-write="canWrite" @seek="seek" @add="addFrame"
+        @move="moveSelected" @menu="openMenu" @feedback="feedback = $event" />
+      <CollapsibleCard v-model="inspectorOpen" title="关键帧属性">
+        <div class="frame-inspector">
+          <small v-if="playing || inPreviewTail">{{ playing ? '暂停播放后可编辑关键帧。' : '预览区只读，请回到单动作范围。' }}</small>
+          <DisplayFrameFields v-else-if="single" :key="`${single.track.property}:${single.key.tick}:${resetTime}`"
+            :label="labels[single.track.property]" :track="single.track" :frame="single.key" :duration="duration"
+            @time="changeFrameTime" @duplicate="duplicateSelection" @remove="removeSelected" @drag="emit('drag', $event)" />
+          <div v-else-if="range" class="batch-fields">
+            <div class="row">
+              <strong>{{ selected.length }} 帧 · {{ range.start }}–{{ range.end }} tick</strong>
+              <button type="button" @click="duplicateSelection">创建副本</button>
+              <button type="button" @click="removeSelected">删除选中</button>
+            </div>
+            <div class="row">
+              <label class="time-input">起点
+                <NumericInput :key="resetTime" aria-label="选区起点" :model-value="range.start" :min="0" :max="duration - (range.end - range.start)" integer :step="1" @commit="changeFrameTime" />
+              </label>
+              <template v-if="numeric.length">
+                <span>到达插值</span>
+                <CustomSelect aria-label="选区插值" :model-value="commonMode" @update:model-value="interpolate">
+                  <option v-if="!commonMode" value="" disabled>混合</option>
+                  <option value="hold">保持</option><option value="linear">线性</option><option value="bezier">贝塞尔</option>
+                </CustomSelect>
+              </template>
+            </div>
+            <small>{{ numeric.length !== selected.length ? '离散帧保留原有切换方式。' : '拖动任一选中帧整体移动，Alt + ← / → 微调。' }}</small>
+          </div>
+          <div v-else class="frame-hints">
+            <small>点选菱形编辑，双击空白处打帧。</small>
+            <small>拖动空白处框选，Shift 或 Ctrl 追加，右键打开菜单。</small>
+            <small>Alt + 滚轮缩放，按 \ 适配全长。</small>
+          </div>
+        </div>
+      </CollapsibleCard>
+    </div>
+    <DisplayTimelineMenu v-if="menu" :menu="menu" :count="selected.length" :numeric-count="numeric.length" :can-write="canWrite"
+      :can-paste="canPaste" :has-keys="!!frameTicks.length" :playhead="tick" :duration="duration" @action="menuAction" @close="closeMenu" />
   </div>
 </template>
 
 <style scoped>
-.display-timeline { min-width: 0; min-height: 0; flex: 1 1 0; display: flex; flex-direction: column; gap: 5px; container: display-timeline / inline-size; }
-.timeline-tools { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; }
-.timeline-workspace { flex: 1; min-height: 96px; display: grid; grid-template-columns: minmax(0, 1fr) 354px; grid-template-rows: minmax(0,1fr); gap: 12px; border-top: 1px solid var(--line); }
-.track-list, .frame-inspector { overflow: auto; min-width: 0; scrollbar-gutter: stable; }
-.frame-inspector { padding: 8px 0 4px 12px; border-inline-start: 1px solid var(--line); }
-.frame-inspector > small { display: block; margin-top: 6px; }
-.time-scale { position: sticky; top: 0; z-index: 1; background: var(--panel); }
-.track:has(.diamond[aria-pressed=true]) { background: var(--hover-veil); }
-.timeline-tools .transport { flex-wrap: nowrap; }
-.timeline-tools .transport button { white-space: nowrap; }
-.target-row { flex: none; min-width: 0; min-height: 18px; }
-.target-row strong { flex: 1; min-width: 0; }
-.compact-range { display: none; }
-.action-name { width: min(120px, 100%); }
+.display-timeline { min-width: 0; min-height: 0; flex: 1 1 0; display: flex; flex-direction: column; gap: 4px; container: display-timeline / inline-size; }
+.timeline-tools { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; overflow-x: auto; }
+.timeline-tools .row { flex-wrap: nowrap; }
+.timeline-tools .action-tools:not([popover]) { flex-shrink: 0; }
+.timeline-tools .action-tools:has(small) { flex-wrap: wrap; flex-shrink: 1; }
+.timeline-tools .action-tools[popover]:not(:popover-open) { display: none; }
+.timeline-tools .action-tools:popover-open {
+  position: fixed; inset: auto 12px 12px auto; position-area: top span-left; position-try-fallbacks: flip-block;
+  margin: 0; padding: 10px; box-sizing: border-box; width: min(350px, calc(100vw - 24px)); flex-wrap: wrap;
+  background: var(--glass-base, var(--panel)); color: var(--text); border: 1px solid var(--line2); border-radius: var(--radius2); box-shadow: var(--shadow);
+}
+.settings-trigger, .timeline-tools .transport { flex: none; }
+.timeline-tools .transport { order: 0; }
+.timeline-tools .transport button { display: grid; place-items: center; width: 30px; padding: 0; }
+.transport .back { transform: rotate(180deg); }
+.action-name { width: 120px; }
 .time-input { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
 .time-input :deep(.numeric-input) { width: 74px; }
-.target-row strong { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.track-row { display: grid; grid-template-columns: 98px minmax(0, 1fr); column-gap: 16px; align-items: center; padding-inline-end: 12px; }
-.track-label { display: flex; align-items: center; justify-content: space-between; gap: 3px; }
-.track-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.plot { position: relative; height: 27px; border-bottom: 1px solid var(--line); touch-action: none; user-select: none; }
-.display-timeline .track-label button { min-height: 22px; padding: 0; width: 24px; }
-.ruler { height: 22px; font-size: 11px; color: var(--muted); cursor: ew-resize; }
-.lane { cursor: crosshair; }
-.ruler-mark { position: absolute; top: 2px; transform: translateX(-50%); pointer-events: none; }
-.ruler-mark:first-of-type { transform: none; }
-.ruler-mark:nth-last-child(2) { transform: translateX(-100%); }
-.preview-tail { position: absolute; inset: 0 0 0 auto; background: var(--panel2); border-inline-start: 1px dashed var(--muted); pointer-events: none; }
-.cursor { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--accent); pointer-events: none; }
-.empty-track { position: absolute; inset: 6px 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
-.display-timeline .lane button.diamond { position: absolute; padding: 0; width: 19px; min-height: 21px; top: 3px; transform: translateX(-50%); touch-action: none; cursor: ew-resize; color: var(--accent); }
-.display-timeline .lane button.diamond:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.timeline-feedback { color: var(--danger-text); }
-@container display-timeline (max-width: 1090px) {
-  .timeline-tools { flex-wrap: nowrap; overflow-x: auto; }
-  .timeline-tools .row { flex: none; flex-wrap: nowrap; }
+.timeline-workspace {
+  flex: 1; min-height: 82px; display: grid; column-gap: 10px;
+  grid-template-columns: minmax(0, 1fr) 354px; grid-template-rows: 28px minmax(0, 1fr);
+}
+.timeline-workspace.folded { grid-template-columns: minmax(0, 1fr) auto; }
+.track-list { grid-area: 2 / 1; border-top: 1px solid var(--line); }
+.folded .track-list { grid-column: 1 / -1; }
+.target-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.target-row > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.target-row strong { flex: 1; }
+.target-row .compact-range { display: none; }
+.timeline-feedback, .selection-info { color: var(--accent); font-size: 12px; }
+.timeline-workspace :deep(.collapsible-card) { display: contents; }
+.timeline-workspace :deep(.collapsible-card__header) { grid-area: 1 / 2; padding: 0 6px; border: 0; justify-content: flex-end; }
+.timeline-workspace :deep(.collapsible-card__toggle) { padding: 3px; font-size: 12px; }
+.timeline-workspace :deep(.collapsible-card__toggle:hover) { color: var(--accent); }
+.timeline-workspace :deep(.editor-fold) { grid-area: 2 / 2; min-height: 0; border-top: 1px solid var(--line); border-inline-start: 1px solid var(--line); }
+.timeline-workspace :deep(.editor-fold--closed) { display: none; }
+.timeline-workspace :deep(.editor-fold__clip) { overflow: auto; scrollbar-gutter: stable; }
+.timeline-workspace :deep(.collapsible-card__body-inner) { padding: 7px 0 4px 10px; }
+.frame-inspector { min-width: 0; }
+.batch-fields, .frame-hints { display: grid; gap: 8px; }
+.batch-fields strong { margin-inline-end: auto; }
+@container display-timeline (max-width: 949px) {
   .timeline-tools .transport { order: -1; }
+  .target-row .range-note { display: none; }
+  .target-row .compact-range { display: inline; }
 }
-@container display-timeline (max-width: 760px) {
-  .range-note { display: none; }
-  .compact-range { display: inline; }
-  .timeline-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(54px, 1fr) minmax(108px, 45%); min-height: 166px; gap: 4px; }
-  .frame-inspector { border-inline-start: 0; border-top: 1px solid var(--line); padding: 4px 0; }
+@container display-timeline (max-width: 680px) {
+  .timeline-workspace:not(.folded) { grid-template-columns: minmax(0,1fr) auto; grid-template-rows: 28px minmax(54px,1fr) minmax(84px,46%); min-height: 166px; }
+  .timeline-workspace .track-list { grid-column: 1 / -1; }
+  .timeline-workspace :deep(.editor-fold) { grid-area: 3 / 1 / 4 / -1; border-inline-start: 0; }
+  .timeline-workspace :deep(.collapsible-card__body-inner) { padding: 4px 0; }
+  .target-row { gap: 5px; }
+  .target-row strong { font-size: 12px; }
 }
-@container display-timeline (max-width: 325px) {
-  .track-row { grid-template-columns: 80px minmax(0, 1fr); }
+@container display-timeline (max-width: 385px) {
+  .timeline-tools { gap: 4px; }
+  .timeline-tools .transport { gap: 2px; }
+  .timeline-tools .transport button { width: 24px; }
+  .timeline-tools .time-input :deep(.numeric-input) { width: 62px; }
 }
 </style>

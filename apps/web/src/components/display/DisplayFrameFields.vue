@@ -84,7 +84,7 @@ function setHandle(index: number, value: string | number) {
 .coordinates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .coordinates.handles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .coordinates label { display: grid; gap: 2px; min-width: 0; }
-@container display-timeline (min-width: 335px) and (max-width: 760px) {
+@container display-timeline (min-width: 335px) {
   .coordinates label { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 5px; }
 }
 @container display-timeline (max-width: 245px) {
