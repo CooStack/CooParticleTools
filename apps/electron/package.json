@@ -34,6 +34,7 @@
       { "ext": "cpe", "name": "CooParticles Emitter Project" },
       { "ext": "cpc", "name": "CooParticles Composition Project" },
       { "ext": "cpa", "name": "CooParticles Animation Project" },
+      { "ext": "cpd", "name": "CooParticles DisplayEntity Project" },
       { "ext": "cpb", "name": "CooParticles PointsBuilder Project" }
     ],
     "asar": true,

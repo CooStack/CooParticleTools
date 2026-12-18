@@ -35,7 +35,7 @@ const hasSingleInstanceLock = app.requestSingleInstanceLock({
 });
 
 const projectFilters = [
-  { name: 'CooParticles 项目', extensions: ['json', 'cp', 'cpe', 'cpc', 'cpb', 'cpa'] },
+  { name: 'CooParticles 项目', extensions: ['json', 'cp', 'cpe', 'cpc', 'cpb', 'cpa', 'cpd'] },
   { name: '所有文件', extensions: ['*'] },
 ];
 
