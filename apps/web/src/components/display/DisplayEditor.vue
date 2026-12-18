@@ -7,7 +7,7 @@ import { actionDuration, arrayPoints, createAction, createArray, createNode, det
   evaluateScene, type DisplayProject, type DisplayTrack, type NodeKind,
   type Property, type Properties, type Vec3, type EvaluatedNode } from '../../modules/display/scene';
 import { buildDisplayTree, canEditDisplayMember, displayAffectedCount, displayKinds as kinds, displaySourceId,
-  duplicateDisplayNodes, groupDisplayNodes, isDisplayMember, memberNumber, moveDisplayNodes, removeDisplayNodes,
+  duplicateDisplayNodes, enterDisplayFormation, groupDisplayNodes, isDisplayMember, memberNumber, moveDisplayNodes, removeDisplayNodes,
   selectedDisplayRoots, type DisplayPlacement } from '../../modules/display/tree';
 import { mountViewport, type TransformMode } from '../../modules/display/viewport';
 import MinecraftResourceBrowser from '../../modules/minecraft/MinecraftResourceBrowser.vue';
@@ -18,6 +18,7 @@ import NumericInput from '../NumericInput.vue';
 import VectorInput from '../VectorInput.vue';
 import CollapsibleCard from '../CollapsibleCard.vue';
 import DisplayArrayEditor from './DisplayArrayEditor.vue';
+import DisplayFormationControl from './DisplayFormationControl.vue';
 import DisplayPointsEditor from './DisplayPointsEditor.vue';
 import { arrayReferences, validatedArrayPoints, type ArrayBuilder } from '../../modules/display/array-edit';
 import DisplaySceneTree from './DisplaySceneTree.vue';
@@ -266,6 +267,9 @@ function mutateTree(operation: (draft: DisplayProject) => void) {
 }
 function moveTree(ids: string[], placement: DisplayPlacement) {
   mutateTree(draft => moveDisplayNodes(draft, ids, placement));
+}
+function enterFormation(id: string) {
+  mutateTree(draft => pick(enterDisplayFormation(draft, id)));
 }
 function renameTree(id: string, name: string) {
   const target = project.value.nodes.find(node => node.id === id);
@@ -537,6 +541,8 @@ onBeforeUnmount(() => { cancelAnimationFrame(clock); panelResize.disconnect(); d
               </template>
               <button v-if="!node.array" @click="enableArray">创建排列</button>
             </template>
+            <DisplayFormationControl v-if="selection.length === 1" :nodes="project.nodes" :active-id="activeId"
+              @enter="enterFormation" @shared="pick" />
             <small v-if="readOnlyMember">此成员的布局由共享配置决定。可在动作中编辑该成员。</small>
             <label>可见<input type="checkbox" :disabled="readOnlyMember" :checked="shown.visible" @change="edit('visible', !shown.visible)" /></label>
             <template v-if="node.kind === 'block' || node.kind === 'item'">
