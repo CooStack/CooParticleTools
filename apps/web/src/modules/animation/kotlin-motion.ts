@@ -4,7 +4,7 @@ import type { Vec3 } from '../display/scene.ts';
 
 type Entry = SpaceEntry & {
   clip: { branch: string };
-  source: { mapping?: string; sharedGpuSpace?: { enabled: boolean }; emitters?: { enabled?: boolean; displayEmission?: { enabled?: boolean } }[] };
+  source: { sharedGpuSpace?: { enabled: boolean }; emitters?: { enabled?: boolean; displayEmission?: { enabled?: boolean } }[] };
 };
 
 interface Track {
@@ -46,9 +46,6 @@ export function exportMotion(entries: Entry[], lineage: Map<string, {id: string}
     if (emitsDisplays(entry)) {
       if (server) fail(entry, '服务端无法回收客户端已发射的展示实体，请切换到客户端播放');
       if (!Number.isFinite(entry.life)) fail(entry, '发射展示实体需要指定停止时间，以便中断时回收');
-    }
-    if ((display && entry.source.mapping !== 'mojmap') || (vec === 'Vec3d' && (display || emitsDisplays(entry)))) {
-      fail(entry, '展示素材仅支持 Minecraft 1.21.1 Mojmap，请将素材和动画都切换为 Mojmap');
     }
     if (clip.followParticles && asset.type === 'generator' && !entry.source.sharedGpuSpace?.enabled) {
       fail(entry, '已发射粒子跟随需要启用共享 GPU 空间');

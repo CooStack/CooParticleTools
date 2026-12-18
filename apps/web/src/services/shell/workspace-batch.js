@@ -1,5 +1,6 @@
 import { parseProjectText } from '../../modules/projects/project-types.js';
 import { modulePackageTrees } from '../../modules/projects/particle-project-tree.js';
+import { workspaceEmitterKotlin } from './workspace-kotlin.js';
 
 export function workspaceProjectFiles(modules, target) {
   function filesOf(tree) {
@@ -24,10 +25,7 @@ async function generateKotlin(type, payload, target, shell, root) {
       if (errors.length) throw new Error(errors.join('\n'));
       return animationKotlin(payload, sources, target);
     }
-    case 'generator': {
-      const { generateEmitterKotlin } = await import('../../modules/generator/codegen.js');
-      return generateEmitterKotlin({ ...payload, kotlin: { ...payload.kotlin, className: target.name, packageName: target.packageName } });
-    }
+    case 'generator': return workspaceEmitterKotlin(payload, target, shell, root);
     case 'composition': {
       const { generateCompositionWorkspaceKotlin } = await import('../../modules/composition/editor/main.ts');
       return generateCompositionWorkspaceKotlin(payload, target);

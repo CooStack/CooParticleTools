@@ -407,7 +407,6 @@ onBeforeUnmount(() => { cancelAnimationFrame(clock); panelResize.disconnect(); d
         <CollapsibleCard v-if="!node" title="工程">
           <label>名称<input class="input" v-model="project.projectName" /></label><label>包名<input class="input" v-model="project.packageName" /></label>
           <label>映射<CustomSelect v-model="project.mapping"><option value="mojmap">Mojmap</option><option value="yarn">Yarn</option></CustomSelect></label>
-          <small v-if="project.mapping !== 'mojmap'">1.21.1 的展示素材目前仅支持 Mojmap 导出。</small>
           <p>选择场景节点查看属性。移动 W · 旋转 E · 缩放 R · 聚焦 F</p>
         </CollapsibleCard>
         <template v-if="node && shown">

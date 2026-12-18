@@ -81,9 +81,24 @@ test('D5 相同姿态共享帧，保留循环长度和最后的切换', () => {
   assert.equal(frames.length, 2);
 });
 
+test('Yarn 的渲染和资源调用使用真实名称，烘焙帧与 Mojmap 一致', () => {
+  const { project } = fixture();
+  const mojmap = generateDisplayKotlin(project);
+  const yarn = generateDisplayKotlin({ ...project, mapping: 'yarn' });
+  assert.deepEqual(readClips(yarn), readClips(mojmap));
+  assert.match(yarn, /net\.minecraft\.client\.render\.Camera\b/);
+  assert.match(yarn, /camera\.pos, position\(delta\)/);
+  assert.match(yarn, /modelMatrixStack\.multiplyPositionMatrix\(node\.model\)/);
+  assert.match(yarn, /blockRenderManager\.renderBlockAsEntity[\s\S]*itemRenderer\.renderItem/);
+  assert.match(yarn, /LightmapTextureManager\.MAX_LIGHT_COORDINATE, OverlayTexture\.DEFAULT_UV/);
+  assert.match(yarn, /Registries\.BLOCK\.getOrEmpty\(Identifier\.of\(resource\)\)/);
+  assert.match(yarn, /state\.with\(property, property\.parse\(value\)\.orElseThrow\(\)\)/);
+  assert.match(yarn, /DataComponentTypes\.ENCHANTMENT_GLINT_OVERRIDE/);
+});
+
 test('D5 非法资源、上下文、映射、类名和网络超长帧明确失败', () => {
   const { project, item } = fixture();
-  assert.throws(() => generateDisplayKotlin({ ...project, mapping: 'yarn' }), /Mojmap/);
+  assert.throws(() => generateDisplayKotlin({ ...project, mapping: 'intermediary' }), /不支持.*intermediary/);
   assert.throws(() => generateDisplayKotlin({ ...project, projectName: 'bad.name' }), /标识符/);
   item.itemContext = 'unknown';
   assert.throws(() => generateDisplayKotlin(project), /上下文/);

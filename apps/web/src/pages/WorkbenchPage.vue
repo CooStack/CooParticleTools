@@ -126,7 +126,6 @@
           </label>
         </div>
 
-        <small v-if="selectedProjectType === 'display' && projectMapping === 'yarn'" role="status">1.21.1 展示素材目前仅支持 Mojmap 导出。</small>
         <footer class="dialog-actions">
           <button type="button" @click="closeCreateDialog">取消</button>
           <button class="primary-action" type="button" :disabled="creatingProject" @click="createProject">

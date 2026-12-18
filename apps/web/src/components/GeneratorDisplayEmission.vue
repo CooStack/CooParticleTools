@@ -75,5 +75,5 @@ onBeforeUnmount(() => { revision++; });
   <label v-if="config.action" class="field"><span>动作起始 Tick</span><NumericInput v-model="config.startTick" integer :min="0" /></label>
   <div class="field"><span>初始旋转 (°)</span><VectorInput :model-value="formatGeneratorVectorValue('Vec3', config.rotation)" @commit="config.rotation = parseGeneratorVectorValue('Vec3', $event)" /></div>
   <div class="field"><span>展示缩放</span><VectorInput :model-value="formatGeneratorVectorValue('Vec3', config.scale)" @commit="config.scale = parseGeneratorVectorValue('Vec3', $event)" /></div>
-  <div class="compatibility-note">每个实体按出生速度移动，独立播放动作，寿命结束后回收。粒子路径、碰撞、处理力和死亡事件不作用于展示实体。请同时导出素材类。</div>
+  <div class="compatibility-note">每个实体按出生速度移动，独立播放动作，寿命结束后回收。粒子路径、碰撞、处理力和死亡事件不作用于展示实体。请以与发射器相同的映射导出素材类。</div>
 </template>

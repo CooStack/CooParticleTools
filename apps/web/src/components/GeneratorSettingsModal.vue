@@ -34,7 +34,7 @@
           <h3>项目</h3>
           <label class="generator-settings-row"><span>类名</span><input v-model="project.kotlin.className" class="input" type="text" /></label>
           <label class="generator-settings-row"><span>包名</span><input v-model="project.kotlin.packageName" class="input" type="text" placeholder="cn.coostack.generated.emitters" /></label>
-          <label class="generator-settings-row"><span>映射</span><select v-model="project.kotlin.mapping" class="input"><option value="mojmap">Mojang / Mojmap</option><option value="yarn">Yarn / Fabric</option></select></label>
+          <label class="generator-settings-row"><span>映射</span><CustomSelect v-model="project.kotlin.mapping" class="input"><option value="mojmap">Mojang / Mojmap</option><option value="yarn">Yarn / Fabric</option></CustomSelect></label>
           <label class="generator-settings-row"><span>基类</span><input v-model="project.kotlin.baseClass" class="input" type="text" /></label>
         </section>
         </div>
@@ -86,6 +86,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import CustomSelect from './CustomSelect.vue';
 import NumericInput from './NumericInput.vue';
 import { DEFAULT_THEME_ID } from '../modules/theme/options.js';
 import {

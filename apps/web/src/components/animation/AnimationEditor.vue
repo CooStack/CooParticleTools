@@ -556,7 +556,7 @@ async function createAsset() {
   if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name))throw new Error('素材名称必须是 Kotlin 标识符。');
   const owner=catalog.value.find(f=>f.filePath===filePath);
   const packageName=owner?.packageName||project.value.packageName||'cn.coostack.effects';
-  const payload=createProjectPayload(type,name,{packageName,mapping:type==='display'?'mojmap':project.value.mapping});
+  const payload=createProjectPayload(type,name,{packageName,mapping:project.value.mapping});
   let key;
   if(root) {
     if(!owner)throw new Error('当前动画不在绑定工作区内。');
@@ -809,7 +809,7 @@ onBeforeUnmount(()=>{observer?.disconnect();workspace?.destroy();alive=false;sto
         <aside data-animation-panel="properties">
           <CollapsibleCard title="项目设置">
             <label>映射<CustomSelect v-model="project.mapping"><option value="mojmap">Mojmap</option><option value="yarn">Yarn</option></CustomSelect></label>
-            <small v-if="project.mapping==='yarn' && project.assets.some(a=>a.type==='display')">展示素材导出需使用 Mojmap。</small>
+            <small>编排展示实体时，联动素材须与动画使用相同映射。</small>
             <label>播放端<CustomSelect :model-value="project.playSide||'server'" @update:model-value="project.playSide=$event">
               <option value="server">服务端</option><option value="client">客户端</option>
             </CustomSelect></label>
