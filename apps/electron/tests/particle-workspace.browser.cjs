@@ -6,6 +6,7 @@ const { spawn } = require('node:child_process');
 const { once } = require('node:events');
 const { createRequire } = require('node:module');
 const { setTimeout: delay } = require('node:timers/promises');
+const { languagePath, writeClientArchive } = require('./fixtures/minecraft-client.cjs');
 const runtime = createRequire(`${process.env.COO_BROWSER_MODULES || 'C:/Users/CooStack/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules'}/_test.cjs`);
 const { _electron } = runtime('playwright');
 const executablePath = require('electron');
@@ -31,7 +32,17 @@ async function fileContaining(file, pattern) {
   const modulePath = path.join(root, 'common');
   const targetDir = path.join(modulePath, 'src/main/kotlin/cn/coostack/effects');
   const projectDir = path.join(root, 'particle-tools/common/cn/coostack/effects');
+  const manifest = path.join(root, 'particle-tools/workspace.json');
+  const clientJar = path.join(temporary, 'A local Minecraft client package with a long filename for the narrow project panel.jar');
+  const otherJar = path.join(temporary, '1.21.1.jar');
+  const brokenJar = path.join(temporary, 'damaged.jar');
+  const legacy = JSON.stringify({ version: 1, modules: [], notes: { keep: true } });
   await fs.mkdir(targetDir, { recursive: true });
+  await fs.mkdir(path.dirname(manifest), { recursive: true });
+  await fs.writeFile(manifest, legacy);
+  await writeClientArchive(clientJar);
+  await writeClientArchive(otherJar, { version: '1.20.4' });
+  await writeClientArchive(brokenJar, { corrupt: true });
   const mainSourcePackage = path.join(secondRoot, 'src/main/kotlin/cn/coostack/effects');
   await fs.mkdir(mainSourcePackage, { recursive: true });
   const env = {
@@ -41,7 +52,7 @@ async function fileContaining(file, pattern) {
     COO_PARTICLES_CLIENT_DATA_DIR: path.join(temporary, 'client-data'),
   };
   delete env.COO_PARTICLES_REBUILD;
-  delete env.COO_PARTICLES_SKIP_BUILD;
+  env.COO_PARTICLES_SKIP_BUILD = '1';
   delete env.COO_PARTICLES_PORT;
   const args = [appDirectory, `--user-data-dir=${profile}`];
   const launch = (...files) => _electron.launch({ executablePath, args: [...args, ...files], env, timeout: 60000 });
@@ -53,12 +64,73 @@ async function fileContaining(file, pattern) {
     page.on('pageerror', (error) => errors.push(error.message));
     await page.waitForURL('**/project-workspace', { timeout: 60000 });
     await app.evaluate(({ dialog }, paths) => {
-      dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [paths.shift()] });
+      dialog.showOpenDialog = async () => {
+        const selected = paths.shift();
+        if (selected === null) {
+          await new Promise(resolve => setTimeout(resolve, 500));
+          return { canceled: true, filePaths: [] };
+        }
+        return { canceled: false, filePaths: [selected] };
+      };
       dialog.showSaveDialog = async () => { throw new Error('Managed export should not open a save dialog'); };
-    }, [root, modulePath, secondRoot]);
+    }, [root, clientJar, null, otherJar, brokenJar, modulePath, secondRoot]);
 
     assert.equal(await page.locator('.particle-explorer').count(), 0);
     await page.locator('.workspace-empty').getByRole('button', { name: '打开工作区' }).click();
+    const minecraft = page.getByRole('region', { name: 'Minecraft 版本与资源' });
+    await minecraft.getByText('Minecraft 1.21.1', { exact: true }).waitFor();
+    await minecraft.getByText('cplib 2.5.6.3-SNAPSHOT', { exact: true }).waitFor();
+    await minecraft.getByText('旧工程未设版本，当前使用默认值').waitFor();
+    assert.equal(await fs.readFile(manifest, 'utf8'), legacy);
+    const chooseClient = minecraft.getByRole('button', { name: '选择客户端包' });
+    await chooseClient.click();
+    await minecraft.getByText('来源：本地客户端 · 1.21.1').waitFor();
+    assert.equal(await fs.readFile(manifest, 'utf8'), legacy, 'source paths belong to this machine, not the workspace');
+    const switchClient = minecraft.getByRole('button', { name: '更换客户端包' });
+    await switchClient.press('Enter');
+    assert.equal(await minecraft.getByRole('button', { name: '正在检查客户端包…' }).getAttribute('aria-disabled'), 'true');
+    await switchClient.waitFor();
+    assert.equal(await minecraft.getByRole('alert').count(), 0);
+    await switchClient.click();
+    await minecraft.getByRole('alert').filter({ hasText: /1\.20\.4.*1\.21\.1.*不匹配/ }).waitFor();
+    await switchClient.click();
+    await minecraft.getByRole('alert').filter({ hasText: '包内资源校验失败' }).waitFor();
+    await minecraft.getByText(clientJar, { exact: true }).waitFor();
+    const resource = await page.evaluate(async ({ root, languagePath }) => {
+      const result = await window.cooParticlesShell.readWorkspaceMinecraftResource({ root, path: languagePath });
+      return result.ok ? JSON.parse(new TextDecoder().decode(result.bytes)) : result;
+    }, { root, languagePath });
+    assert.deepEqual(resource, { 'block.minecraft.stone': 'Original stone' });
+    await minecraft.getByRole('button', { name: '保存目标版本' }).press('Enter');
+    await minecraft.getByText('版本来源：工作区配置').waitFor();
+    assert.equal(await switchClient.evaluate(button => document.activeElement === button), true);
+    assert.deepEqual(JSON.parse(await fs.readFile(manifest, 'utf8')), { ...JSON.parse(legacy), minecraftVersion: '1.21.1' });
+
+    const divider = page.getByRole('separator', { name: '调整项目树宽度' });
+    const originalWidth = Number(await divider.getAttribute('aria-valuenow'));
+    await divider.press('Home');
+    await page.waitForFunction(() => Number(document.querySelector('.explorer-divider')?.getAttribute('aria-valuenow')) <= 188);
+    for (const theme of ['glass-light', 'glass-dark']) {
+      await page.evaluate(value => { document.body.dataset.theme = value; }, theme);
+      await minecraft.locator('.source-path').focus();
+      const panel = await minecraft.evaluate(element => {
+        const source = element.querySelector('.source-path');
+        const bounds = element.getBoundingClientRect();
+        const actionBounds = element.querySelector('button').getBoundingClientRect();
+        return { width: bounds.width, clipped: source.scrollWidth > source.clientWidth,
+          actionFits: bounds.left <= actionBounds.left && actionBounds.right <= bounds.right,
+          ink: getComputedStyle(source).color, background: getComputedStyle(element.closest('.explorer-drawer')).backgroundColor };
+      });
+      assert.ok(panel.width <= 188 && !panel.clipped && panel.actionFits);
+      assert.notEqual(panel.ink, panel.background);
+      if (process.env.COO_MINECRAFT_WORKSPACE_SCREENSHOTS) {
+        await page.screenshot({ path: path.join(process.env.COO_MINECRAFT_WORKSPACE_SCREENSHOTS, `${theme}.png`) });
+      }
+    }
+    await page.evaluate(width => window.cooParticlesShell.writePreferences('particleWorkspaceExplorerWidth', width), originalWidth);
+    await page.reload();
+    await minecraft.getByText('版本来源：工作区配置').waitFor();
+    await minecraft.getByText(clientJar, { exact: true }).waitFor();
     await page.locator('.workspace-empty').getByRole('button', { name: '绑定模块' }).click();
     await page.getByLabel('根包名').fill('cn.coostack');
     await page.getByRole('button', { name: '绑定', exact: true }).click();
@@ -136,7 +208,7 @@ async function fileContaining(file, pattern) {
     assert.equal(await moduleRow.count(), 0);
     await page.getByRole('button', { name: '展开项目树' }).click();
     await page.getByRole('button', { name: '编辑', exact: true }).click();
-    const divider = page.getByRole('separator', { name: '调整项目树宽度' });
+    await divider.focus();
     const start = await divider.boundingBox();
     const width = Number(await divider.getAttribute('aria-valuenow'));
     await page.mouse.move(start.x + start.width / 2, start.y + 80);
@@ -144,7 +216,7 @@ async function fileContaining(file, pattern) {
     await page.mouse.move(start.x + 85, start.y + 80, { steps: 6 });
     await page.mouse.up();
     const draggedWidth = Number(await divider.getAttribute('aria-valuenow'));
-    assert.ok(draggedWidth > width + 60);
+    assert.ok(draggedWidth > width + 60, `drag width ${width} to ${draggedWidth} at ${JSON.stringify(start)}`);
     await divider.press('ArrowLeft');
     const finalWidth = draggedWidth - 16;
     assert.equal(Number(await divider.getAttribute('aria-valuenow')), finalWidth);
@@ -252,6 +324,7 @@ async function fileContaining(file, pattern) {
     await page.evaluate(() => window.cooParticlesShell.runMenuCommand('open-particle-workspace'));
     await page.waitForURL('**/project-workspace');
     await page.getByText('Another Workspace', { exact: true }).first().waitFor();
+    await minecraft.getByText('来源：未选择客户端包').waitFor();
     assert.equal(await moduleRow.count(), 0, 'explicitly opening another root replaces the active tree');
     assert.equal(await page.getByText('Workspace With Spaces', { exact: true }).count(), 0);
     await page.getByRole('button', { name: '绑定主模块', exact: true }).click();
@@ -277,10 +350,22 @@ async function fileContaining(file, pattern) {
     await reopened.waitForURL((url) => url.pathname === '/pointsbuilder' && url.searchParams.has('workspaceProject'));
     await reopened.getByRole('treeitem', { name: 'Dots', exact: true }).waitFor();
     const reopenedDivider = reopened.getByRole('separator', { name: '调整项目树宽度' });
+    const reopenedMinecraft = reopened.getByRole('region', { name: 'Minecraft 版本与资源' });
+    await reopenedMinecraft.getByText(clientJar, { exact: true }).waitFor();
     await reopened.waitForFunction((width) =>
       document.querySelector('.explorer-divider')?.getAttribute('aria-valuenow') === String(width), finalWidth);
     assert.equal(Number(await reopenedDivider.getAttribute('aria-valuenow')), finalWidth);
-    console.log('PASS desktop workspace: package tree, resizing, one active root, nested editor return, autosave, export and file opening.');
+    const unknown = JSON.stringify({ ...JSON.parse(await fs.readFile(manifest, 'utf8')), minecraftVersion: '26.3+example' });
+    await fs.writeFile(manifest, unknown);
+    await reopened.getByRole('button', { name: '刷新项目树' }).click();
+    await reopenedMinecraft.getByText('Minecraft 26.3+example', { exact: true }).waitFor();
+    assert.equal(await reopened.getByRole('button', { name: '导出全部 Kotlin' }).isDisabled(), true);
+    const priorExport = await fs.readFile(dotsKt, 'utf8');
+    const blockedWrite = await reopened.evaluate((file) => window.cooParticlesShell.exportWorkspaceKotlin(file, '// should not write'), path.join(projectDir, 'Dots.cpb'));
+    assert.match(blockedWrite.message, /26\.3\+example.*尚未适配/);
+    assert.equal(await fs.readFile(dotsKt, 'utf8'), priorExport);
+    assert.equal(await fs.readFile(manifest, 'utf8'), unknown);
+    console.log('PASS desktop workspace: targets, real Electron resource IPC, restart, package tree, resizing, autosave and export.');
   } finally {
     await app?.close();
     assert.equal(path.dirname(path.resolve(temporary)), path.resolve(os.tmpdir()));

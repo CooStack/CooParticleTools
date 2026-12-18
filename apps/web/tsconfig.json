@@ -11,6 +11,7 @@
     "types": ["vite/client", "node"]
   },
   "include": [
+    "src/components/WorkspaceMinecraftSettings.vue",
     "src/modules/editor-host/documents.ts",
     "src/modules/editor-host/bootstrap.ts",
     "src/modules/editor-host/redirect.ts",

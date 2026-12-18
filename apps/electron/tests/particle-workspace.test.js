@@ -7,6 +7,7 @@ const path = require('node:path');
 const test = require('node:test');
 const {
   associatedProjectPath, openWorkspace, listWorkspace, bindModule, createWorkspacePackage, createWorkspaceProject,
+  saveWorkspaceMinecraftTarget,
   snapshotWorkspacePackage, pasteWorkspacePackage, deleteWorkspacePackage,
   locateWorkspaceProject, pasteWorkspaceProject, renameWorkspaceProject, moveWorkspaceProject, deleteWorkspaceProject,
   workspaceExportTarget, exportWorkspaceKotlin
@@ -376,6 +377,69 @@ test('legacy src bindings keep tool files in place but scan packages and export 
   assert.equal(await fs.readFile(wrongTarget, 'utf8'), kotlin(9));
   assert.equal(await fs.readFile(manifest, 'utf8'), contents);
   await assert.rejects(bindModule(root, root, 'cn.other'), /已经绑定/);
+});
+
+test('legacy workspaces use the default without writing it until explicitly saved', async (t) => {
+  const root = await fixture(t);
+  const manifest = path.join(root, 'particle-tools/workspace.json');
+  const original = { version: 1, modules: [], otherTool: { keep: true } };
+  const legacy = JSON.stringify(original);
+  await fs.writeFile(manifest, legacy);
+
+  const { minecraftTarget } = await listWorkspace(root);
+  assert.deepEqual(minecraftTarget, { version: '1.21.1', cplibVersion: '2.5.6.3-SNAPSHOT', status: 'default' });
+  assert.equal(await fs.readFile(manifest, 'utf8'), legacy);
+  assert.deepEqual(await saveWorkspaceMinecraftTarget(root), { ...minecraftTarget, status: 'saved' });
+  assert.deepEqual(JSON.parse(await fs.readFile(manifest, 'utf8')), { ...original, minecraftVersion: '1.21.1' });
+  assert.equal((await openWorkspace(root)).minecraftTarget.status, 'saved');
+});
+
+test('binding preserves existing fields and does not save a legacy default', async (t) => {
+  const root = await fixture(t);
+  const manifest = path.join(root, 'particle-tools/workspace.json');
+  const binding = { path: '', packageName: 'cn.coostack', note: { keep: true }, additionalPackages: [] };
+  const original = { version: 1, modules: [binding], userData: [1, false] };
+  await fs.writeFile(manifest, JSON.stringify(original));
+  const nested = path.join(root, 'other-module');
+  await fs.mkdir(nested);
+
+  await bindModule(root, nested, 'cn.other');
+  assert.deepEqual(JSON.parse(await fs.readFile(manifest, 'utf8')), {
+    ...original, modules: [binding, { path: 'other-module', packageName: 'cn.other' }]
+  });
+});
+
+test('unknown target is preserved but every managed Kotlin export entry rejects it', async (t) => {
+  const root = await fixture(t);
+  const manifest = path.join(root, 'particle-tools/workspace.json');
+  const version = '26.3-custom';
+  const original = { version: 1, minecraftVersion: version, modules: [{ path: 'main', packageName: 'cn.coostack' }] };
+  const contents = JSON.stringify(original);
+  await fs.writeFile(manifest, contents);
+  await fs.mkdir(path.join(root, 'main'));
+  const file = await createWorkspaceProject(root, project);
+
+  assert.deepEqual((await listWorkspace(root)).minecraftTarget, { version, cplibVersion: null, status: 'unsupported' });
+  await assert.rejects(saveWorkspaceMinecraftTarget(root), /26\.3-custom.*尚未适配/);
+  await assert.rejects(workspaceExportTarget(file), /26\.3-custom.*尚未适配/);
+  await assert.rejects(exportWorkspaceKotlin(file, kotlin(1)), /26\.3-custom.*尚未适配/);
+  await assert.rejects(fs.stat(path.join(root, 'main/src')), { code: 'ENOENT' });
+  assert.equal(await fs.readFile(manifest, 'utf8'), contents);
+});
+
+test('damaged workspace version and module configuration are reported without replacing the manifest', async (t) => {
+  const root = await fixture(t);
+  const manifest = path.join(root, 'particle-tools/workspace.json');
+  for (const [contents, expected] of [
+    ['{broken', /工作区配置不是有效的 JSON/],
+    [JSON.stringify({ version: 1, minecraftVersion: null, modules: [] }), /Minecraft 版本无效/],
+    [JSON.stringify({ version: 1, modules: [{ path: '', packageName: 'cn.coostack', hiddenPackages: false }] }), /第 1 个模块无效.*hiddenPackages/]
+  ]) {
+    await fs.writeFile(manifest, contents);
+    await assert.rejects(listWorkspace(root, { create: true }), expected);
+    await assert.rejects(saveWorkspaceMinecraftTarget(root), expected);
+    assert.equal(await fs.readFile(manifest, 'utf8'), contents);
+  }
 });
 
 test('preserves an actual module named src and rejects collisions from old duplicate main bindings', async (t) => {

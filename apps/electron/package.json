@@ -19,6 +19,9 @@
     "test": "node --test tests/*.test.js",
     "check": "node --check src/main.js && node --check src/preload.js && node --check src/app-menu.js && node --check src/atomic-text-file.js && node --check src/backend-launch.js && node --check src/project-auto-save.js && node --check src/preferences-store.js && node --check src/project-close-guard.js && node --check src/project-preset-files.js && node --check src/legacy-navigation.js && node --check scripts/build-backend.js && node --check scripts/build-windows.js && node --check scripts/ensure-electron.js"
   },
+  "dependencies": {
+    "yauzl": "3.4.0"
+  },
   "devDependencies": {
     "electron": "^43.1.0",
     "electron-builder": "^26.15.3"

@@ -5,6 +5,7 @@ const http = require('node:http');
 const net = require('node:net');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
+const { createHash } = require('node:crypto');
 const { createProjectCloseGuard } = require('./project-close-guard');
 const { readWindowState, runWindowCommand, installWindowStateEvents } = require('./window-controls');
 const { createProjectPresetFileStore } = require('./project-preset-files');
@@ -15,6 +16,7 @@ const { mapLegacyUrlToAppUrl } = require('./legacy-navigation');
 const { resolveBackendLaunch } = require('./backend-launch');
 const { isWorkspacePopoutUrl, workspacePopoutOptions, restoreWorkspacePopoutBounds } = require('./workspace-popout');
 const particleWorkspace = require('./particle-workspace');
+const { loadMinecraftClient } = require('./minecraft-client');
 const {
   buildMenuModel,
   isRecentProjectId,
@@ -57,6 +59,9 @@ const projectPresetFileStore = createProjectPresetFileStore({
 const preferencesStore = createPreferencesStore({
   filePath: () => userDataFile('preferences.json'),
 });
+const minecraftClientPreferences = createPreferencesStore({
+  filePath: () => userDataFile('minecraft-client-sources.json'),
+});
 const workspacePreference = 'activeParticleWorkspace';
 let workspaceMutation = Promise.resolve();
 
@@ -64,6 +69,34 @@ function mutateWorkspace(task) {
   const next = workspaceMutation.then(task);
   workspaceMutation = next.catch(() => {});
   return next;
+}
+
+function minecraftClientPreference(root) {
+  return createHash('sha256').update(root).digest('hex');
+}
+
+async function requireActiveWorkspaceRoot(expectedRoot) {
+  const root = await preferencesStore.read(workspacePreference);
+  if (!root || root !== expectedRoot) throw new Error('工作区已切换，请在当前工作区重试。');
+  return root;
+}
+
+async function workspaceResult(root, options) {
+  const workspace = await particleWorkspace.listWorkspace(root, options);
+  if (!workspace.root) return { ok: true, ...workspace };
+  let sourcePath;
+  let minecraftClient = { status: 'unconfigured' };
+  try {
+    sourcePath = await minecraftClientPreferences.read(minecraftClientPreference(workspace.root));
+    if (sourcePath) {
+      const target = particleWorkspace.requireSupportedMinecraftTarget(workspace);
+      const { version } = await loadMinecraftClient(sourcePath, target);
+      minecraftClient = { status: 'ready', sourcePath, version };
+    }
+  } catch (error) {
+    minecraftClient = { status: 'invalid', sourcePath, message: error.message };
+  }
+  return { ok: true, ...workspace, minecraftClient };
 }
 
 function queueAssociatedProject(filePath) {
@@ -922,10 +955,8 @@ ipcMain.handle('shell:writePreferences', (_event, key, value) => withIpcErrors((
 ipcMain.handle('shell:getRecentProjects', () => ({ ok: true, items: readRecentProjects() }));
 ipcMain.handle('shell:takeAssociatedProjects', (event) =>
   event.sender === mainWindow?.webContents ? associatedProjects.splice(0) : []);
-ipcMain.handle('shell:listParticleWorkspace', () => withIpcErrors(async () => ({
-  ok: true,
-  ...await particleWorkspace.listWorkspace(await preferencesStore.read(workspacePreference)),
-})));
+ipcMain.handle('shell:listParticleWorkspace', () => withIpcErrors(async () =>
+  workspaceResult(await preferencesStore.read(workspacePreference))));
 ipcMain.handle('shell:chooseParticleWorkspace', (event) => withIpcErrors(async () => {
   const selection = await dialog.showOpenDialog(getSenderWindow(event), {
     title: '选择 Java / Kotlin 工作区',
@@ -933,12 +964,42 @@ ipcMain.handle('shell:chooseParticleWorkspace', (event) => withIpcErrors(async (
   });
   if (selection.canceled || !selection.filePaths.length) return { ok: false, canceled: true };
   return mutateWorkspace(async () => {
-    const { root } = await particleWorkspace.openWorkspace(selection.filePaths[0], { create: true });
-    const workspace = await particleWorkspace.listWorkspace(root);
-    await preferencesStore.write(workspacePreference, root);
-    return { ok: true, ...workspace };
+    const workspace = await workspaceResult(selection.filePaths[0], { create: true });
+    await preferencesStore.write(workspacePreference, workspace.root);
+    return workspace;
   });
 }));
+ipcMain.handle('shell:saveWorkspaceMinecraftTarget', (_event, expectedRoot) => withIpcErrors(() => mutateWorkspace(async () => {
+  const root = await requireActiveWorkspaceRoot(expectedRoot);
+  const minecraftTarget = await particleWorkspace.saveWorkspaceMinecraftTarget(root);
+  return { ok: true, minecraftTarget };
+})));
+ipcMain.handle('shell:chooseWorkspaceMinecraftClient', (event, expectedRoot) => withIpcErrors(async () => {
+  await requireActiveWorkspaceRoot(expectedRoot);
+  const selection = await dialog.showOpenDialog(getSenderWindow(event), {
+    title: '选择 Minecraft Java 客户端包',
+    properties: ['openFile'],
+    filters: [{ name: 'Minecraft Java 客户端包', extensions: ['jar'] }],
+  });
+  if (selection.canceled || !selection.filePaths.length) return { ok: false, canceled: true };
+  return mutateWorkspace(async () => {
+    const root = await requireActiveWorkspaceRoot(expectedRoot);
+    const target = particleWorkspace.requireSupportedMinecraftTarget(await particleWorkspace.requireWorkspace(root));
+    const sourcePath = selection.filePaths[0];
+    const { version } = await loadMinecraftClient(sourcePath, target);
+    await requireActiveWorkspaceRoot(root);
+    await minecraftClientPreferences.write(minecraftClientPreference(root), sourcePath);
+    return { ok: true, minecraftClient: { status: 'ready', sourcePath, version } };
+  });
+}));
+ipcMain.handle('shell:readWorkspaceMinecraftResource', (_event, { root: expectedRoot, path: resourcePath } = {}) => withIpcErrors(() => mutateWorkspace(async () => {
+  const root = await requireActiveWorkspaceRoot(expectedRoot);
+  const target = particleWorkspace.requireSupportedMinecraftTarget(await particleWorkspace.requireWorkspace(root));
+  const sourcePath = await minecraftClientPreferences.read(minecraftClientPreference(root));
+  if (!sourcePath) throw new Error('请先选择工作区的 Minecraft 客户端包。');
+  const client = await loadMinecraftClient(sourcePath, target);
+  return { ok: true, bytes: Uint8Array.from(await client.read(resourcePath)) };
+})));
 ipcMain.handle('shell:chooseParticleModule', (event) => withIpcErrors(async () => {
   const root = await preferencesStore.read(workspacePreference);
   if (!root) throw new Error('请先绑定工作区。');
@@ -951,20 +1012,17 @@ ipcMain.handle('shell:chooseParticleModule', (event) => withIpcErrors(async () =
   return { ok: true, folder: selection.filePaths[0] };
 }));
 ipcMain.handle('shell:bindParticleModule', (_event, payload) => withIpcErrors(() => mutateWorkspace(async () => {
-  const root = await preferencesStore.read(workspacePreference);
-  if (payload.root !== root) throw new Error('工作区已切换，请重新选择模块。');
+  const root = await requireActiveWorkspaceRoot(payload.root);
   await particleWorkspace.bindModule(root, payload.folder, payload.packageName);
-  return { ok: true, ...await particleWorkspace.listWorkspace(root) };
+  return workspaceResult(root);
 })));
 ipcMain.handle('shell:createParticleWorkspacePackage', (_event, payload) => withIpcErrors(() => mutateWorkspace(async () => {
-  const root = await preferencesStore.read(workspacePreference);
-  if (payload.root !== root) throw new Error('工作区已切换，请重新选择目标包。');
+  const root = await requireActiveWorkspaceRoot(payload.root);
   const packageName = await particleWorkspace.createWorkspacePackage(root, payload);
-  return { ok: true, ...await particleWorkspace.listWorkspace(root), packageName };
+  return { ...await workspaceResult(root), packageName };
 })));
 ipcMain.handle('shell:createParticleWorkspaceProject', (_event, payload) => withIpcErrors(() => mutateWorkspace(async () => {
-  const root = await preferencesStore.read(workspacePreference);
-  if (payload.root !== root) throw new Error('工作区已切换，请重新选择目标包。');
+  const root = await requireActiveWorkspaceRoot(payload.root);
   const filePath = await particleWorkspace.createWorkspaceProject(root, payload);
   return readTextFile(filePath);
 })));
@@ -1004,8 +1062,7 @@ function forgetWorkspaceRecentProjects(filePaths) {
 }
 
 ipcMain.handle('shell:changeParticleWorkspaceProject', (_event, payload) => withIpcErrors(() => mutateWorkspace(async () => {
-  const root = await preferencesStore.read(workspacePreference);
-  if (!root || payload.root !== root) throw new Error('工作区已切换，请重新选择项目。');
+  const root = await requireActiveWorkspaceRoot(payload.root);
   if (!Object.hasOwn(workspaceProjectActions, payload.action)) throw new Error('不支持的项目操作。');
   return { ...await workspaceProjectActions[payload.action](root, payload), ok: true };
 })));
@@ -1013,7 +1070,7 @@ ipcMain.handle('shell:getWorkspaceExportTarget', (_event, filePath) => withIpcEr
   const target = await particleWorkspace.workspaceExportTarget(filePath);
   return {
     ok: true,
-    target: target ? { name: target.name, packageName: target.packageName, filePath: target.target } : null,
+    target: target ? { name: target.name, packageName: target.packageName, filePath: target.target, minecraftTarget: target.minecraftTarget } : null,
   };
 }));
 ipcMain.handle('shell:exportWorkspaceKotlin', (_event, filePath, text, options) => withIpcErrors(async () => {

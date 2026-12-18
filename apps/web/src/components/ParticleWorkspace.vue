@@ -15,8 +15,8 @@
           <button type="button" title="刷新项目树" aria-label="刷新项目树" :disabled="busy" @click="refresh">
             <SharedIcon name="rotate-cw" />
           </button>
-          <button type="button" :title="exportLabel" :aria-label="exportLabel"
-            :disabled="busy || !projectFiles.length || nestedEditor" @click="exportProjects(null, selectedPaths.length > 1 ? selectedPaths : null)">
+          <button type="button" :title="exportUnavailable || exportLabel" :aria-label="exportLabel"
+            :disabled="busy || !projectFiles.length || nestedEditor || Boolean(exportUnavailable)" @click="exportProjects(null, selectedPaths.length > 1 ? selectedPaths : null)">
             <SharedIcon name="download" />
           </button>
         </header>
@@ -25,6 +25,9 @@
           <div class="explorer-root" :title="workspace.root">
             <SharedIcon name="folder-open" /><span>{{ workspace.name }}</span>
           </div>
+          <WorkspaceMinecraftSettings v-if="workspace.minecraftTarget" :target="workspace.minecraftTarget"
+            :client="workspace.minecraftClient" :busy="busy" :pending="minecraftPending" :error="minecraftError"
+            @save-target="updateMinecraftSettings('target')" @choose-client="updateMinecraftSettings('client')" />
           <ParticleProjectTree :modules="workspace.modules" :active-path="activeProject?.filePath || ''"
             :workspace-root="workspace.root" :reveal-package="revealPackage" :reveal-file="revealFile"
             :move-disabled="busy || nestedEditor || compositionDraftPending"
@@ -91,12 +94,14 @@
             <SharedIcon class="menu-chevron" name="chevron-right" />
           </button>
           <button v-if="menu.row.filePath" type="button" role="menuitem"
-            :disabled="busy || nestedEditor" @pointerenter="closeCreateMenu()" @click="exportMenuFile">
+            :title="exportUnavailable || undefined" :disabled="busy || nestedEditor || Boolean(exportUnavailable)"
+            @pointerenter="closeCreateMenu()" @click="exportMenuFile">
             <SharedIcon name="download" />{{ multiMenu ? `导出选中的 ${menu.rows.length} 个项目为 Kotlin` : '导出为 Kotlin' }}
           </button>
           <div v-if="!menu.row.newPackageTarget" class="menu-divider" role="separator"></div>
           <button v-if="menu.row.kind === 'package'" type="button" role="menuitem"
-            :disabled="nestedEditor || !menuPackageFiles.length" @pointerenter="closeCreateMenu()" @click="exportMenuPackage">
+            :title="exportUnavailable || undefined" :disabled="nestedEditor || !menuPackageFiles.length || Boolean(exportUnavailable)"
+            @pointerenter="closeCreateMenu()" @click="exportMenuPackage">
             <SharedIcon name="download" />导出包内所有项目为 Kotlin
           </button>
           <button v-if="menu.row.filePath && !multiMenu" type="button" role="menuitem"
@@ -193,6 +198,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRaw, watch } fro
 import { useRoute, useRouter } from 'vue-router';
 import ParticleProjectTree from './ParticleProjectTree.vue';
 import SharedIcon from './SharedIcon.vue';
+import WorkspaceMinecraftSettings from './WorkspaceMinecraftSettings.vue';
 import { createProjectPayload, getProjectDefinition, PARTICLE_PROJECT_EXTENSIONS } from '../modules/projects/project-types.js';
 import { buildParticleProjectTree, particleProjectPathKey } from '../modules/projects/particle-project-tree.js';
 import { useExplorerSplit } from '../modules/projects/use-explorer-split.js';
@@ -211,6 +217,8 @@ const operating = ref(false);
 const busy = computed(() => operating.value || props.openingWorkspace);
 defineExpose({ busy });
 const error = ref('');
+const minecraftError = ref('');
+const minecraftPending = ref('');
 const batchSummary = ref(null);
 const overwriteDialog = ref(null);
 const overwritePath = ref('');
@@ -239,6 +247,8 @@ const compositionReturnMessage = '请先返回 Composition，保存当前 Points
 const projectFiles = computed(() => workspaceProjectFiles(workspace.value.modules));
 const selectedPaths = ref([]);
 const exportLabel = computed(() => selectedPaths.value.length > 1 ? `导出选中的 ${selectedPaths.value.length} 个项目为 Kotlin` : '导出全部 Kotlin');
+const exportUnavailable = computed(() => workspace.value.minecraftTarget?.status === 'unsupported'
+  ? `目标版本 Minecraft ${workspace.value.minecraftTarget.version} 尚未适配 Kotlin 导出` : '');
 const multiMenu = computed(() => menu.value?.rows.length > 1);
 const menuPackage = computed(() => menu.value?.row.kind === 'package'
   ? menu.value.row.createTarget || menu.value.row.newPackageTarget : null);
@@ -278,6 +288,7 @@ function installWorkspace(result) {
     menu.value = null;
     selectedPaths.value = [];
     batchSummary.value = null;
+    minecraftError.value = '';
   }
   workspace.value = result;
 }
@@ -288,14 +299,14 @@ function unwrap(result) {
   return result;
 }
 
-async function run(operation) {
+async function run(operation, feedback = error) {
   if (busy.value) return;
   operating.value = true;
-  error.value = '';
+  feedback.value = '';
   try {
     await operation();
   } catch (cause) {
-    error.value = cause?.message || String(cause);
+    feedback.value = cause?.message || String(cause);
   } finally {
     operating.value = false;
   }
@@ -306,7 +317,26 @@ async function loadWorkspace() {
   if (result) installWorkspace(result);
 }
 
-const refresh = () => run(loadWorkspace);
+const refresh = () => run(async () => {
+  await loadWorkspace();
+  minecraftError.value = '';
+});
+
+function updateMinecraftSettings(kind) {
+  return run(async () => {
+    minecraftPending.value = kind;
+    try {
+      const root = workspace.value.root;
+      const result = unwrap(await (kind === 'target' ? shell.saveWorkspaceMinecraftTarget(root) : shell.chooseWorkspaceMinecraftClient(root)));
+      if (result) {
+        if (kind === 'target') workspace.value.minecraftTarget = result.minecraftTarget;
+        else workspace.value.minecraftClient = result.minecraftClient;
+      }
+    } finally {
+      minecraftPending.value = '';
+    }
+  }, minecraftError);
+}
 
 function bindMainModule() {
   return run(() => showForm({ folder: workspace.value.root, value: '', mainModule: true }));
@@ -640,6 +670,7 @@ function exportProjects(target, paths) {
     batchSummary.value = null;
     await loadWorkspace();
     if (workspace.value.root !== root) throw new Error('工作区已切换，请重新选择导出的包。');
+    if (exportUnavailable.value) throw new Error(exportUnavailable.value);
     const selection = paths && new Set(paths.map(particleProjectPathKey));
     const files = selection ? projectFiles.value.filter(file => selection.has(particleProjectPathKey(file.filePath)))
       : target ? workspaceProjectFiles(workspace.value.modules, target) : projectFiles.value;
@@ -666,8 +697,7 @@ watch(() => activeProject.value?.root, (root) => {
 onMounted(async () => {
   window.addEventListener('coo-particle-workspace-refresh', refresh);
   document.addEventListener('pointerdown', dismissMenu);
-  if (props.openedWorkspace) installWorkspace(props.openedWorkspace);
-  await run(loadWorkspace);
+  if (!props.openingWorkspace) await run(loadWorkspace);
   loaded.value = true;
 });
 onBeforeUnmount(() => {

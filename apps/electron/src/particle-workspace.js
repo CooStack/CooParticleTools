@@ -6,6 +6,7 @@ const { writeTextFileAtomic } = require('./atomic-text-file');
 
 const toolsDirectory = 'particle-tools';
 const manifestName = 'workspace.json';
+const defaultMinecraftTarget = Object.freeze({ version: '1.21.1', cplibVersion: '2.5.6.3-SNAPSHOT' });
 const sourceSegments = ['src', 'main', 'kotlin'];
 const extensions = Object.freeze({ generator: '.cpe', composition: '.cpc', pointsbuilder: '.cpb', animation: '.cpa' });
 const projectExtension = /\.(?:cp|cpe|cpc|cpb|cpa)$/i;
@@ -98,37 +99,110 @@ async function isMainSourceFolder(root, modulePath, hasMainModule) {
   return buildFiles.every((entry) => !entry?.isFile());
 }
 
+function manifestMinecraftTarget(data) {
+  if (!Object.hasOwn(data, 'minecraftVersion')) return { ...defaultMinecraftTarget, status: 'default' };
+  const version = data.minecraftVersion;
+  if (typeof version !== 'string' || !version.length || version.trim() !== version) {
+    throw new Error('工作区配置中的 Minecraft 版本无效。');
+  }
+  return version === defaultMinecraftTarget.version
+    ? { ...defaultMinecraftTarget, status: 'saved' }
+    : { version, cplibVersion: null, status: 'unsupported' };
+}
+
+function manifestPackages(binding, key) {
+  if (!Object.hasOwn(binding, key)) return [];
+  if (!Array.isArray(binding[key]) || binding[key].some((name) => typeof name !== 'string')) {
+    throw new Error(`${key} 必须为包名列表。`);
+  }
+  return binding[key].map((name) => packageSegments(name).join('.'));
+}
+
 async function openWorkspace(rawRoot, { create = false } = {}) {
   const root = await fs.realpath(rawRoot);
   if (!(await fs.stat(root)).isDirectory()) throw new Error('请选择工作区文件夹。');
   const tools = await directory(root, [toolsDirectory], { create, optional: !create });
   const manifest = path.join(root, toolsDirectory, manifestName);
   const entry = tools && await statOrNull(manifest);
+  let data;
+  let manifestText;
   if (!entry) {
     if (!create) return null;
-    await fs.writeFile(manifest, JSON.stringify({ version: 1, modules: [] }, null, 2), { flag: 'wx' });
-    return { root, manifest, modules: [], hasMainModule: await detectMainModule(root) };
+    data = { version: 1, minecraftVersion: defaultMinecraftTarget.version, modules: [] };
+    manifestText = JSON.stringify(data, null, 2);
+    await writeTextFileAtomic(manifest, manifestText, { overwrite: false });
+  } else {
+    if (!entry.isFile() || entry.isSymbolicLink()) throw new Error('工作区配置不是普通文件。');
+    manifestText = await fs.readFile(manifest, 'utf8');
+    try {
+      data = JSON.parse(manifestText);
+    } catch (cause) {
+      throw new Error(`工作区配置不是有效的 JSON：${manifest}`, { cause });
+    }
   }
-  if (!entry.isFile() || entry.isSymbolicLink()) throw new Error('工作区配置不是普通文件。');
-  const data = JSON.parse(await fs.readFile(manifest, 'utf8'));
   if (data?.version !== 1 || !Array.isArray(data.modules)) throw new Error('工作区配置格式无效。');
+  const minecraftTarget = manifestMinecraftTarget(data);
   const hasMainModule = await detectMainModule(root);
-  const modules = await Promise.all(data.modules.map(async (module) => {
-    const modulePath = moduleSegments(module?.path).join('/');
-    return {
-      path: modulePath,
-      packageName: packageSegments(module?.packageName).join('.'),
-      additionalPackages: (module.additionalPackages ?? []).map((name) => packageSegments(name).join('.')),
-      hiddenPackages: Array.isArray(module.hiddenPackages) ? module.hiddenPackages : [],
-      // Keep the old mirror key so existing tool files, recent items and backups still open.
-      sourcePath: await isMainSourceFolder(root, modulePath, hasMainModule) ? '' : modulePath
-    };
+  const modules = await Promise.all(data.modules.map(async (binding, index) => {
+    try {
+      const modulePath = moduleSegments(binding?.path).join('/');
+      if (typeof binding.packageName !== 'string') throw new Error('缺少 Kotlin 包名。');
+      return {
+        binding,
+        path: modulePath,
+        packageName: packageSegments(binding.packageName).join('.'),
+        additionalPackages: manifestPackages(binding, 'additionalPackages'),
+        hiddenPackages: manifestPackages(binding, 'hiddenPackages'),
+        // Keep the old mirror key so existing tool files, recent items and backups still open.
+        sourcePath: await isMainSourceFolder(root, modulePath, hasMainModule) ? '' : modulePath
+      };
+    } catch (cause) {
+      throw new Error(`工作区配置的第 ${index + 1} 个模块无效：${cause.message}`, { cause });
+    }
   }));
-  return { root, manifest, modules, hasMainModule };
+  return { root, manifest, manifestText, data, modules, hasMainModule, minecraftTarget };
 }
 
-function matchesModule(module, modulePath) {
-  return samePath(path.resolve(...moduleSegments(module.path)), path.resolve(...moduleSegments(modulePath)));
+async function saveWorkspaceManifest({ root, manifest, manifestText, data }) {
+  await directory(root, [toolsDirectory]);
+  if (!(await statOrNull(manifest))?.isFile() || await fs.readFile(manifest, 'utf8') !== manifestText) {
+    throw new Error('工作区配置已更改，请刷新后重试。');
+  }
+  await writeTextFileAtomic(manifest, JSON.stringify(data, null, 2));
+}
+
+function requireSupportedMinecraftTarget({ minecraftTarget }) {
+  if (minecraftTarget.status === 'unsupported') {
+    throw new Error(`Minecraft ${minecraftTarget.version} 尚未适配，无法使用该工作区的 Kotlin 导出或本地客户端资源。`);
+  }
+  return minecraftTarget;
+}
+
+async function saveWorkspaceMinecraftTarget(root) {
+  const workspace = await requireWorkspace(root);
+  const target = requireSupportedMinecraftTarget(workspace);
+  if (target.status === 'default') {
+    workspace.data.minecraftVersion = target.version;
+    await saveWorkspaceManifest(workspace);
+  }
+  return { ...target, status: 'saved' };
+}
+
+async function requireWorkspace(root) {
+  const workspace = await openWorkspace(root);
+  if (!workspace) throw new Error('找不到工作区配置，请重新打开工作区。');
+  return workspace;
+}
+
+function findWorkspaceModule(workspace, modulePath) {
+  const requested = path.join(...moduleSegments(modulePath));
+  return workspace.modules.find((module) => samePath(module.path, requested));
+}
+
+function requireWorkspaceModule(workspace, modulePath) {
+  const module = findWorkspaceModule(workspace, modulePath);
+  if (!module) throw new Error('模块未绑定。');
+  return module;
 }
 
 function moduleSourceDirectory(workspace, module) {
@@ -136,7 +210,7 @@ function moduleSourceDirectory(workspace, module) {
 }
 
 function packageRoots(module) {
-  return [module.packageName, ...(module.additionalPackages || [])];
+  return [module.packageName, ...module.additionalPackages];
 }
 
 function managedRoot(module, packageName) {
@@ -197,11 +271,10 @@ async function scanModule(workspace, module, rootPackage = module.packageName) {
     || (rootPackage === module.packageName ? { name: segments.at(-1), packageName: rootPackage, files: [], folders: [] } : null);
 }
 
-async function listWorkspace(root) {
+async function listWorkspace(root, options) {
   if (!root) return { root: '', modules: [] };
-  const workspace = await openWorkspace(root);
-  if (!workspace) throw new Error('找不到工作区配置。');
-  const modules = await Promise.all(workspace.modules.map(async (module) => {
+  const workspace = options?.create ? await openWorkspace(root, options) : await requireWorkspace(root);
+  const modules = await Promise.all(workspace.modules.map(async ({ binding, ...module }) => {
     try {
       return {
         ...module,
@@ -216,13 +289,13 @@ async function listWorkspace(root) {
     root: workspace.root,
     name: path.basename(workspace.root) || workspace.root,
     canBindMainModule: workspace.hasMainModule && !workspace.modules.some((module) => module.sourcePath === ''),
+    minecraftTarget: workspace.minecraftTarget,
     modules
   };
 }
 
 async function bindModule(root, moduleFolder, packageName) {
-  const workspace = await openWorkspace(root);
-  if (!workspace) throw new Error('请先绑定工作区。');
+  const workspace = await requireWorkspace(root);
   const selected = path.resolve(moduleFolder);
   const relative = moduleSegments(relativeInside(workspace.root, selected).split(path.sep).join('/')).join('/');
   const modulePath = await isMainSourceFolder(workspace.root, relative, workspace.hasMainModule) ? '' : relative;
@@ -230,34 +303,25 @@ async function bindModule(root, moduleFolder, packageName) {
   const canonicalPackage = packageSegments(packageName).join('.');
   const moduleDirectory = await directory(workspace.root, segments);
   await directory(moduleDirectory, sourceSegments, { optional: true });
-  if (workspace.modules.some((module) => matchesModule(module, modulePath)
-      || (modulePath === '' && module.sourcePath === ''))) {
+  if (findWorkspaceModule(workspace, modulePath)
+      || (modulePath === '' && workspace.modules.some((module) => module.sourcePath === ''))) {
     throw new Error('该模块已经绑定。');
   }
-  workspace.modules.push({ path: modulePath, packageName: canonicalPackage, hiddenPackages: [] });
-  await saveWorkspaceBindings(workspace);
-}
-
-async function saveWorkspaceBindings(workspace) {
-  const modules = workspace.modules.map(({ path, packageName, hiddenPackages, additionalPackages }) => ({
-    path, packageName, ...(hiddenPackages.length && { hiddenPackages }), ...(additionalPackages?.length && { additionalPackages })
-  }));
-  await writeTextFileAtomic(workspace.manifest, JSON.stringify({ version: 1, modules }, null, 2));
+  workspace.data.modules.push({ path: modulePath, packageName: canonicalPackage });
+  await saveWorkspaceManifest(workspace);
 }
 
 async function restoreWorkspacePackage(workspace, module, packageName, includingChildren = false) {
   const hidden = module.hiddenPackages.filter((parent) =>
     !packageContains(parent, packageName) && !(includingChildren && packageContains(packageName, parent)));
   if (hidden.length === module.hiddenPackages.length) return;
-  module.hiddenPackages = hidden;
-  await saveWorkspaceBindings(workspace);
+  module.binding.hiddenPackages = hidden;
+  await saveWorkspaceManifest(workspace);
 }
 
 async function createWorkspacePackage(root, { modulePath, packageName, name }) {
-  const workspace = await openWorkspace(root);
-  if (!workspace) throw new Error('请先绑定工作区。');
-  const module = workspace.modules.find((item) => matchesModule(item, modulePath));
-  if (!module) throw new Error('模块未绑定。');
+  const workspace = await requireWorkspace(root);
+  const module = requireWorkspaceModule(workspace, modulePath);
 
   const parentSegments = packageSegments(packageName);
   packageName = parentSegments.join('.');
@@ -313,8 +377,8 @@ async function createWorkspacePackage(root, { modulePath, packageName, name }) {
     throw error;
   });
   if (!managedRoot(module, fullName)) {
-    module.additionalPackages.push(newRoot || fullName);
-    try { await saveWorkspaceBindings(workspace); } catch (error) {
+    module.binding.additionalPackages = [...(module.binding.additionalPackages ?? []), newRoot || fullName];
+    try { await saveWorkspaceManifest(workspace); } catch (error) {
       await fs.rmdir(target);
       throw error;
     }
@@ -330,10 +394,8 @@ async function checkProjectName(dir, name, except = '') {
 }
 
 async function createWorkspaceProject(root, { modulePath, packageName, name, type, text }) {
-  const workspace = await openWorkspace(root);
-  if (!workspace) throw new Error('请先绑定工作区。');
-  const module = workspace.modules.find((item) => matchesModule(item, modulePath));
-  if (!module) throw new Error('模块未绑定。');
+  const workspace = await requireWorkspace(root);
+  const module = requireWorkspaceModule(workspace, modulePath);
   if (!validIdentifier(String(name || ''))) throw new Error('项目名称必须是有效的 Kotlin 标识符。');
   if (!Object.hasOwn(extensions, type)) throw new Error('该项目类型不支持工作区模式。');
   const content = JSON.parse(text);
@@ -353,7 +415,7 @@ async function locateWorkspaceProject(filePath) {
   for (let current = path.dirname(absolute); current !== path.dirname(current); current = path.dirname(current)) {
     if (path.basename(current).toLowerCase() !== toolsDirectory) continue;
     if (!await statOrNull(path.join(current, manifestName))) continue;
-    const workspace = await openWorkspace(path.dirname(current));
+    const workspace = await requireWorkspace(path.dirname(current));
     const [mirrorKey, ...packageAndFile] = relativeInside(current, absolute).split(path.sep);
     const module = workspace.modules.find((item) => samePath(path.join(current, mirrorSegments(item.path)[1]), path.join(current, mirrorKey)));
     const filename = packageAndFile.pop();
@@ -405,10 +467,8 @@ async function findModulePackage(workspace, module, packageName) {
 }
 
 async function requireWorkspacePackage(root, { modulePath, packageName }) {
-  const workspace = await openWorkspace(root);
-  if (!workspace) throw new Error('请先绑定工作区。');
-  const module = workspace.modules.find((item) => matchesModule(item, modulePath));
-  if (!module) throw new Error('模块未绑定。');
+  const workspace = await requireWorkspace(root);
+  const module = requireWorkspaceModule(workspace, modulePath);
   const tree = await findModulePackage(workspace, module, packageName);
   if (!tree) throw new Error('该包不存在，请刷新项目树。');
   return { workspace, module, tree };
@@ -499,17 +559,14 @@ async function deleteWorkspacePackage(root, target) {
   }
   const files = await collect(tree);
   for (const filePath of files) await fs.unlink(filePath);
-  module.hiddenPackages = module.hiddenPackages.filter((hidden) => !packageContains(packageName, hidden));
-  module.hiddenPackages.push(packageName);
-  await saveWorkspaceBindings(workspace);
+  module.binding.hiddenPackages = [...module.hiddenPackages.filter((hidden) => !packageContains(packageName, hidden)), packageName];
+  await saveWorkspaceManifest(workspace);
   return { files, packageName };
 }
 
 async function pasteWorkspaceProject(root, { modulePath, packageName, name, extension, text }) {
-  const workspace = await openWorkspace(root);
-  if (!workspace) throw new Error('请先绑定工作区。');
-  const module = workspace.modules.find((item) => matchesModule(item, modulePath));
-  if (!module) throw new Error('模块未绑定。');
+  const workspace = await requireWorkspace(root);
+  const module = requireWorkspaceModule(workspace, modulePath);
   if (!validIdentifier(String(name || ''))) throw new Error('项目名称必须是有效的 Kotlin 标识符。');
   if (!['.cp', ...Object.values(extensions)].includes(extension?.toLowerCase())) {
     throw new Error('该项目类型不支持工作区模式。');
@@ -617,6 +674,7 @@ async function moveWorkspaceProject(root, { filePath, modulePath, packageName })
 async function workspaceExportTarget(filePath) {
   const project = await locateWorkspaceProject(filePath);
   if (!project) return null;
+  const minecraftTarget = requireSupportedMinecraftTarget(project.workspace);
   if (!validIdentifier(project.name)) throw new Error('项目文件名不是有效的 Kotlin 标识符。');
   const moduleDirectory = await moduleSourceDirectory(project.workspace, project.module);
   await checkProjectName(project.mirror, project.name, project.filename);
@@ -627,7 +685,7 @@ async function workspaceExportTarget(filePath) {
     await checkProjectName(mirror, project.name);
   }
   const target = path.join(moduleDirectory, ...sourceSegments, ...project.segments, `${project.name}.kt`);
-  return { ...project, moduleDirectory, target };
+  return { ...project, moduleDirectory, target, minecraftTarget };
 }
 
 async function exportWorkspaceKotlin(filePath, text, options) {
@@ -650,7 +708,8 @@ function associatedProjectPath(argv, workingDirectory = process.cwd()) {
 }
 
 module.exports = {
-  associatedProjectPath, openWorkspace, listWorkspace, bindModule, createWorkspacePackage, createWorkspaceProject,
+  associatedProjectPath, openWorkspace, requireWorkspace, listWorkspace, bindModule, createWorkspacePackage, createWorkspaceProject,
+  saveWorkspaceMinecraftTarget, requireSupportedMinecraftTarget,
   snapshotWorkspacePackage, pasteWorkspacePackage, deleteWorkspacePackage,
   locateWorkspaceProject, pasteWorkspaceProject, renameWorkspaceProject, moveWorkspaceProject, deleteWorkspaceProject,
   workspaceExportTarget, exportWorkspaceKotlin
