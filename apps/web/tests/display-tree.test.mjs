@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createAction, createArray, createDisplayProject, createNode, evaluateScene, normalizeDisplayProject } from '../src/modules/display/scene.ts';
-import { buildDisplayTree, displayAffectedCount, duplicateDisplayNodes, groupDisplayNodes, moveDisplayNodes,
+import { buildDisplayTree, displayAffectedCount, displayFormationControl, duplicateDisplayNodes, enterDisplayFormation, groupDisplayNodes, moveDisplayNodes,
   removeDisplayNodes, selectedDisplayRoots } from '../src/modules/display/tree.ts';
 
 const v = (x = 0, y = 0, z = 0) => ({ x, y, z });
@@ -25,6 +25,52 @@ test('grouping siblings keeps their local and world placement, and an anchor mov
   anchor.position = v(0, 3);
   assert.deepEqual(evaluateScene(project, 0).find(node => node.id === block.id).worldPosition, v(9, 3));
   assert.deepEqual(normalizeDisplayProject(project), project);
+});
+
+test('formation entry reuses an exclusive group and only wraps the selected arrangement when siblings exist', () => {
+  const project = createDisplayProject();
+  const parent = createNode('group', '父组');
+  parent.scale = v(2, 3, 4);
+  parent.rotation.z = 30;
+  const array = createNode('group', '排列', parent.id);
+  array.position = v(9, -3, 4);
+  array.pivot = v(-2, 1, 3);
+  array.array = createArray();
+  array.array.builder.state.root.children[0].params.count = 3;
+  array.array.excluded = [0];
+  array.array.overrides[1] = { position: v(1, 2, 3) };
+  const item = createNode('item', '组内物品', array.id);
+  const anchor = createNode('anchor', '瞄准物品');
+  anchor.facing = 'lookAt';
+  anchor.targetId = `${item.id}#1`;
+  const action = createAction();
+  action.tracks.push({ nodeId: `${item.id}#1`, property: 'position', expressions: { y: 'age' }, keys: [] });
+  project.nodes.push(parent, array, item, anchor);
+  project.actions.push(action);
+
+  const beforeReuse = structuredClone(project);
+  assert.equal(enterDisplayFormation(project, `${item.id}#1`), parent.id);
+  assert.deepEqual(project, beforeReuse);
+  assert.equal(displayFormationControl(project.nodes, parent.id).source.id, array.id);
+  const neighbor = createNode('block', '不随排列', parent.id);
+  project.nodes.push(neighbor);
+  const matrices = () => new Map(evaluateScene(project, 5, action.id).map(node => [node.id, node.worldMatrix]));
+  const beforeWrap = matrices();
+  const controllerId = enterDisplayFormation(project, array.id);
+  const controller = project.nodes.find(node => node.id === controllerId);
+  assert.equal(controller.parentId, parent.id);
+  assert.deepEqual(controller.pivot, v(7, -2, 7));
+  assert.equal(controller.array, undefined);
+  assert.equal(array.parentId, controllerId);
+  assert.equal(neighbor.parentId, parent.id);
+  assert.equal(enterDisplayFormation(project, `${item.id}#2`), controllerId);
+  assert.equal(project.nodes.length, 6);
+  const wrapped = matrices();
+  for (const [id, matrix] of beforeWrap) assert.deepEqual(wrapped.get(id), matrix);
+  assert.deepEqual(array.array, beforeReuse.nodes[1].array);
+  assert.equal(anchor.targetId, `${item.id}#1`);
+  assert.deepEqual(action, beforeReuse.actions[0]);
+  assert.throws(() => enterDisplayFormation(project, neighbor.id), /请选择排列/);
 });
 
 test('reorder and reparent preserve local fields, reject cyclic targets and protect indexed tracks', () => {

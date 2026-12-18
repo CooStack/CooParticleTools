@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Matrix4 } from 'three';
-import { createAction, createArray, createDisplayProject, createNode, evaluateScene } from '../src/modules/display/scene.ts';
+import { createAction, createArray, createDisplayProject, createNode, evaluateScene, normalizeDisplayProject } from '../src/modules/display/scene.ts';
 import { encodeDisplayFrame, generateDisplayKotlin } from '../src/modules/display/kotlin.ts';
+import { enterDisplayFormation } from '../src/modules/display/tree.ts';
 
 const decode = encoded => JSON.parse(Buffer.from(encoded, 'base64').toString('utf8'));
 
@@ -53,6 +54,69 @@ test('D5 导出错开的排列、挂点、资源覆盖和末帧，不改写源�
   assert.equal(at(1, block.id)[5], 'block');
   assert.equal(at(2, block.id)[5], '');
   assert.deepEqual(at(0, block.id)[7], { axis: 'z' });
+});
+
+test('嵌套排列共用轴心旋转、缩放和位移，成员只错开本地动作，重开和导出保持同一帧', () => {
+  const project = createDisplayProject('NestedFormation');
+  const outer = createNode('group', '外圈');
+  const inner = createNode('item', '内圈', outer.id);
+  const tip = createNode('anchor', '剑尖', inner.id);
+  for (const node of [outer, inner]) {
+    node.array = createArray();
+    node.array.builder.state.root.children[0].params.count = 3;
+    node.array.stagger.order = 'forward';
+  }
+  outer.array.stagger.interval = 8;
+  inner.array.stagger.interval = 3;
+  inner.array.overrides[1] = { resource: 'minecraft:apple' };
+  tip.position.z = 1;
+  project.nodes.push(outer, inner, tip);
+  const innerControl = enterDisplayFormation(project, `${inner.id}#0#1`);
+  const outerControl = enterDisplayFormation(project, outer.id);
+  assert.notEqual(innerControl, outer.id, '不能复用自身也在错开的父级');
+  const v = (x, y, z) => ({ x, y, z });
+  const group = project.nodes.find(node => node.id === innerControl);
+  group.pivot = v(1, 0, 0);
+  group.rotation.z = 90;
+  group.scale = v(2, 3, 4);
+  const inLayout = new Map(evaluateScene(project, 0).map(node => [node.id, node]));
+  const first = inLayout.get(`${inner.id}#0#0`);
+  const pivoted = point => v(1 - 3 * point.y, 2 * (point.x - 1), 4 * point.z);
+  const close = (actual, expected) => {
+    for (const axis of ['x', 'y', 'z']) assert.ok(Math.abs(actual[axis] - expected[axis]) < 1e-9, `${axis}: ${actual[axis]} != ${expected[axis]}`);
+  };
+  const add = (a, b) => v(a.x + b.x, a.y + b.y, a.z + b.z);
+  for (const node of inLayout.values()) {
+    if (node.sourceId !== inner.id) continue;
+    const outerPosition = inLayout.get(inLayout.get(node.parentId).parentId).worldPosition;
+    close(node.worldPosition, add(outerPosition, pivoted(node.position)));
+  }
+  const action = createAction('错开', 10);
+  const track = (nodeId, property, value) => ({ nodeId, property, keys: [{ tick: 0, value, interpolation: 'hold' }] });
+  action.tracks.push(track(outerControl, 'position', v(7, 0, 0)), track(innerControl, 'position', v(0, 5, 0)),
+    { nodeId: inner.id, property: 'position', expressions: { y: 'age' }, keys: [] });
+  project.actions.push(action);
+  const saved = normalizeDisplayProject(JSON.parse(JSON.stringify(project)));
+  const { clips, frames } = readClips(generateDisplayKotlin(saved));
+  assert.equal(clips[0][3].length, 33);
+  for (const tick of [0, 2, 5, 8, 13, 16, 21, 32]) {
+    const nodes = evaluateScene(saved, tick, action.id);
+    assert.deepEqual(nodes, evaluateScene(project, tick, action.id));
+    const byId = new Map(nodes.map(node => [node.id, node]));
+    for (const node of nodes) {
+      if (node.sourceId !== inner.id) continue;
+      const [, outerIndex, innerIndex] = node.id.split('#').map(Number);
+      const layout = inLayout.get(node.id).worldPosition;
+      const start = outerIndex * 8;
+      const age = Math.max(0, Math.min(10, tick - start - innerIndex * 3));
+      close(node.worldPosition, add(layout, v(7 - age * 3, tick >= start ? 5 : 0, 0)));
+      const childTip = byId.get(node.id.replace(inner.id, tip.id));
+      close(childTip.worldPosition, add(node.worldPosition, v(0, 0, 4)));
+    }
+    assert.deepEqual(frames[clips[0][3][tick]], decode(encodeDisplayFrame(nodes, v(0, 0, 0))));
+    assert.equal(byId.get(`${inner.id}#0#1`).resource, 'minecraft:apple');
+  }
+  assert.equal(first.parentId, `${innerControl}#0`);
 });
 
 test('A5 整帧扣除实例原点，挂点不继承模型方向修正，保留物品上下文和光效', () => {

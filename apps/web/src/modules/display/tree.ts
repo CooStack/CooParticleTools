@@ -225,6 +225,42 @@ export function groupDisplayNodes(project: DisplayProject, ids: string[]) {
   return group.id;
 }
 
+export function displayFormationControl(nodes: DisplayNode[], id: string) {
+  const { byId, children } = indexDisplayNodes(nodes);
+  function soleArray(group: DisplayNode | undefined) {
+    if (group?.kind !== 'group' || group.array) return;
+    const list = children.get(group.id);
+    if (list?.length === 1 && list[0].array) return list[0];
+  }
+
+  let source = byId.get(displaySourceId(id));
+  const controlled = soleArray(source);
+  if (controlled) return { source: controlled, group: source };
+  while (source && !source.array) source = byId.get(source.parentId ?? displayTreeRoot);
+  if (!source) return;
+  const parent = byId.get(source.parentId ?? displayTreeRoot);
+  // Reuse only a non-repeating group dedicated to this arrangement; siblings must not move.
+  return { source, group: soleArray(parent) === source ? parent : undefined };
+}
+
+export function enterDisplayFormation(project: DisplayProject, id: string) {
+  const control = displayFormationControl(project.nodes, id);
+  if (!control) throw new Error('请选择排列或排列成员');
+  if (control.group) return control.group.id;
+  const { source } = control;
+  // Keep the same array ancestry: generated IDs, indexed tracks and references are unchanged.
+  const group = createNode('group', `整体 · ${source.name}`, source.parentId);
+  // Use the shared layout pivot in parent space. A pivot alone leaves the group matrix unchanged.
+  group.pivot = {
+    x: source.position.x + source.pivot.x,
+    y: source.position.y + source.pivot.y,
+    z: source.position.z + source.pivot.z
+  };
+  project.nodes.splice(project.nodes.indexOf(source), 0, group);
+  source.parentId = group.id;
+  return group.id;
+}
+
 export function duplicateDisplayNodes(project: DisplayProject, ids: string[]) {
   if (ids.some(isDisplayMember)) throw new Error('成员可以先在排列属性中独立出来，再复制独立对象');
   const roots = selectedDisplayRoots(project.nodes, ids);
