@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import { blockModelChoices, loadMinecraftModel, resolveTexture } from '../src/modules/minecraft/models.ts';
+import { resourcePath } from '../src/modules/minecraft/resources.ts';
+import { specialGeometry } from '../src/modules/minecraft/special.ts';
 
 const { loadMinecraftClient } = createRequire(import.meta.url)('../../electron/src/minecraft-client');
 const clientPath = process.env.COO_MINECRAFT_CLIENT_TEST_JAR;
@@ -52,4 +54,43 @@ test('vanilla 1.21.1 provides real registry IDs and model dependencies', { skip:
   assert.ok(bow.parts[0].data.display.thirdperson_righthand);
   const leather = await loadMinecraftModel(source, { kind: 'item', id: 'minecraft:leather_chestplate' });
   assert.equal(resolveTexture(leather.parts[0].data, '#layer1'), 'minecraft:item/leather_chestplate_overlay');
+  const heavyCore = await loadMinecraftModel(source, { kind: 'block', id: 'minecraft:heavy_core' });
+  const coreModel = heavyCore.parts[0].data;
+  assert.equal(resolveTexture(coreModel, coreModel.elements[0].faces.up.texture), 'block/heavy_core');
+});
+
+test('the 1.21.1 registry has default model paths with readable textures', { skip: !clientPath }, async () => {
+  const client = await loadMinecraftClient(clientPath, { version: '1.21.1' });
+  const source = { catalog: await client.catalog(), read: client.read };
+  const stats = { static: 0, generated: 0, special: 0, invisible: 0 };
+  const textures = new Set();
+  for (const entry of source.catalog.resources) {
+    const { identifier, parts, state } = await loadMinecraftModel(source, entry);
+    if (!parts.length) {
+      stats.invisible++;
+      continue;
+    }
+    const special = specialGeometry(identifier, entry, state);
+    const builtin = parts[0].data.builtin;
+    stats[special ? 'special' : builtin === 'generated' ? 'generated' : 'static']++;
+    for (const { data } of parts) {
+      if (!special && data.builtin === 'generated') {
+        const layers = Object.keys(data.textures ?? {}).filter(key => /^layer\d+$/.test(key));
+        assert.ok(layers.length, `${entry.kind} ${identifier} has no sprite layers`);
+        for (const layer of layers) textures.add(resolveTexture(data, `#${layer}`));
+      } else {
+        const elements = special?.elements ?? data.elements;
+        assert.ok(elements?.length, `${entry.kind} ${identifier} has no drawable geometry`);
+        for (const element of elements) {
+          for (const { texture } of Object.values(element.faces)) textures.add(resolveTexture(data, texture));
+        }
+      }
+    }
+  }
+  for (const id of textures) {
+    const path = resourcePath(id, 'textures', 'png');
+    const png = await source.read(path);
+    assert.equal(png.subarray(1, 4).toString(), 'PNG', path);
+  }
+  assert.deepEqual(stats, { static: 1585, generated: 605, special: 194, invisible: 9 });
 });

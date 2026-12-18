@@ -55,6 +55,7 @@ async function resolveModel(source: MinecraftSource, id: string, chain: string[]
 
 export function resolveTexture(model: ResolvedModel, name: string): string {
   const seen = new Set<string>();
+  if (model.textures && Object.hasOwn(model.textures, name)) name = `#${name}`;
   while (name.startsWith('#')) {
     const key = name.slice(1);
     if (seen.has(key)) throw new Error(`纹理引用循环：${name}`);
@@ -112,7 +113,7 @@ export function blockModelChoices(definition: BlockState, state: MinecraftBlockS
   throw new Error('方块状态缺少 variants 或 multipart');
 }
 
-const invisibleBlocks = new Set(['air', 'cave_air', 'void_air', 'barrier', 'structure_void', 'light', 'moving_piston']);
+const invisibleBlocks = new Set(['air', 'cave_air', 'void_air', 'barrier', 'structure_void', 'light', 'moving_piston', 'bubble_column']);
 
 export async function loadMinecraftModel(source: MinecraftSource, options: MinecraftModelOptions) {
   const [namespace, id] = resourceLocation(options.id);
@@ -131,7 +132,7 @@ export async function loadMinecraftModel(source: MinecraftSource, options: Minec
       parts = await Promise.all(blockModelChoices(definition, state, options.seed ?? 0)
         .map(async choice => ({ ...choice, data: await resolveModel(source, choice.model) })));
     }
-  } else {
+  } else if (identifier !== 'minecraft:air') {
     const modelId = `${namespace}:item/${id}`;
     let data = await resolveModel(source, modelId);
     const overrides = data.overrides ?? [];

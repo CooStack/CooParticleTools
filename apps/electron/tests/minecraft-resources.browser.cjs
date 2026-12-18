@@ -67,7 +67,8 @@ const executablePath = require('electron');
     for (const [id, label] of [
       ['oak_fence', '方块'], ['glass_pane', '方块'], ['redstone_wire', '方块'], ['lava', '方块'],
       ['diamond_sword', '物品'], ['leather_chestplate', '物品'], ['trident', '物品'], ['shield', '物品'],
-      ['chest', '方块'], ['white_banner', '方块'], ['red_bed', '方块'],
+      ['chest', '方块'], ['white_banner', '方块'], ['oak_hanging_sign', '方块'], ['dragon_head', '方块'],
+      ['blue_shulker_box', '方块'], ['conduit', '方块'], ['decorated_pot', '方块'], ['end_gateway', '方块'], ['red_bed', '方块'],
     ]) {
       await search.fill(`minecraft:${id}`);
       await browser.getByRole('button', { name: new RegExp(`minecraft:${id} · ${label}$`) }).click();

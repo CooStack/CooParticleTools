@@ -4,6 +4,7 @@
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-else-if="loading" role="status">正在加载模型…</p>
     <p v-else-if="invisible" role="status">原版不可见</p>
+    <p v-else-if="notes" class="minecraft-notes">{{ notes }}</p>
   </figure>
 </template>
 
@@ -24,6 +25,7 @@ const canvas = ref<HTMLCanvasElement | null>(null);
 const loading = ref(false);
 const invisible = ref(false);
 const error = ref('');
+const notes = ref('');
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(35, 1, .05, 64);
 const sun = new THREE.DirectionalLight(0xffffff, 2.2);
@@ -53,6 +55,7 @@ async function load() {
   loading.value = true;
   invisible.value = false;
   error.value = '';
+  notes.value = '';
   render();
   try {
     const preview = await createMinecraftObject(props.workspaceRoot, {
@@ -61,6 +64,7 @@ async function load() {
     });
     if (request !== sequence) { preview.dispose(); return; }
     current = preview;
+    notes.value = preview.notes;
     scene.add(preview.object);
     const bounds = new THREE.Box3().setFromObject(preview.object);
     invisible.value = bounds.isEmpty();
@@ -128,4 +132,5 @@ onBeforeUnmount(() => {
 .minecraft-preview canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .minecraft-preview p { z-index: 1; margin: 8px; color: var(--muted); overflow-wrap: anywhere; }
 .minecraft-preview p[role='alert'] { color: var(--danger-text, var(--danger)); }
+.minecraft-preview .minecraft-notes { align-self: end; justify-self: start; font-size: 12px; }
 </style>

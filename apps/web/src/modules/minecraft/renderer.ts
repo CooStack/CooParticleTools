@@ -197,6 +197,7 @@ export async function createMinecraftObjectFromSource(source: MinecraftSource, o
   const overlays: THREE.Material[] = [];
   const textures = new Map<THREE.Texture, THREE.Texture>();
   const animatedTextures = new Map<THREE.Texture, Sprite>();
+  let notes = '';
   function dispose() {
     for (const mesh of meshes) { mesh.geometry.dispose(); mesh.material.dispose(); }
     for (const overlay of overlays) overlay.dispose();
@@ -206,6 +207,7 @@ export async function createMinecraftObjectFromSource(source: MinecraftSource, o
     for (const part of parts) {
       const { data } = part;
       const special = specialGeometry(identifier, options, state);
+      notes ||= special?.notes ?? '';
       if (!special && (data.builtin === 'entity' || (!data.elements?.length && data.builtin !== 'generated'))) {
         throw new Error(`${identifier} 需要专用 Minecraft 渲染器，当前资源没有可用的静态几何`);
       }
@@ -225,7 +227,7 @@ export async function createMinecraftObjectFromSource(source: MinecraftSource, o
         surfaces.set(key, surface);
         return surface;
       };
-      const variant = variantRotation(special ? { ...part, y: special.y } : part);
+      const variant = variantRotation(special ? { ...part, x: special.x, y: special.y } : part);
       const center = new THREE.Vector3(units / 2, units / 2, units / 2);
       if (!special && data.builtin === 'generated') {
         const layers = Object.keys(data.textures ?? {}).filter(key => /^layer\d+$/.test(key)).sort();
@@ -237,7 +239,7 @@ export async function createMinecraftObjectFromSource(source: MinecraftSource, o
         }
       } else {
         const blend = special?.blend ?? (/glass|ice|slime_block|honey_block/.test(identifier) && !identifier.includes('packed_ice') && !identifier.includes('blue_ice'));
-        await Promise.all((special?.elements ?? data.elements ?? []).flatMap(element => faces.map(async direction => {
+        const baked = await Promise.allSettled((special?.elements ?? data.elements ?? []).flatMap(element => faces.map(async direction => {
           const face = element.faces[direction];
           if (!face) return;
           const id = resolveTexture(data, face.texture);
@@ -248,6 +250,8 @@ export async function createMinecraftObjectFromSource(source: MinecraftSource, o
           const rotation = (face.rotation ?? 0) + (part.uvlock ? lockRotation(direction, variant) : 0);
           quad(surfaceFor(id, sprite, tint, blend, element.shade === false), vertices, faceCoords(face.uv ?? faceUV(direction, element), rotation));
         })));
+        const failed = baked.find(result => result.status === 'rejected');
+        if (failed) throw failed.reason;
       }
       const partObject = new THREE.Group();
       for (const { positions, uv, map, tint, blend, frontLight: unlit } of surfaces.values()) {
@@ -285,7 +289,7 @@ export async function createMinecraftObjectFromSource(source: MinecraftSource, o
       object.add(partObject);
     }
     return {
-      object, dispose, animated: animatedTextures.size > 0,
+      object, dispose, notes, animated: animatedTextures.size > 0,
       setTick(tick: number) { for (const [map, sprite] of animatedTextures) applyAnimationFrame(map, sprite, tick); }
     };
   } catch (error) {
