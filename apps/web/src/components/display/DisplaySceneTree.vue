@@ -168,9 +168,9 @@ function canToggle(ids: string[]) {
 const menuVisible = computed(() => menu.value?.ids.some(id => props.tree.rows.get(id)?.visible));
 
 async function finishAction(kind: SelectionAction, ids: string[]) {
-  closeMenu(true);
+  closeMenu(popover.value?.matches(':popover-open') ?? false);
   emit('apply', kind, ids);
-  if (kind === 'show' || kind === 'hide') return;
+  if (kind === 'remove' || kind === 'show' || kind === 'hide') return;
   await nextTick();
   focusRow(props.selection.at(-1) ?? '');
 }

@@ -14,7 +14,7 @@ try {
   const errors = [], dialogs = [];
   page.setDefaultTimeout(6000);
   page.on('pageerror', error => errors.push(error.message));
-  page.on('dialog', dialog => { dialogs.push(dialog.message()); return dialog.accept(); });
+  page.on('dialog', dialog => { dialogs.push(dialog.message()); return dialog.dismiss(); });
   const button = name => page.getByRole('button', { name, exact: true });
   const pick = text => page.locator('.display-tree-pick').filter({ has: page.getByText(text, { exact: true }) });
   async function add(parent, kind) {
@@ -28,6 +28,16 @@ try {
   const item = pick('物品 3');
   assert.equal(await item.getAttribute('title'), '场景根 / 组 1 / 挂点 2 / 物品 3');
   await item.press('Delete');
+  const nodeConfirmation = page.getByRole('dialog', { name: '删除节点及其下级、对应动作轨道？' });
+  await nodeConfirmation.getByText('场景根 / 组 1 / 挂点 2 / 物品 3').waitFor();
+  assert.equal(await nodeConfirmation.locator(':focus').innerText(), '取消');
+  await page.keyboard.press('Delete');
+  assert.equal(await item.count(), 1);
+  await page.keyboard.press('Escape');
+  await nodeConfirmation.waitFor({ state: 'hidden' });
+  await item.and(page.locator(':focus')).waitFor();
+  await item.press('Delete');
+  await nodeConfirmation.getByRole('button', { name: '确认删除' }).click();
   await item.waitFor({ state: 'detached' });
   assert.equal(await page.locator('.display-tree :focus').count(), 1);
   await page.keyboard.press('Control+z');
@@ -47,7 +57,7 @@ try {
   await page.keyboard.press('Delete');
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Delete');
-  assert.equal(dialogs.length, 1);
+  assert.equal(await nodeConfirmation.count(), 0);
   assert.equal(await page.locator('.display-tree-pick[data-id*="#"]').count(), 24);
   await button('＋ 新建动作').click();
   await page.getByTitle('旋转关键帧', { exact: true }).click();
@@ -58,6 +68,27 @@ try {
   assert.equal(await page.locator('[data-field=modelRotation]').count(), 0);
   await fourth.click();
   assert.equal(await page.locator('.diamond').count(), 1);
+  await button('删除动作').click();
+  const actionConfirmation = page.getByRole('dialog', { name: '删除动作「动作 1」？' });
+  await actionConfirmation.getByText(/1 条轨道/).waitFor();
+  await actionConfirmation.getByRole('button', { name: '取消' }).click();
+  assert.equal(await button('删除动作').evaluate(element => document.activeElement === element), true);
+  await button('删除动作').click();
+  await actionConfirmation.getByRole('button', { name: '确认删除' }).click();
+  assert.equal(await button('布局').evaluate(element => document.activeElement === element), true);
+  assert.equal(await button('删除动作').count(), 0);
+  await button('重置布局').click();
+  const layoutConfirmation = page.getByRole('dialog', { name: '恢复默认面板布局？' });
+  await layoutConfirmation.getByRole('button', { name: '恢复默认布局' }).click();
+  assert.equal(await button('重置布局').evaluate(element => document.activeElement === element), true);
+  await item.click();
+  const name = page.getByLabel('节点名称');
+  await name.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type('!');
+  await name.press('Tab');
+  await pick('物品 3!').waitFor();
+  assert.deepEqual(dialogs, []);
   assert.deepEqual(errors, []);
   console.log('Display tree browser passed');
 } finally {

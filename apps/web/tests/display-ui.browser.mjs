@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 const runtime = createRequire(`${process.env.COO_BROWSER_MODULES || `${homedir()}/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules`}/display.cjs`);
 const server = await createServer({ root:fileURLToPath(new URL('..', import.meta.url)), logLevel:'error', server:{ host:'127.0.0.1',port:0 } });
 let browser, page;
-const errors = [];
+const errors = [], nativeDialogs = [];
 try {
   await server.listen();
   browser = await runtime('playwright').chromium.launch({channel:'msedge',args:['--enable-unsafe-swiftshader']});
@@ -14,7 +14,7 @@ try {
   page.setDefaultTimeout(12000);
   page.on('pageerror', e => { errors.push(e.message); console.error(e.stack); });
   page.on('console', message => { if (message.type() === 'error') console.error(message.text()); });
-  page.on('dialog', dialog => dialog.accept());
+  page.on('dialog', dialog => { nativeDialogs.push(dialog.message()); return dialog.dismiss(); });
   const click = name => page.getByRole('button',{name,exact:true}).click();
   async function fill(input,value) {
     await input.fill(String(value));
@@ -48,26 +48,70 @@ try {
   assert.equal(await resource.inputValue(),'minecraft:diamond_sword');
   await click('共享配置');
   const editor = () => page.frameLocator('iframe[title="排列 PointsBuilder"]');
-  async function changeCount(value, exit = '应用并返回', expected) {
+  const pointsDialog = page.getByRole('dialog',{name:'排列 PointsBuilder 编辑器'});
+  const back = pointsDialog.getByRole('button',{name:'返回 Display',exact:true});
+  async function openPoints() {
     await click('编辑点集');
-    await page.locator('iframe[title="排列 PointsBuilder"]').waitFor();
+    await editor().locator('html[data-editor-ready="true"]').waitFor({state:'attached'});
+    assert.deepEqual(await pointsDialog.getByRole('button').allTextContents(), ['返回 Display']);
     await editor().locator('.card[data-id]').first().click();
-    const field = editor().locator('#paramEditorHost .row').filter({ hasText: /count|点数|数量/ }).first().locator('input').first();
-    if (expected !== undefined) assert.equal(Number(await field.inputValue()), expected);
-    await fill(field,value);
-    await page.getByRole('dialog',{name:'排列 PointsBuilder 编辑器'}).getByRole('button',{name:exit,exact:true}).click();
-    await page.getByRole('dialog',{name:'排列 PointsBuilder 编辑器'}).waitFor({state:'hidden'});
+    return editor().locator('#paramEditorHost .row').filter({ hasText: /count|点数|数量/ }).first().locator('input').first();
   }
-  await changeCount(7, '取消', 24);
-  await changeCount(12, '保留草稿并返回', 24);
+  const closePoints = async () => {
+    await back.click();
+    await pointsDialog.waitFor({state:'hidden'});
+    await page.getByRole('button',{name:'编辑点集',exact:true}).evaluate(button => {
+      if (button !== document.activeElement) throw new Error('返回后焦点没有回到编辑点集');
+    });
+  };
+  let field = await openPoints();
+  assert.equal(Number(await field.inputValue()),24);
+  await closePoints();
   assert.equal(await page.locator('.members button').count(),24);
-  await changeCount(4, '应用并返回', 12);
+  await page.locator('.display-bar small').getByText('已保存').waitFor();
+  field = await openPoints();
+  await page.evaluate(() => {
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if ((window.failDisplayDraft && key.startsWith('display-points-draft:')) ||
+          (window.failDisplayProject && key === 'blogs_local_projects_v1')) {
+        throw new DOMException('测试写入失败', 'QuotaExceededError');
+      }
+      return setItem.call(this, key, value);
+    };
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value, ...args) {
+      if (window.failDisplayDraft && value.key?.startsWith('display-points-draft:')) {
+        throw new DOMException('测试草稿写入失败', 'QuotaExceededError');
+      }
+      return put.call(this, value, ...args);
+    };
+    window.failDisplayDraft = window.failDisplayProject = true;
+  });
+  await fill(field,4);
+  await back.click();
+  await pointsDialog.getByRole('alert').getByText(/未能保存草稿/).waitFor();
+  assert.equal(Number(await field.inputValue()),4);
+  assert.equal(await page.locator('.members button').count(),24);
+  await page.evaluate(() => { window.failDisplayDraft = false; });
+  await back.click();
+  await pointsDialog.getByRole('alert').getByText(/Display.*保存失败/).waitFor();
+  assert.equal(Number(await field.inputValue()),4);
+  assert.equal(await page.locator('.members button').count(),24);
+  await page.reload();
+  field = await openPoints();
+  await pointsDialog.getByRole('status').getByText(/已恢复未交回的草稿/).waitFor();
+  assert.equal(Number(await field.inputValue()),4);
+  await closePoints();
+  await page.getByRole('status').getByText(/排列点数 24 → 4。.*1 个已配置序号越界/).waitFor();
   assert.equal(await page.locator('.members button').count(),4);
   await click('撤销');
   assert.equal(await page.locator('.members button').count(),24);
   await click('重做');
   assert.equal(await page.locator('.members button').count(),4);
-  await changeCount(24);
+  field = await openPoints();
+  await field.fill('24');
+  await closePoints();
   await member(5).click();
   assert.equal(await resource.inputValue(),'minecraft:netherite_sword');
   await fill(height, 3);
@@ -111,10 +155,12 @@ try {
   assert.equal(await objects.count(),3);
   await page.setViewportSize({width:1440,height:940});
   await page.locator('[data-display-panel=inspector]').waitFor();
+  assert.deepEqual(nativeDialogs,[]);
   assert.deepEqual(errors,[]);
-  console.log('Display scene / array / keys / undo / reopen OK');
+  console.log('Display scene / single return / write failures / recovery / focus / keys / undo / reopen OK');
 } catch (error) {
   console.error((await page?.locator('body').innerText())?.slice(-1600));
+  console.error(await page?.locator('dialog[open]').allTextContents());
   throw error;
 } finally {
   if(page && process.env.DISPLAY_SCREENSHOT) await page.screenshot({path:process.env.DISPLAY_SCREENSHOT});
