@@ -17,6 +17,7 @@ import CustomSelect from '../CustomSelect.vue';
 import NumericInput from '../NumericInput.vue';
 import VectorInput from '../VectorInput.vue';
 import CollapsibleCard from '../CollapsibleCard.vue';
+import SharedIcon from '../SharedIcon.vue';
 import DisplayArrayEditor from './DisplayArrayEditor.vue';
 import DisplayFormationControl from './DisplayFormationControl.vue';
 import DisplayPointsEditor from './DisplayPointsEditor.vue';
@@ -487,6 +488,26 @@ function deleteAction() {
 }
 let view: ReturnType<typeof mountViewport> | undefined;
 let dock: DockingWorkspace | undefined;
+const timelineShown = ref(true);
+const separateTimeline = ref(false);
+let layoutListener: { dispose(): void } | undefined;
+function syncTimelinePanel() {
+  const panel = dock?.api.getPanel('timeline');
+  if (!panel) return;
+  // A narrow layout shares this group with scene and inspector. It must never be hidden as a unit.
+  separateTimeline.value = panel.group.size === 1 && panel.api.location.type === 'grid';
+  timelineShown.value = panel.group.api.isVisible;
+}
+function toggleTimeline() {
+  const panel = dock?.api.getPanel('timeline');
+  if (!panel || panel.group.size !== 1 || panel.api.location.type !== 'grid') return;
+  const group = panel.group.api;
+  // Clear Dockview's pending initial size; the grid restores the current split, including sash gaps.
+  if (group.isVisible) group.setSize({});
+  group.setVisible(!group.isVisible);
+  if (group.isVisible) panel.api.setActive();
+  syncTimelinePanel();
+}
 const panels = { scene: '场景', resources: '资源', preview: '3D 视口', inspector: '属性', timeline: '动作时间线' };
 let compact = false;
 function layoutPanels(api: DockviewApi, el: HTMLElement) {
@@ -502,7 +523,10 @@ function layoutPanels(api: DockviewApi, el: HTMLElement) {
     api.getPanel('scene')!.api.setSize({ width: Math.min(300, el.clientWidth * .23) });
     api.getPanel('inspector')!.api.setSize({ width: Math.min(375, el.clientWidth * .3) });
   }
-  api.getPanel('timeline')!.api.setSize({ height: el.clientHeight * (compact ? .48 : .29) });
+  // Only the default layout reserves room for the ruler, XYZ and three visible lanes.
+  const height = el.clientHeight;
+  const minimum = el.clientWidth < 840 ? 340 : 294;
+  api.getPanel('timeline')!.api.setSize({ height: compact ? height * .48 : Math.min(height * .46, Math.max(minimum, height * .29)) });
 }
 function mountPanels() {
   const rootEl = host.value!;
@@ -510,9 +534,12 @@ function mountPanels() {
   const narrow = rootEl.clientWidth < 760;
   if (dock && narrow === compact) return;
   compact = narrow;
+  layoutListener?.dispose();
   dock?.destroy();
   dock = new DockingWorkspace({ root: rootEl, editor: compact ? 'display-compact' : 'display', source: rootEl.querySelector<HTMLElement>('.display-body'), defaultLayout: layoutPanels,
     panels: Object.entries(panels).map(([id,title]) => ({id,title,selector:`[data-display-panel="${id}"]`})) });
+  layoutListener = dock.api.onDidLayoutChange(syncTimelinePanel);
+  syncTimelinePanel();
 }
 const panelResize = new ResizeObserver(mountPanels);
 watch(canvas, el => {
@@ -536,11 +563,11 @@ watchEffect(() => {
   if (canvas.value && view) view.sync(frame.value.nodes, tick.value, current.value.instance, mode.value, local.value, !playing.value);
 }, { flush: 'post' });
 function shortcut(e: KeyboardEvent) {
-  if (pointsTarget.value || confirmation.value || e.isComposing || e.defaultPrevented || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable], [role=dialog], [role=menu], .cp-select')) return;
+  if (pointsTarget.value || confirmation.value || e.isComposing || e.defaultPrevented || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable], [role=dialog], [role=menu], .cp-select, .timeline-toggle')) return;
   const key = e.key.toLowerCase();
   if (e.ctrlKey || e.metaKey) {
     if (key === 'z' || key === 'y') step(e.shiftKey || key === 'y' ? 1 : -1);
-    else if (key === 'd') applyTree('duplicate', selection.value);
+    else if (key === 'd' && !(e.target as Element).closest('[data-display-panel="timeline"]')) applyTree('duplicate', selection.value);
     else if (key === 's') void command('save-project');
     else return;
   } else if ((e.target as Element).closest('[data-display-panel="timeline"]')) {
@@ -557,7 +584,7 @@ function shortcut(e: KeyboardEvent) {
   else return;
   e.preventDefault();
 }
-onBeforeUnmount(() => { cancelAnimationFrame(clock); panelResize.disconnect(); dock?.destroy(); view?.dispose(); });
+onBeforeUnmount(() => { cancelAnimationFrame(clock); panelResize.disconnect(); layoutListener?.dispose(); dock?.destroy(); view?.dispose(); });
 </script>
 <template>
   <main ref="host" class="display-editor" @keydown="shortcut">
@@ -568,6 +595,10 @@ onBeforeUnmount(() => { cancelAnimationFrame(clock); panelResize.disconnect(); d
         <option value="">选择动作</option><option v-for="a in project.actions" :key="a.id" :value="a.id">{{ a.name }}</option>
       </CustomSelect>
       <label v-if="action"><input type="checkbox" v-model="autoKey" />自动打帧</label>
+      <button v-if="separateTimeline" class="timeline-toggle" type="button" :aria-expanded="timelineShown"
+        :title="timelineShown ? '收起动作时间线' : '展开动作时间线'" @click="toggleTimeline">
+        <SharedIcon name="chevron-right" />时间线
+      </button>
       <small>{{ notice }}</small>
       <button :disabled="!undoable" @click="step(-1)">撤销</button><button :disabled="!redoable" @click="step(1)">重做</button>
       <button @click="resetDisplayLayout">重置布局</button>
