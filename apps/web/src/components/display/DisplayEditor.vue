@@ -339,7 +339,7 @@ watch(canvas, el => {
   });
 }, { flush: 'post' });
 watchEffect(() => {
-  if (canvas.value && view) view.sync(frame.value.nodes, frame.value.current, mode.value, local.value, !playing.value);
+  if (canvas.value && view) view.sync(frame.value.nodes, tick.value, frame.value.current, mode.value, local.value, !playing.value);
 }, { flush: 'post' });
 function shortcut(e: KeyboardEvent) {
   if (e.isComposing || e.defaultPrevented || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable], [role=dialog], .cp-select')) return;

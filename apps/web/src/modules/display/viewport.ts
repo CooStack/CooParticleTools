@@ -93,8 +93,8 @@ export function mountViewport(canvas: HTMLCanvasElement, root: string, handlers:
   canvas.addEventListener('pointerdown', pointerDown);
   canvas.addEventListener('pointerup', pointerUp);
   return {
-    sync(nodes: EvaluatedNode[], selection: EvaluatedNode | undefined, tool: TransformMode, local: boolean, enabled: boolean) {
-      layer.sync(nodes);
+    sync(nodes: EvaluatedNode[], tick: number, selection: EvaluatedNode | undefined, tool: TransformMode, local: boolean, enabled: boolean) {
+      layer.sync(nodes, tick);
       if (dragging) return;
       active = selection;
       if (!selection || !enabled) {
