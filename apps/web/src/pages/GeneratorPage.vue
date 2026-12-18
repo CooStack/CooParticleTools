@@ -72,7 +72,8 @@
                   <input v-model="card.name" class="plain-input" aria-label="发射器名称" :title="card.name" @focus="card.id !== project.selectedEmitterId && selectPathEmitter(card.id)" @click.stop />
                   <div class="sub emitter-card-meta">
                     <span>{{ emitterTypeLabel(card.emitter.type) }}</span>
-                    <span v-if="usesGpu(card)" class="chip">GPU</span>
+                    <span v-if="card.displayEmission.enabled" class="chip">展示</span>
+                    <span v-else-if="usesGpu(card)" class="chip">GPU</span>
                     <span v-if="!usesGpu(card) && duplicateEmitterSignCount(card)" class="duplicate-sign-badge">sign 重复</span>
                   </div>
                 </div>
@@ -459,15 +460,21 @@
           <section class="editor-island emitter-detail-heading">
           <div class="panel-title-row">
             <strong class="inspector-emitter-name" :title="selectedEmitter.name">{{ selectedEmitter.name }}</strong>
-            <span class="chip">{{ usesGpu(selectedEmitter) ? 'GPU' : 'CPU' }}</span>
+            <span class="chip">{{ selectedEmitter.displayEmission.enabled ? '展示实体' : usesGpu(selectedEmitter) ? 'GPU' : 'CPU' }}</span>
           </div>
           <nav class="inspector-categories" aria-label="发射器属性分类">
-            <button v-for="tab in emitterPanels" :key="tab.id" class="btn small" :class="{ primary: emitterPanel === tab.id }"
+            <button v-for="tab in visibleEmitterPanels" :key="tab.id" class="btn small" :class="{ primary: emitterPanel === tab.id }"
               :aria-pressed="emitterPanel === tab.id" @click="emitterPanel = tab.id">{{ tab.label }}</button>
           </nav>
           </section>
           <div class="emitter-dock-tab emitter-inspector-stack">
           <section v-if="['shape', 'emission', 'advanced'].includes(emitterPanel)" class="editor-section">
+            <template v-if="emitterPanel === 'emission'">
+              <label class="field"><span>发射内容</span><CustomSelect class="input" :model-value="selectedEmitter.displayEmission.enabled ? 'display' : 'particle'" @update:model-value="selectedEmitter.displayEmission.enabled = $event === 'display'">
+                <option value="particle">粒子</option><option value="display" :disabled="project.sharedGpuSpace.enabled">展示实体</option>
+              </CustomSelect></label>
+              <GeneratorDisplayEmission v-if="selectedEmitter.displayEmission.enabled" :key="selectedEmitter.id" :config="selectedEmitter.displayEmission" :root="displayRoot" />
+            </template>
             <div v-if="emitterPanel === 'shape'" class="grid3">
               <label class="field"><span>发射器类型</span><CustomSelect v-model="selectedEmitter.emitter.type" class="input"><option v-for="type in emitterTypes" :key="type.id" :value="type.id">{{ type.label }}</option></CustomSelect></label>
             </div>
@@ -555,7 +562,7 @@
             </div>
           </section>
 
-          <section v-if="emitterPanel === 'motion'" class="editor-section">
+          <section v-if="emitterPanel === 'motion' && !selectedEmitter.displayEmission.enabled" class="editor-section">
             <div class="section-title">物理</div>
             <div class="grid3 physics-grid">
               <BindableField v-if="!usesGpu(selectedEmitter)" :card="selectedEmitter" path="physics.gravity" label="重力强度（0=关闭）" min="0" step="0.01" />
@@ -574,7 +581,7 @@
             </div>
             <div v-if="usesGpu(selectedEmitter)" class="compatibility-note">GPU 碰撞写入 ControlableCParticleData.blockCollision；碰撞目标仅用于 CPU 粒子的 sign 筛选。CParticle 运动使用独立的 Force Commands。</div>
           </section>
-          <GeneratorCollisionBlocks v-if="emitterPanel === 'motion'" v-model="project.previewCollisionBlocks" />
+          <GeneratorCollisionBlocks v-if="emitterPanel === 'motion' && !selectedEmitter.displayEmission.enabled" v-model="project.previewCollisionBlocks" />
 
           <section v-if="emitterPanel === 'appearance'" class="editor-section appearance-pose">
             <div class="section-title">渲染与姿态</div>
@@ -751,6 +758,9 @@ import { generateEmitterKotlin } from '../modules/generator/codegen.js';
 import { clampNumber } from '../modules/generator/curves.js';
 import { createGeneratorPreviewRuntime, firstPreviewEmissionTick } from '../modules/generator/preview-simulation.js';
 import GeneratorPreviewTimeline from '../components/GeneratorPreviewTimeline.vue';
+import GeneratorDisplayEmission from '../components/GeneratorDisplayEmission.vue';
+import { createDisplayLayer } from '../modules/display/layer.ts';
+import { evaluateEmittedDisplay } from '../modules/generator/display-preview.ts';
 import { hydrateCParticleTexturePreviews } from '../modules/generator/cparticle-texture-preview.js';
 import {
   consumePendingGeneratorProject,
@@ -798,6 +808,8 @@ const previewCanvasRef = ref(null);
 const route = useRoute();
 const router = useRouter();
 const managedWorkspace = computed(() => Boolean(workspaceProjectFromRoute(route)));
+const displayRoot = computed(() => workspaceProjectFromRoute(route)?.root || '');
+let displayLayer, displayCamera, displayError = '';
 const projectRepository = getProjectRepository();
 const fpsText = ref('--');
 const previewTick = ref(0);
@@ -1069,6 +1081,10 @@ function restartPreviewPreservingPlayback(tick = 0) {
   syncPreviewFrame();
 }
 function attachPreviewViewport(context) {
+  displayLayer?.dispose();
+  displayCamera = context.camera;
+  displayLayer = createDisplayLayer(displayRoot.value, context.scene, message => { displayError = message; });
+  syncPreviewPoints();
   pathViewport?.dispose();
   collisionViewport?.dispose();
   motionViewport?.dispose();
@@ -1223,6 +1239,11 @@ const hotkeyDefs = hotkeyFields.map((item) => ({
 }));
 
 const selectedEmitter = computed(() => project.value.emitters.find((card) => card.id === project.value.selectedEmitterId) || project.value.emitters[0] || null);
+const visibleEmitterPanels = computed(() => selectedEmitter.value?.displayEmission.enabled
+  ? emitterPanels.filter(tab => ['emission', 'motion', 'shape'].includes(tab.id)) : emitterPanels);
+watch(visibleEmitterPanels, tabs => {
+  if (!tabs.some(tab => tab.id === emitterPanel.value)) emitterPanel.value = 'emission';
+});
 const activeSoloEmitter = computed(() => project.value.emitters.find(card => card.id === soloEmitterId.value));
 const firstEmissionTick = computed(() => firstPreviewEmissionTick(activeSoloEmitter.value || selectedEmitter.value, project.value.rootLifecycle));
 const waitingForEmission = computed(() => firstEmissionTick.value !== null && previewTick.value < firstEmissionTick.value);
@@ -2716,6 +2737,7 @@ function startTickTimer() {
 
 onBeforeUnmount(() => {
   projectLoadToken += 1;
+  displayLayer?.dispose();
   disposed = true;
   pathViewport?.dispose();
   collisionViewport?.dispose();
@@ -2878,10 +2900,21 @@ function clearPreviewParticles() {
 
 function syncPreviewPoints() {
   const data = previewRuntime.snapshotRenderData(project.value, { emitterId: activeSoloEmitter.value?.id });
-  previewErrors.value = Array.isArray(data?.errors) ? data.errors : [];
+  const errors = [...(data.errors || [])];
+  const displays = Array.isArray(data) ? data.filter(point => point.displayEmission) : [];
+  if (displayLayer) {
+    try {
+      displayLayer.sync(displays.flatMap(point => evaluateEmittedDisplay(point, displayCamera.position)));
+    } catch (error) {
+      displayLayer.sync([]);
+      errors.push({ message: error.message });
+    }
+    if (displayError) errors.push({ message: displayError });
+  }
+  previewErrors.value = errors;
   previewWarnings.value = Array.isArray(data?.warnings) ? data.warnings : [];
   previewPoints.value = applyPreviewRenderScale(
-    data,
+    displays.length ? data.filter(point => !point.displayEmission) : data,
     project.value.settings.particleRenderScale
   );
 }

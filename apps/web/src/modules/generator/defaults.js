@@ -933,6 +933,14 @@ export function normalizeEmitterCard(raw = {}, index = 0, options = {}) {
     enabled: card.enabled !== false,
     path: normalizeParticlePath(card.path),
     previewMotion: normalizeEmitterPreviewMotion(card.previewMotion),
+    displayEmission: {
+      enabled: card.displayEmission?.enabled === true,
+      asset: card.displayEmission?.asset ?? null,
+      action: String(card.displayEmission?.action ?? ''),
+      startTick: clampInt(card.displayEmission?.startTick, 0, 2147483647, 0),
+      rotation: normalizeVector(card.displayEmission?.rotation),
+      scale: normalizeVector(card.displayEmission?.scale, { x: 1, y: 1, z: 1 })
+    },
     useGPU: card.useGPU === true || options.legacyUseGPU === true,
     gpu: {
       updateMode: gpuSource.updateMode === 'dynamic'

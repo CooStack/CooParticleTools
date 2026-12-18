@@ -700,6 +700,15 @@ export function createGeneratorPreviewRuntime({ seed = 173 } = {}) {
     const activated = [];
     for (let index = runtime.particles.length - 1; index >= 0; index -= 1) {
       const particle = runtime.particles[index];
+      if (particle.card.displayEmission?.enabled) {
+        particle.age = runtime.tick - particle.birthTick;
+        if (particle.age >= particle.life) removeParticleAt(runtime, index);
+        else if (particle.age > 0) {
+          Object.assign(particle.prev, particle.pos);
+          addInPlace(particle.pos, particle.vel);
+        }
+        continue;
+      }
       const paths = matchingParticlePaths(project, emitters, particle);
       particle.pathMutedIds = scopedCards.filter(card => Boolean(card.useGPU) === particle.cparticleEnabled
         && pathMatchesParticle(project, card.path, particle)).flatMap(card => card.path.mutedCommandIds);
@@ -784,7 +793,8 @@ export function createGeneratorPreviewRuntime({ seed = 173 } = {}) {
         for (const point of [particle.pos, particle.prev, particle.spawnPos]) addInPlace(point, groupOffset);
       }
       try {
-        prepareBirth(particle);
+        if (card.displayEmission?.enabled) particle.birthTick = runtime.tick;
+        else prepareBirth(particle);
         const cost = 1 + (particle.reservedGpuCount || 0);
         if (budget.used + cost > MAX_SIM_PARTICLES) throw new Error('预览容量不足，整条 GPU 出生链已拒绝（含预留后继）。');
         runtime.particles.push(particle);
@@ -806,6 +816,15 @@ export function createGeneratorPreviewRuntime({ seed = 173 } = {}) {
     for (let index = 0; index < particles.length; index += 1) {
       const particle = particles[index];
       if (options.emitterId && (particle.previewSourceId ?? particle.cardId) !== options.emitterId) continue;
+      const display = particle.card.displayEmission;
+      if (display?.enabled) {
+        if (display.asset?.project && (!display.action || display.asset.project.actions.some(item => item.id === display.action))) points.push({
+          ...particle.pos, prevX: particle.prev.x, prevY: particle.prev.y, prevZ: particle.prev.z,
+          displayEmission: display, displayTick: display.startTick + particle.age,
+          displayKey: `${particle.cardId}:${particle.birthTick}:${particle.seed}`
+        });
+        continue;
+      }
       const context = resolveParticleRenderContext(particle, plan);
       if (!context?.enabled || context.textureSheet === 'NO_RENDER') continue;
       points.push(particleToPreviewPoint(particle, context, runtime.sharedGpu?.scale));
@@ -885,8 +904,15 @@ export function createGeneratorPreviewRuntime({ seed = 173 } = {}) {
       effectSignature: resolveEffectSignature(contexts),
       textureSheet: resolveTextureSheet(contexts),
       canUseBillboardBuffers: !project.deathRespawn?.enabled && canUseBillboardBuffers(contexts)
-        && !emitters.some(card => card.enabled && card.path?.enabled && card.path.faceMotion),
-      errors: [...resolverErrors, ...collectPathErrors(project).map((message) => ({ message })),
+        && !emitters.some(card => card.enabled && (card.displayEmission?.enabled || (card.path?.enabled && card.path.faceMotion))),
+      errors: [...resolverErrors, ...emitters.flatMap(card => {
+        if (!card.enabled || !card.displayEmission?.enabled) return [];
+        const { asset, action } = card.displayEmission;
+        if (!asset?.project) return [{ message: `${card.name}：请选择展示素材。` }];
+        if (action && !asset.project.actions.some(item => item.id === action)) return [{ message: `${card.name}：展示动作已失效，请重新选择。` }];
+        if (project.sharedGpuSpace.enabled) return [{ message: `${card.name}：展示实体不支持纯 GPU 共享空间。` }];
+        return [];
+      }), ...collectPathErrors(project).map((message) => ({ message })),
         ...[...sharedGpuSpaceErrors(project), ...compileGeneratorTickActions(project).errors].map(message => ({ message })),
         ...collectDeathRespawnErrors(project).map(message => ({ message })), ...(runtime.respawnError ? [{ message: runtime.respawnError }] : [])],
       warnings: [...collectCParticlePreviewForceWarnings(project), ...pathWarnings(project).map((message) => ({ message })),
@@ -1100,7 +1126,7 @@ function createParticle(card, builderPoints, birthRenderContext = null, cparticl
     prev: { ...pos },
     vel: velocity,
     age: 0,
-    life: randomInt(lifeMin, lifeMax),
+    life: randomInt(lifeMin, card.displayEmission?.enabled ? Math.max(lifeMin, lifeMax - 1) : lifeMax),
     baseSize: random(sizeMin, sizeMax),
     sourceId: card?.cparticleEnabled === true ? Math.trunc(Number(card.cparticleSourceId || 0)) : -1,
     sign: card?.cparticleEnabled === true

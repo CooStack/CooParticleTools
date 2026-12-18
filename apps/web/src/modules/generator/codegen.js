@@ -1404,6 +1404,7 @@ function hasVelocityJitter(bindingResolver, card) {
 
 function emitEmitterBlock(bindingResolver, card, index, target, variables, constantMaps, singleEmissionTick = undefined, pointsBuilderParts = null) {
   const n = index + 1;
+  const display = card.displayEmission.enabled ? card.displayEmission : null;
   const templateVar = variables.template;
   const dataVar = variables.data;
   const lines = [];
@@ -1414,16 +1415,16 @@ function emitEmitterBlock(bindingResolver, card, index, target, variables, const
     emitterDataAssignments(bindingResolver, card).forEach((line) => lines.push(`        ${line}`));
     lines.push('    }');
   }
-  if (!card.externalTemplate) {
+  if (!display && !card.externalTemplate) {
     lines.push(`    val ${templateVar} = ${emitterTemplateType(card)}().apply {`);
     emitterTemplateAssignments(bindingResolver, card, dataVar, target, `emitter${n}`, constantMaps).forEach((line) => lines.push(`        ${line}`));
     lines.push('    }');
   }
-  lines.push('    res.addAll(');
+  if (!display) lines.push('    res.addAll(');
   lines.push(indent(emitEmitterPositions(bindingResolver, card, dataVar, pointsBuilderParts), 8));
-  lines.push('            .map { rel ->');
+  lines.push(display ? '            .forEach { rel ->' : '            .map { rel ->');
   lines.push(`                val speed = ${dataVar}.getRandomSpeed()`);
-  lines.push(`                val particleSize = ${dataVar}.getRandomSize()`);
+  if (!display) lines.push(`                val particleSize = ${dataVar}.getRandomSize()`);
   const usesSpawnRelative = card.particle.velocityMode === 'spawn_relative'
     || card.particle.velocityMode === 'spawn_inward'
     || (card.render.billboardMode === 'none' && card.render.relativeRotation);
@@ -1448,8 +1449,24 @@ function emitEmitterBlock(bindingResolver, card, index, target, variables, const
     lines.push(`                val dir = -spawnRelative${jitterEnabled ? ' + velocityJitter' : ''}`);
     lines.push(`                val velocity = if (dir.${target.lengthSquaredMethod}() < 1e-8) ${target.vec3Type}.ZERO else dir.normalize().${target.multiplyMethod}(speed)`);
   } else {
-    lines.push(`                val baseDir = ${templateVar}.velocity${jitterEnabled ? '.add(velocityJitter)' : ''}`);
+    const direction = display ? vectorExpr(bindingResolver, card, 'particle.velocity', card.particle.velocity, target.vec3Type) : `${templateVar}.velocity`;
+    lines.push(`                val baseDir = ${direction}${jitterEnabled ? '.add(velocityJitter)' : ''}`);
     lines.push(`                val velocity = if (baseDir.${target.lengthSquaredMethod}() < 1e-8) ${target.vec3Type}.ZERO else baseDir.normalize().${target.multiplyMethod}(speed)`);
+  }
+  if (display) {
+    const { className, packageName } = display.asset;
+    const type = [packageName, className].filter(Boolean).join('.');
+    const action = JSON.stringify(display.action).replaceAll('$', '\\$');
+    lines.push(`                val entity = ${type}(pos.add(rel.toVector()), world)`,
+      '                entity.velocity = velocity',
+      `                entity.lifetime = ${dataVar}.getRandomParticleMaxAge().coerceAtLeast(1)`,
+      `                entity.rotationDegrees = ${vec3(display.rotation)}`,
+      `                entity.displayScale = ${vec3(display.scale)}`,
+      `                entity.actionId = ${action}`,
+      `                entity.actionTick = ${fmtI(display.startTick)}`,
+      '                DisplayEntityManager.addClient(entity)',
+      '                emittedDisplays.add(entity)', '            }', '}');
+    return lines.join('\n');
   }
   if (card.render.billboardMode === 'none' && card.render.relativeRotation) {
     lines.push('                val relativeRotationDir = spawnRelative');
@@ -1828,6 +1845,15 @@ export function generateEmitterKotlin(rawProject) {
   const packageName = safePackage(project.kotlin.packageName);
   const baseClass = sharedGpu ? 'AutoTransformableCParticleEmitter' : safeIdent(project.kotlin.baseClass, 'AutoParticleEmitters');
   const enabledEmitters = project.emitters.filter((card) => card.enabled !== false);
+  const displays = enabledEmitters.filter(card => card.displayEmission.enabled);
+  for (const card of displays) {
+    const { asset, action } = card.displayEmission;
+    if (!asset?.project || !asset.className || asset.className !== safeIdent(asset.className) || (asset.packageName && asset.packageName !== safePackage(asset.packageName))) {
+      throw new Error(`${card.name}：请选择具有有效 Kotlin 类名和包名的展示素材。`);
+    }
+    if (sharedGpu || project.kotlin.mapping === 'yarn' || asset.project.mapping === 'yarn') throw new Error(`${card.name}：展示实体需要普通发射器与 Mojmap 映射。`);
+    if (action && !asset.project.actions.some(item => item.id === action)) throw new Error(`${card.name}：找不到展示动作 ${action}`);
+  }
   const respawnEntries = project.deathRespawn.enabled ? project.deathRespawn.stages.flatMap((stage, stageIndex) =>
     stage.successors.map((successor, childIndex) => ({ successor, stageIndex, childIndex, card: respawnTemplate(project, successor) }))) : [];
   const referencedIds = new Set(respawnEntries.map(entry => entry.successor.templateId));
@@ -1913,6 +1939,7 @@ export function generateEmitterKotlin(rawProject) {
   }
   lines.push('import cn.coostack.cooparticlesapi.annotations.CooAutoRegister');
   lines.push('import cn.coostack.cooparticlesapi.annotations.CodecField');
+  if (displays.length) lines.push('import cn.coostack.cooparticlesapi.display.DisplayEntity', 'import cn.coostack.cooparticlesapi.display.DisplayEntityManager');
   if (hasGpuEmitters) {
     lines.push('import cn.coostack.cooparticlesapi.cparticle.CParticleUpdateMode');
   }
@@ -2053,11 +2080,28 @@ export function generateEmitterKotlin(rawProject) {
   }
   lines.push('');
   const particleType = sharedGpu ? 'ControlableCParticleData' : 'ControlableParticleData';
+  if (displays.length) {
+    lines.push('    private val emittedDisplays = mutableListOf<DisplayEntity>()', '',
+      '    fun cancelEmittedDisplays() {',
+      '        emittedDisplays.forEach { it.remove() }',
+      '        emittedDisplays.clear()', '    }', '',
+      '    override fun spawnParticle(pos: Vec3, lerpProgress: Float) {',
+      '        if (world?.isClientSide != true) return',
+      '        super.spawnParticle(pos, lerpProgress)',
+      '        emittedDisplays.removeAll { !it.isValid() }');
+    if (projectBindingsUseProgress(project)) lines.push(...emitterProgressKotlin(project, 8));
+    enabledEmitters.forEach((card, index) => {
+      if (card.displayEmission.enabled) lines.push(indent(emitEmitterBlock(bindingResolver, card, index, target,
+        emitterVariablePlan[index], constantMaps, lifecyclePlan.singleEmissionTicks[index], emitterPointsBuilderParts[index]), 8));
+    });
+    lines.push('    }', '');
+  }
   lines.push(`    override fun genParticles(lerpProgress: Float): List<Pair<${particleType}, RelativeLocation>> {`);
   lines.push(`        val res = mutableListOf<Pair<${particleType}, RelativeLocation>>()`);
   if (projectBindingsUseProgress(project)) lines.push(...emitterProgressKotlin(project, 8));
   lines.push('');
   enabledEmitters.forEach((card, index) => {
+    if (card.displayEmission.enabled) return;
     lines.push(indent(emitEmitterBlock(
       bindingResolver,
       card,
