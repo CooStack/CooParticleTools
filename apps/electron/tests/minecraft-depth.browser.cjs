@@ -149,7 +149,8 @@ async function run() {
   try {
     await setup(root);
     if (output) await fs.mkdir(output, { recursive: true });
-    app = await _electron.launch({ executablePath: require('electron'), args: [path.resolve(__dirname, '..'),
+    const packaged = process.env.COO_MINECRAFT_PACKAGED_EXE;
+    app = await _electron.launch({ executablePath: packaged || require('electron'), args: [...(packaged ? [] : [path.resolve(__dirname, '..')]),
       `--user-data-dir=${path.join(temp, 'profile')}`, '--enable-webgl', '--ignore-gpu-blocklist'], env, timeout: 60000 });
     const page = await app.firstWindow();
     await page.addInitScript(installGridProbe);
@@ -166,15 +167,16 @@ async function run() {
     await open('SwordRing');
     const canvas = page.locator('canvas[aria-label="展示实体视口"]');
     await canvas.waitFor();
-    const tab = text => page.locator('.dv-tab').filter({hasText:text}).click();
+    const tab = text => page.locator('.dv-tab').filter({ hasText: text }).click();
     const search = page.locator('[data-display-panel="resources"] input[type="search"]');
     for (const text of ['钻石剑', 'diamond_sword']) {
       await tab('资源');
-      await search.click({timeout:3000});
+      await search.click({ timeout: 3000 });
       assert.ok(await search.evaluate(el => el === document.activeElement), 'first click focuses search');
       await page.keyboard.press('Control+a');
-      await page.keyboard.insertText(text);
-      await page.locator('[data-display-panel="resources"] .resource-row').filter({hasText:'minecraft:diamond_sword'}).waitFor({timeout:5000});
+      if (text === '钻石剑') await page.keyboard.insertText(text);
+      else await page.keyboard.type(text);
+      await page.locator('[data-display-panel="resources"] .resource-row').filter({ hasText: 'minecraft:diamond_sword' }).waitFor({ timeout: 5000 });
       assert.equal(await search.inputValue(), text);
       assert.ok(await search.evaluate(el => el === document.activeElement), 'loading results retains focus');
       await tab('场景');
@@ -214,6 +216,21 @@ async function run() {
     await save('sword-ring-below', await canvas.screenshot());
     await page.getByText('Sword0', { exact: true }).first().click();
     await save('sword-selection', await canvas.screenshot());
+    const scale = page.locator('[data-field="scale"] input').nth(1);
+    for (const number of ['1.25', '1.5']) {
+      await scale.click();
+      assert.ok(await scale.evaluate(el => el === document.activeElement));
+      await page.keyboard.press('Control+a');
+      await page.keyboard.type(number);
+      await page.keyboard.press('Tab');
+      assert.equal(await scale.inputValue(), number);
+      await tab('资源');
+      await search.click();
+      await page.keyboard.press('Control+a');
+      await page.keyboard.type('stone');
+      assert.equal(await search.inputValue(), 'stone');
+      await tab('场景');
+    }
 
     await open('Surfaces');
     await waitForSword(canvas);
