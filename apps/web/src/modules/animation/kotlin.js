@@ -1,5 +1,6 @@
 import { compileScore, fields, sourceLife, syncsVariable, valueTypes } from './score.js';
 import { withBranches } from './branches.js';
+import { emitsDisplays, exportMotion } from './kotlin-motion.ts';
 import { formatGeneratorKotlinLiteral, parseGeneratorVectorLiteral } from '../generator/bindings.js';
 import { activeKeys, channels, controlValues, defaultHandles, independent, initialFor, segments, spatial, spatialControls, vectorTypes } from './keyframes.js';
 
@@ -12,7 +13,7 @@ const kotlinPackage = pkg => pkg.split('.').map(kotlinName).join('.');
 const d = n => /^-?\d+$/.test(String(n)) ? `${n}.0` : String(n);
 export function animationKotlin(project, sources, target) {
   project=withBranches(project);
-  const { entries, errors, starts, finishes, limits } = compileScore(project, sources);
+  const { entries, errors, starts, finishes, limits, lineage } = compileScore(project, sources);
   if (errors.length) throw new Error(errors.join('\n'));
   const yarn = project.mapping === 'yarn', vec = yarn ? 'Vec3d' : 'Vec3';
   const server = project.playSide !== 'client';
@@ -45,9 +46,10 @@ export function animationKotlin(project, sources, target) {
   const declarations = [], actions = new Map();
   // Keep generated types and DSL imports unambiguous, even when added later.
   const occupied = new Set([name, world, vec, ...valueTypes, ...parameterNames, 'Array', 'Animate', 'AnimateManager',
-    'ParticleEmittersManager', 'ParticleCompositionManager', 'CParticleEmitterSpace', 'action', 'case', 'branch']);
+    'ParticleEmittersManager', 'ParticleCompositionManager', 'DisplayEntityManager', 'CParticleEmitterSpace', 'action', 'case', 'branch']);
   const assetTypes = new Map();
-  const allPaths=[...new Set(entries.map(e=>e.path).filter(Boolean))];
+  const motion = exportMotion(entries, lineage, server, vec, coords);
+  const allPaths=[...new Set(entries.map((e,i)=>!motion[i] && e.path).filter(Boolean))];
   const paths = allPaths.map((p, i) => {
     const controls = p.anchors.slice(1).map((b,j) => {
       const a = p.anchors[j];
@@ -116,6 +118,7 @@ export function animationKotlin(project, sources, target) {
   entries.forEach((e,i) => {
     if(e.life===0)return;
     const c = e.clip, gen = e.asset.type === 'generator', source = e.source;
+    const display = e.asset.type === 'display', track = motion[i];
     const className = gen ? source.kotlin?.className : source.projectName;
     const packageName = gen ? source.kotlin?.packageName : source.packageName;
     if (!className || !identifier.test(className) || !packageName?.split('.').every(n => identifier.test(n))) throw new Error(`${e.asset.name}：请先设置源项目的 Kotlin 类名和包名`);
@@ -129,37 +132,47 @@ export function animationKotlin(project, sources, target) {
       }
     }
     const cls = assetTypes.get(qualified);
-    imports.add(gen ? 'cn.coostack.cooparticlesapi.network.particle.emitters.ParticleEmittersManager' :
+    imports.add(display ? 'cn.coostack.cooparticlesapi.display.DisplayEntityManager' :
+      gen ? 'cn.coostack.cooparticlesapi.network.particle.emitters.ParticleEmittersManager' :
       'cn.coostack.cooparticlesapi.network.particle.composition.manager.ParticleCompositionManager');
     declarations.push(`        var clip${i}: ${cls}? = null`);
-    const p = allPaths.indexOf(e.path);
+    const p = track ? -1 : allPaths.indexOf(e.path);
+    const emission = emitsDisplays(e);
     const endUpdates = Math.max(c.pathEnd,...c.writes.map(w => w.mode === 'drive' ? w.until ??
       Math.max(w.tick, ...project.variables.filter(v=>v.id===w.driver).flatMap(activeKeys).map(k => k.tick - e.start)) : w.tick || 0));
-    const stopping=Number.isFinite(e.stop) && (c.autoStop || c.lifetime != null || e.cut);
+    const stopping=Number.isFinite(e.stop) && (c.autoStop || c.lifetime != null || e.cut || !!track || emission);
     const continuous=!Number.isFinite(e.stop) && c.writes.some(w=>w.mode==='drive' && w.until==null);
     const duration=Number.isFinite(e.stop)?e.life:continuous?'Int.MAX_VALUE':Math.max(1,endUpdates+1);
     const program=[],cleanup=[];
+    const stop = `clip${i}?.${display ? 'remove()' : gen ? 'stop()' : 'status?.disable()'}`;
     if(stopping) {
       if(!gen && e.release && !Number(source.disabledInterval))cleanup.push(`clip${i}?.setDisabledInterval(${e.release})`);
-      cleanup.push(`clip${i}?.${gen?'stop()':'status?.disable()'}`);
+      cleanup.push(stop);
+      if (emission && !server) cleanup.push(`if (tickCount <= ${e.life}) clip${i}?.cancelEmittedDisplays()`);
+      if (track || emission) cleanup.push(`clip${i} = null`);
     }
-    const pos = (server ? coords(c.position) : `origin.add(${coords(c.position)})`) + (p < 0 ? '' : `.add(sample(path${p}, (age - ${c.pathStart}).toDouble() / ${d(c.pathEnd-c.pathStart)}))`);
+    const base = track ? 'location' : coords(c.position);
+    const pos = (server ? base : `origin.add(${base})`) + (p < 0 ? '' : `.add(sample(path${p}, (age - ${c.pathStart}).toDouble() / ${d(c.pathEnd-c.pathStart)}))`);
     const offset=e.start-starts.get(c.branch);
     if(offset)program.push(`waitTicks(${offset})`);
     // 停止在半开区间的右端执行，而不是最后一个活跃 tick。
     program.push(`then(action(durationTicks = ${stopping?duration+1:duration}${cleanup.length?`, onDone = { ${cleanup.join('; ')} }`:''}) {`,
       '    val age = tickCount');
     if(stopping)program.push(`    if (age == ${e.life}) return@action`);
+    if (track) program.push(`    val location = ${track.position}`,
+      `    if (location == null) { ${stop}; clip${i} = null; return@action }`, `    val starting = clip${i} == null`);
+    const starting = track ? 'starting' : 'age == 0';
     program.push(`    val pos = ${pos}`,`    val effect = clip${i} ?: ${cls}(pos, world).also { clip${i} = it }`);
     if (continuous)program.push('    if (effect.canceled) { cancel(); return@action }');
-    if (p >= 0) program.push('    effect.teleportTo(pos)');
-    if (p >= 0 && gen && source.sharedGpuSpace?.enabled) {
+    if (display) program.push('    effect.pos = pos', `    effect.setFrame(${track.frame})`);
+    else if (p >= 0 || track) program.push('    effect.teleportTo(pos)');
+    if ((p >= 0 || track || c.followParticles) && gen && source.sharedGpuSpace?.enabled) {
       imports.add('cn.coostack.cooparticlesapi.network.particle.emitters.CParticleEmitterSpace');
-      program.push('    if (age == 0) effect.space = CParticleEmitterSpace.WORLD');
+      program.push(`    if (${starting}) effect.space = CParticleEmitterSpace.${c.followParticles ? 'LOCAL' : 'WORLD'}`);
     }
-    if (gen && stopping) program.push(`    if (age == 0) effect.maxTick = ${e.life}`);
+    if (gen && stopping) program.push(`    if (${starting}) effect.maxTick = ${e.life}${track ? ' - age' : ''}`);
     if (gen && sourceLife(e.asset, source) === 1 && e.life > 1 && source.rootLifecycle?.mode !== 'interval_n_tick')
-      program.push(`    if (age == 0) effect.delay = ${e.life}`);
+      program.push(`    if (${starting}) effect.delay = ${e.life}`);
     for (const w of c.writes) {
       const field=fields(e.asset,source).find(f => f.name === w.target);
       const when = w.mode === 'drive' ? `age >= ${w.tick}${w.until != null ? ` && age <= ${w.until}` : ''}` : `age == ${w.mode === 'initial' ? 0 : w.tick}`;
@@ -169,13 +182,15 @@ export function animationKotlin(project, sources, target) {
           `        if (${member} != value) { ${member} = value; effect.markDirty() }`, '    }');
       }else program.push(`    if (${when}) ${member} = ${driver(w)}`);
     }
-    const spawn = gen ? `ParticleEmittersManager.${server?'spawnEmitters':'addEmitters'}` : `ParticleCompositionManager.${server?'spawn':'addClient'}`;
-    program.push(`    if (age == 0) ${spawn}(effect)`, '})');
+    const spawn = gen ? `ParticleEmittersManager.${server?'spawnEmitters':'addEmitters'}` :
+      `${display ? 'DisplayEntityManager' : 'ParticleCompositionManager'}.${server?'spawn':'addClient'}`;
+    program.push(`    if (${starting}) ${spawn}(effect)`, '})');
     imports.add('cn.coostack.cooparticlesapi.animation.action');
     actions.set(c.id,program);
   });
   entries.forEach((e,i)=>{
-    if(e.clip.publicState)declarations.push(`        fun active${i}(tick: Int) = ${e.life===0?'false':`tick > ${e.start}${Number.isFinite(e.stop)?` && tick < ${e.stop}`:''} && clip${i}?.canceled == false`}`);
+    const valid = e.asset.type === 'display' ? 'isValid() == true' : 'canceled == false';
+    if(e.clip.publicState)declarations.push(`        fun active${i}(tick: Int) = ${e.life===0?'false':`tick > ${e.start}${Number.isFinite(e.stop)?` && tick < ${e.stop}`:''} && clip${i}?.${valid}`}`);
   });
   const indent=lines=>lines.map(line=>'    '+line);
   function sequence(b,parentStart){
@@ -207,7 +222,7 @@ export function animationKotlin(project, sources, target) {
     `        fun axis(a: Double, b: Double, c: Double, d: Double) = s*s*s*a + 3*s*s*t*b + 3*s*t*t*c + t*t*t*d`,
     `        return ${vec}(${['x','y','z'].map(k => `axis(${[0,1,2,3].map(j=>`p[${j}].${k}`).join(', ')})`).join(', ')})`, '    }',''] : [];
   return [...(pkg ? [`package ${kotlinPackage(pkg)}`, ''] : []), ...[...imports].sort().map(s=>`import ${s}`),
-    '',`object ${kotlinName(name)} {`, ...sample,
+    '',`object ${kotlinName(name)} {`, ...sample, ...motion.flatMap(track => track?.lines ?? []),
     ...(usesBezier?['    private fun ease(x: Double, x1: Double, y1: Double, x2: Double, y2: Double, a: Double, b: Double): Double {',
       '        if (x <= 0.0) return a; if (x >= 1.0) return b',
       '        fun cubic(t: Double, p: Double, q: Double, l: Double = 0.0, r: Double = 1.0) = (1-t)*(1-t)*(1-t)*l + 3*(1-t)*(1-t)*t*p + 3*(1-t)*t*t*q + t*t*t*r',

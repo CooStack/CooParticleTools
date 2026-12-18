@@ -1,0 +1,169 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { animationKotlin } from '../src/modules/animation/kotlin.js';
+import { newClip, vector } from '../src/modules/animation/score.js';
+import { createProjectPayload } from '../src/modules/projects/project-types.js';
+import { createAction, createDisplayProject, createNode } from '../src/modules/display/scene.ts';
+import { generateDisplayKotlin } from '../src/modules/display/kotlin.ts';
+import { generateEmitterKotlin } from '../src/modules/generator/codegen.js';
+
+function example() {
+  const project = createProjectPayload('animation', 'Show', { packageName: 'test.fx', mapping: 'mojmap' });
+  const asset = { id: 'asset', name: 'Prop', type: 'display' };
+  const source = createDisplayProject('Prop', 'test.fx', 'mojmap');
+  const item = createNode('item');
+  const tip = createNode('anchor', 'Tip', item.id);
+  tip.position = vector(0, 1, 0);
+  const action = createAction('move', 2);
+  action.loop = true;
+  action.tracks.push({ nodeId: item.id, property: 'position', keys: [
+    { tick: 0, value: vector(), interpolation: 'hold' },
+    { tick: 2, value: vector(2, 0, 0), interpolation: 'linear' }
+  ] });
+  source.nodes.push(item, tip);
+  source.actions.push(action);
+  const parent = { ...newClip(asset), id: 'root', name: '主体', start: 1, end: 5,
+    publicState: true, position: vector(3, 0, 0), actionId: action.id };
+  const follower = { ...newClip(asset), id: 'child', name: '跟随', start: 0, end: 6,
+    bindings: [{ tick: 0, target: parent.id, nodeId: tip.id }] };
+  project.assets.push(asset);
+  project.clips.push(follower, parent);
+  const sources = new Map([[asset.id, source]]);
+  return { project, source, item, follower, parent, code: () => animationKotlin(project, sources) };
+}
+
+test('先写跟随者也能同 tick 追踪循环动作挂点，目标结束后位置保持', () => {
+  const { code, project } = example();
+  const server = code();
+  assert.match(server, /DisplayEntityManager.spawn\(effect\)/);
+  assert.match(server, /clip1\?\.isValid\(\) == true/);
+  assert.doesNotMatch(server, /ParticleCompositionManager|ClientLevel/);
+  const positions = server.match(/positions0Page0\(\) = arrayOf<Vec3\?>\(([\s\S]*?)\n    \)/)[1];
+  assert.deepEqual(positions.trim().split(/,\s*\n\s*/).map(row => row.replace(/,$/, '')), [
+    'null', 'Vec3(3.0, 1.0, 0.0)', 'Vec3(4.0, 1.0, 0.0)', 'Vec3(3.0, 1.0, 0.0)',
+    'Vec3(4.0, 1.0, 0.0)', 'Vec3(4.0, 1.0, 0.0)'
+  ]);
+  project.playSide = 'client';
+  assert.match(code(), /origin.add\(location\)[\s\S]*DisplayEntityManager.addClient\(effect\)/);
+});
+
+test('局部覆盖和中途脱离只写入当前实例的展示帧', () => {
+  const { code, item, follower, source } = example();
+  follower.members = { [item.id]: { bindings: [{ tick: 1, target: '', keepWorld: true }],
+    overrides: [{tick: 2, until: 2, values: {resource:'minecraft:stick'}}] } };
+  const original = structuredClone(source);
+  const data = code().match(/frames0Page0\(\) = arrayOf<String>\(([\s\S]*?)\n    \)/)[1];
+  const frames = [...data.matchAll(/"([\w+/=]+)"/g)].map(([,value]) => JSON.parse(Buffer.from(value,'base64'))[0]);
+  assert.deepEqual(frames.map(frame => frame[2][12]), [0, -1, 0, -1, -1]);
+  assert.deepEqual(frames.map(frame => frame[6]), [item.resource, 'minecraft:stick', item.resource, item.resource, item.resource]);
+  assert.deepEqual(source, original);
+});
+
+test('错误指出不可导出的实例与组合', () => {
+  const { code, project, parent, follower } = example();
+  project.mapping = 'yarn';
+  assert.throws(code, /跟随.*Mojmap/);
+  project.mapping = 'mojmap';
+  follower.autoStop = false;
+  assert.throws(code, /跟随.*结束时间/);
+  follower.autoStop = true;
+  follower.branch = 'main';
+  parent.branch = 'conditional';
+  project.variables.push({id:'gate',name:'available',type:'Boolean',value:true,external:true,keys:[]});
+  project.branches = [{id:'main',delay:0}, {id:'conditional',parent:'main',delay:0,condition:{source:'gate',equals:true}}];
+  assert.throws(code, /跟随.*主体.*条件/);
+});
+
+function addEmitter(project, source) {
+  const asset = { id: 'emitter', type: 'generator', name: 'Sparks' };
+  const emitter = createProjectPayload('generator', 'Sparks', { packageName: 'test.fx', mapping: 'mojmap' });
+  emitter.emitters[0].displayEmission = { enabled: true, asset: {project:source, className:'Prop', packageName:'test.fx'} };
+  project.assets.push(asset);
+  project.clips.push({...newClip(asset), end: 5, bindings: [{ tick: 0, target: 'root' }]});
+  const sources = new Map([['asset',source],[asset.id,emitter]]);
+  return {emitter, mixed: () => animationKotlin(project,sources)};
+}
+
+test('展示发射器仅客户端能在中断时回收已发射对象', () => {
+  const {project,source} = example();
+  const {mixed} = addEmitter(project,source);
+  assert.throws(mixed, /Sparks.*客户端/);
+  project.playSide='client';
+  assert.match(mixed(), /if \(tickCount <= 5\) clip2\?\.cancelEmittedDisplays\(\)/);
+});
+
+test('1.21.1 Mojmap 编译真实展示素材、客户端动画和服务端动画', async t => {
+  if (!process.env.COO_DISPLAY_CP_FILE) return t.skip('需要 COO_DISPLAY_CP_FILE 指向 Kotlin 编译器及 1.21.1 依赖类路径');
+  const cp = (await readFile(process.env.COO_DISPLAY_CP_FILE, 'utf8')).trim();
+  const dir = await mkdtemp(path.join(tmpdir(), 'display-animate-'));
+  const { code, project, source } = example();
+  await writeFile(path.join(dir,'Prop.kt'), generateDisplayKotlin(source));
+  await writeFile(path.join(dir,'Show.kt'), code());
+  project.playSide = 'client';
+  project.projectName = 'ShowClient';
+  const {emitter,mixed} = addEmitter(project,source);
+  await writeFile(path.join(dir,'Sparks.kt'), generateEmitterKotlin(emitter));
+  await writeFile(path.join(dir,'ShowClient.kt'), mixed());
+  execFileSync('java', ['-cp', cp, 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler', '-jvm-target', '21', '-no-stdlib',
+    '-no-reflect', '-cp', cp, '-d', 'out', 'Prop.kt', 'Show.kt', 'Sparks.kt', 'ShowClient.kt'], {cwd: dir, stdio:'inherit'});
+});
+
+test('真实 AnimateManager 驱动客户端，提前取消与正常结束都只回收自己的实例', async t => {
+  const api=process.env.COO_ANIMATE_JAR;
+  if (!api) return t.skip('需要 COO_ANIMATE_JAR 指向 1.21.1 cplib');
+  const lib = path.join(process.env.GRADLE_HOME, 'lib');
+  const stdlib = path.join(lib, (await readdir(lib)).find(s => /^kotlin-stdlib-\d.*\.jar$/.test(s)));
+  const dir = await mkdtemp(path.join(tmpdir(), 'display-animate-runtime-'));
+  const { code, project } = example();
+  project.playSide = 'client';
+  const files = {
+    'Show.kt': code(),
+    'Vec3.kt': 'package net.minecraft.world.phys\nclass Vec3(val x:Double,val y:Double,val z:Double){fun add(v:Vec3)=Vec3(x+v.x,y+v.y,z+v.z)}',
+    'World.kt': 'package net.minecraft.client.multiplayer\nclass ClientLevel',
+    'Manager.kt': `package cn.coostack.cooparticlesapi.display
+import test.fx.Prop
+object DisplayEntityManager {
+    val active = mutableSetOf<Prop>()
+    fun addClient(entity: Prop) { check(entity.ready); active.add(entity) }
+}`,
+    'Run.kt': `package test.fx
+import net.minecraft.world.phys.Vec3
+import net.minecraft.client.multiplayer.ClientLevel
+import cn.coostack.cooparticlesapi.animation.AnimateManager
+import cn.coostack.cooparticlesapi.display.DisplayEntityManager
+class Prop(var pos: Vec3, world: ClientLevel) {
+    var ready = false
+    fun setFrame(data: String) { ready = data.isNotEmpty() }
+    fun remove() { check(DisplayEntityManager.active.remove(this)) }
+    fun isValid() = this in DisplayEntityManager.active
+}
+fun main() {
+    val active = DisplayEntityManager.active
+    val world = ClientLevel()
+    val origin = Vec3(10.0, 0.0, 0.0)
+    val first = Show.play(world, origin)
+    Show.play(world, origin)
+    AnimateManager.tickClient()
+    check(active.isEmpty())
+    AnimateManager.tickClient()
+    check(active.size == 4)
+    first.cancel()
+    check(active.size == 2)
+    AnimateManager.tickClient()
+    check(active.single { it.pos.y == 1.0 }.pos.x == 14.0)
+    repeat(3) { AnimateManager.tickClient() }
+    check(active.size == 1)
+    AnimateManager.tickClient()
+    check(active.isEmpty())
+}`
+  };
+  for (const [name,text] of Object.entries(files)) await writeFile(path.join(dir,name), text);
+  const cp = [stdlib, api].join(path.delimiter);
+  execFileSync('java', ['-cp', path.join(lib, '*'), 'org.jetbrains.kotlin.cli.jvm.K2JVMCompiler', '-no-stdlib',
+    '-no-reflect','-cp',cp,'-d','out',...Object.keys(files)], {cwd:dir, stdio:'inherit'});
+  execFileSync('java', ['-cp', ['out',cp].join(path.delimiter),'test.fx.RunKt'], {cwd:dir, stdio:'inherit'});
+});
