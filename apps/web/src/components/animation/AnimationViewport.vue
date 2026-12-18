@@ -1,5 +1,8 @@
 <script setup>
-import { watch, onBeforeUnmount } from 'vue';
+import { computed, ref, watch, onBeforeUnmount } from 'vue';
+import { Raycaster, Vector2 } from 'three';
+import { createDisplayLayer } from '../../modules/display/layer';
+import { evaluateEmittedDisplay } from '../../modules/generator/display-preview';
 import PreviewCanvas from '../PreviewCanvas.vue';
 import SharedIcon from '../SharedIcon.vue';
 import { createPathViewport } from '../../modules/generator/path-viewport.js';
@@ -8,8 +11,30 @@ import { createTransformGizmo } from '../../modules/pointsbuilder/editor/transfo
 import { Box3,Vector3,BufferGeometry,Float32BufferAttribute,Group,LineSegments,LineBasicMaterial,Points,PointsMaterial } from 'three';
 import { variableAt,vectorTrace } from '../../modules/animation/keyframes.js';
 import { parseGeneratorVectorLiteral } from '../../modules/generator/bindings.js';
-const props = defineProps({ points:Array, interpolationMs:Number, path:Object, origin:Object, selection:Object, cameraState:Object, vectorTrack:Object, pointTarget:Object, spatialGuide:Array, tick:Number });
-const emit = defineEmits(['selection','anchors','camera','move-point','select-control','select-keyframe']);
+const props = defineProps({ displays:Array, root:String, points:Array, interpolationMs:Number, path:Object, origin:Object, selection:Object, cameraState:Object, vectorTrack:Object, pointTarget:Object, spatialGuide:Array, tick:Number });
+const emit = defineEmits(['pick-display','move-member','selection','anchors','camera','move-point','select-control','select-keyframe']);
+const displayError=ref('');
+const particles=computed(()=>props.points.filter(p=>!p.displayEmission));
+let layer, press;
+function syncDisplays(){
+  if(!layer)return;
+  const nodes=[...(props.displays||[])];
+  for(const point of props.points)if(point.displayEmission){
+    for(const node of evaluateEmittedDisplay(point,ctx.camera.position))nodes.push({...node,clipId:point.clipId});
+  }
+  layer.sync(nodes,props.tick);
+}
+function pickDisplay(event){
+  if(!layer.group.children.length||gizmo.blocks(event)||!press||Math.hypot(event.clientX-press.x,event.clientY-press.y)>4)return;
+  const rect=ctx.canvas.getBoundingClientRect(),ray=new Raycaster();
+  ray.setFromCamera(new Vector2(2*(event.clientX-rect.left)/rect.width-1,1-2*(event.clientY-rect.top)/rect.height),ctx.camera);
+  let hit=ray.intersectObject(layer.group,true)[0]?.object;
+  if(!hit)return;
+  while(hit.parent!==layer.group)hit=hit.parent;
+  event.preventDefault();
+  emit('pick-display',{id:hit.userData.displayId,clipId:hit.userData.clipId,event});
+}
+watch(()=>[props.displays,props.points],syncDisplays);
 let ctx, overlay, gizmo;
 let trace, guide;
 let markers=[],markerKeys=[];
@@ -65,6 +90,7 @@ function pickPoint(event,rect){
   return hit;
 }
 function pointPointer(event){
+  if(event.type==='pointerdown')press={x:event.clientX,y:event.clientY};
   const control=gizmo?.control;
   if(control?.object){
     const step=event.ctrlKey?(event.shiftKey?snap.combinedSnapStep:snap.ctrlSnapStep):event.shiftKey?snap.shiftSnapStep:null;
@@ -127,6 +153,9 @@ function sync() {
 function camera() { if (ctx) emit('camera',{eye:ctx.camera.position.toArray(), target:ctx.controls.target.toArray()}); }
 function ready(context) {
   ctx = context;
+  layer=createDisplayLayer(props.root,ctx.scene,message=>displayError.value=message);
+  syncDisplays();
+  for(const name of ['click','dblclick','contextmenu'])ctx.canvas.addEventListener(name,pickDisplay);
   if (props.cameraState) {
     ctx.camera.position.fromArray(props.cameraState.eye); ctx.controls.target.fromArray(props.cameraState.target); ctx.controls.update();
   }
@@ -138,7 +167,9 @@ function ready(context) {
     onStart:()=>props.pointTarget,
     onEnd:target=>{
       const {x,y,z}=gizmo.pivot.position;
-      if(!gizmo.pivot.position.equals(target.point))emit('move-point',target,{x,y,z});
+      if(gizmo.pivot.position.equals(target.point))return;
+      if(target.member)emit('move-member',target.member,{x,y,z});
+      else emit('move-point',target,{x,y,z});
     }
   });
   gizmo.helper.name='animation-point-transform';
@@ -161,6 +192,8 @@ watch(()=>props.tick,syncCursor);
 watch(()=>props.pointTarget,syncPoint);
 watch(()=>props.spatialGuide,syncGuide);
 onBeforeUnmount(()=>{ctx?.controls.removeEventListener('change',camera);overlay?.dispose();
+  layer?.dispose();
+  for(const name of ['click','dblclick','contextmenu'])ctx?.canvas.removeEventListener(name,pickDisplay);
   window.removeEventListener('keydown',cancelPoint,true);
   if(gizmo){
     ctx.canvas.removeEventListener('lostpointercapture',gizmo.cancel);
@@ -174,7 +207,11 @@ onBeforeUnmount(()=>{ctx?.controls.removeEventListener('change',camera);overlay?
 });
 </script>
 <template>
-  <PreviewCanvas bare :points="points" :interpolation-ms="interpolationMs" @ready="ready" />
+  <PreviewCanvas bare :points="particles" :interpolation-ms="interpolationMs" @ready="ready" />
+  <output v-if="displayError" class="display-error" role="alert">{{ displayError }}</output>
   <button v-if="vectorTrack" class="focus-trace" title="聚焦变量轨迹" @click="focusTrace"><SharedIcon name="maximize"/></button>
 </template>
-<style scoped>.focus-trace{position:absolute;top:6px;right:6px}</style>
+<style scoped>
+.focus-trace{position:absolute;top:6px;right:6px}
+.display-error{position:absolute;bottom:40px;left:8px;right:8px;max-height:20%;overflow:auto;overflow-wrap:anywhere;background:var(--panel);padding:var(--space-1);border-radius:var(--radius3)}
+</style>

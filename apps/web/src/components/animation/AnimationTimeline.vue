@@ -10,8 +10,8 @@ import AnimationBranchClip from './AnimationBranchClip.vue';
 import { acceptAsset, assetDragType, snapSide } from '../../modules/animation/drop.js';
 import { defaultClipDuration } from '../../modules/animation/score.js';
 import { snapTick } from '../../modules/animation/clip-edits.js';
-const props = defineProps({ entries:Array, branches:Array, starts:Map, finishes:Map, naturalEnds:Map, limits:Map, activeBranch:String, variables:Array, selectedKeys:Array, selectedVariableId:String, tick:Number, end:Number, selected:String, selectedClips:Array, canPaste:Boolean, branchDropBase:Function });
-const emit = defineEmits(['edit-time','seek','select','select-clips','trim','toggle-play','shuttle','history','select-branch','place-clips','clip-command','reparent','add-key','select-key','select-variable','shift-keys','remove-keys','pick-keys','interpolate','trim-branch','asset-drop','new-branch','delete-branch','color','trim-path','instance-action']);
+const props = defineProps({ memberTracks:Array, entries:Array, branches:Array, starts:Map, finishes:Map, naturalEnds:Map, limits:Map, activeBranch:String, variables:Array, selectedKeys:Array, selectedVariableId:String, tick:Number, end:Number, selected:String, selectedClips:Array, canPaste:Boolean, branchDropBase:Function });
+const emit = defineEmits(['enter-members','edit-time','seek','select','select-clips','trim','toggle-play','shuttle','history','select-branch','place-clips','clip-command','reparent','add-key','select-key','select-variable','shift-keys','remove-keys','pick-keys','interpolate','trim-branch','asset-drop','new-branch','delete-branch','color','trim-path','instance-action']);
 const menu=ref(null),marquee=ref(null),clipDrop=ref(null);
 const snapping=ref(true);
 function toggleSnap(){
@@ -530,7 +530,7 @@ function finish(e) {
             <div v-if="item.body" class="branch-region" :class="{'drop-target':clipDrop?.owner===item.branch.id||hint?.branch===item.branch.id}" :data-branch="item.branch.id" :style="{...box(item),height:`${item.height*branchRowHeight-3}px`}" @pointerdown="beginLane($event,item.branch.id)"></div>
             <AnimationBranchClip :style="box(item)" :branch="item.branch" :closed="!item.body" :duration="finishes.get(item.branch.id)-item.start" :class="{active:activeBranch===item.branch.id,'drag-origin':clipDrop?.branch===item.branch.id,'drop-target':clipDrop?.owner===item.branch.id||hint?.branch===item.branch.id&&!hint.clip}" @move="shiftBranch($event,item.branch)" @fold="fold(item.branch.id)" @trim="resizeBranch($event,item.branch)"/>
           </template>
-          <div v-else class="bar" :data-clip="item.e.clip.id" :data-branch="item.owner" :data-snap="hint?.clip===item.e.clip.id?hint.mode:null" :title="`${item.e.clip.name} · 全局 ${item.start} : ${item.e.end}`"
+          <div v-else class="bar" @dblclick.stop="item.e.asset?.type==='display' && $emit('enter-members',[])" :data-clip="item.e.clip.id" :data-branch="item.owner" :data-snap="hint?.clip===item.e.clip.id?hint.mode:null" :title="`${item.e.clip.name} · 全局 ${item.start} : ${item.e.end}`"
             :class="{composition:item.e.asset?.type==='composition',selected:selectedClips.includes(item.e.clip.id),'drag-origin':!clipDrop?.copy&&clipDrop?.ids?.includes(item.e.clip.id),'has-local-path':item.e.clip.localPath}" :style="box(item)" @pointerdown.stop="begin($event,item.e,'move')">
             <i title="调整出场" @pointerdown.stop="begin($event,item.e,'start')"></i><span>{{ item.e.clip.name }} · {{ item.start-item.origin }} : {{ item.e.end-item.origin }}</span>
             <i title="调整结束" @pointerdown.stop="begin($event,item.e,'end')"></i>
@@ -546,6 +546,12 @@ function finish(e) {
         <div v-if="hint" class="clip-ghost asset-ghost" :data-drop-tick="hint.tick" :style="{left:`${hint.tick*scale}px`,top:`${hint.top}px`,width:`${defaultClipDuration*scale}px`}">{{ hintLabels[hint.mode] }}</div>
         <div v-if="(hint?.tick??clipDrop?.guide)!=null" class="drop-guide" :style="{left:`${(hint?.guide??hint?.tick??clipDrop.guide)*scale}px`}"></div>
       </div>
+      <template v-for="track in memberTracks" :key="track.id">
+        <button class="track-name" :aria-pressed="track.active" :title="track.name" @click="$emit('enter-members',[track.id])">{{ track.name }}</button>
+        <div class="lane" :data-member-lane="track.id" @pointerdown.self="begin($event,null,'seek')">
+          <button v-for="t in track.times" :key="t" :title="`${track.name} · ${t} t`" :style="{position:'absolute',left:`${t*scale}px`,transform:'translateX(-50%)'}" @click="emit('seek',t);$emit('enter-members',[track.id])">◆</button>
+        </div>
+      </template>
       <template v-for="v in variables" :key="v.id"><template v-for="axis in lanesFor(v)" :key="axis">
         <div class="track-name branch-name variable-name" :data-height-track="variableTrack(v,axis)" title="Ctrl + 左键：恢复此轨道高度" @click.ctrl.left.exact="trackHeights.delete(variableTrack(v,axis))" @contextmenu.prevent.stop="keyMenu($event,v,axis,null,tick)"><button type="button" class="variable-label" :title="v.name" :aria-pressed="selectedVariableId===v.id" @click.exact="emit('select-variable',v)">{{ v.name }}{{ axis?' · '+axis.toUpperCase():'' }}</button><button :title="`在播放头添加关键帧：${v.name}${axis.toUpperCase()}`" @click.stop="emit('add-key',v,tick,axis)"><SharedIcon name="plus"/></button></div>
         <div class="lane variable-lane" :data-height-track="variableTrack(v,axis)" :style="{height:`${trackHeight(variableTrack(v,axis))}px`}"><AnimationKeyLane :variable="v" :axis="axis" :end="horizon" :selected="selectedKeys" @marquee="startMarquee($event,v)" @menu="(e,k,t)=>keyMenu(e,v,axis,k,t)"

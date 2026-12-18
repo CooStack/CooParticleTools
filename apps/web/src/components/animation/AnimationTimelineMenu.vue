@@ -37,9 +37,12 @@ onMounted(place);
 </script>
 <template>
   <div class="menu-shield" @pointerdown.self.prevent="emit('close')" @contextmenu.self.prevent="emit('close')">
-    <div ref="panel" role="menu" :aria-label="menu.asset?'素材操作':menu.clip?'实例操作':menu.keyMenu?'关键帧操作':'分支操作'" class="timeline-menu" :style="position" @keydown.stop="key" @contextmenu.prevent
+    <div ref="panel" role="menu" :aria-label="menu.member?'成员操作':menu.asset?'素材操作':menu.clip?'实例操作':menu.keyMenu?'关键帧操作':'分支操作'" class="timeline-menu" :style="position" @keydown.stop="key" @contextmenu.prevent
       @pointerover="($event.target.closest('button')&&!$event.target.closest('[data-colors]'))&&sub(false)">
-      <template v-if="menu.asset">
+      <template v-if="menu.member">
+        <button role="menuitem" :disabled="menu.disabled" @click="emit('action','detach')">从此时脱离</button>
+      </template>
+      <template v-else-if="menu.asset">
         <button role="menuitem" @click="emit('action','delete')"><SharedIcon name="trash"/>删除素材引用</button>
       </template>
       <template v-else-if="menu.clip">

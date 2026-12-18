@@ -1,7 +1,7 @@
 <script setup>
 import { computed, nextTick, ref, shallowRef, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
-import { createProjectPayload, parseProjectText } from '../../modules/projects/project-types.js';
+import { createProjectPayload, parseProjectText, PARTICLE_PROJECT_EXTENSIONS } from '../../modules/projects/project-types.js';
 import { getProjectRepository } from '../../services/repositories/project-repository.js';
 import { consumePendingProject, getElectronShell, openProjectResult, stashPendingProject, workspaceProjectFromRoute } from '../../services/shell/electron-shell.js';
 import { assetCatalog, readAsset, resolveAssets, removeAssetReferences } from '../../modules/animation/assets.js';
@@ -18,6 +18,7 @@ import CustomSelect from '../CustomSelect.vue';
 import CollapsibleCard from '../CollapsibleCard.vue';
 import SharedIcon from '../SharedIcon.vue';
 import AnimationViewport from './AnimationViewport.vue';
+import AnimationSpace from './AnimationSpace.vue';
 import AnimationTimeline from './AnimationTimeline.vue';
 import AnimationTimelineMenu from './AnimationTimelineMenu.vue';
 import AnimationBindings from './AnimationBindings.vue';
@@ -112,6 +113,46 @@ const node=computed(()=>path.value?.anchors[selection.value?.index??0]);
 const sourceFields=computed(()=>clip.value ? fields(project.value.assets.find(a=>a.id===clip.value.asset), sources.value.get(clip.value.asset)):[]);
 const score=computed(()=>project.value ? compileScore(project.value,sources.value):{errors:[],entries:[]});
 const selectedEntry=computed(()=>score.value.entries.find(e=>e.clip.id===selected.value));
+const inside=ref(false), members=ref([]), space=ref(null);
+const displayTarget=computed(()=>{
+  if(!inside.value || members.value.length!==1 || renderedTick.value!==tick.value || playing.value)return null;
+  const n=live.value?.nodes?.find(n=>n.id===members.value[0]);
+  return n && {member:n.id,point:n.worldPosition};
+});
+function leaveMembers(){
+  if(members.value.length===1 && space.value?.parents.length)members.value=[space.value.parents.at(-1).id];
+  else if(members.value.length)members.value=[];
+  else inside.value=false;
+}
+watch(selected,()=>{inside.value=false;members.value=[];},{flush:'sync'});
+function enterMembers(ids){
+  if(selectedEntry.value?.asset?.type!=='display'||!selectedEntry.value.source)return;
+  stop();pickKeys([]);inside.value=true;members.value=ids;
+  workspace?.api.getPanel('properties')?.api.setActive();
+}
+function pickDisplay({clipId,id,event}){
+  if(!clipId)return;
+  if(selected.value!==clipId)selectClip(clipId);
+  workspace?.api.getPanel('properties')?.api.setActive();
+  if(event.type==='dblclick'||event.type==='contextmenu'||inside.value){
+    const ids=new Set(members.value);
+    if(event.type==='click'&&event.shiftKey){
+      if(ids.has(id))ids.delete(id);else ids.add(id);
+      enterMembers([...ids]);
+    }else if(event.type!=='contextmenu'||!ids.has(id))enterMembers([id]);
+    if(event.type==='contextmenu')nextTick(()=>space.value?.context(event));
+  }
+}
+const memberTracks=computed(()=>{
+  if(!clip.value)return [];
+  const edited=clip.value.members||{};
+  const ids=new Set([...members.value,...Object.keys(edited)]);
+  return Array.from(ids,id=>{
+    const m=edited[id];
+    const times=new Set([...(m?.keys||[]),...(m?.bindings||[]),...(m?.overrides||[])].map(k=>k.tick+selectedEntry.value.start));
+    return {id,name:space.value?.names.get(id)||id,times:[...times],active:members.value.includes(id)};
+  });
+});
 const end=computed(()=>Math.max(1,project.value?.previewEnd || 100,...score.value.entries.map(e=>Number.isFinite(e.end)?e.end:0),
   ...score.value.entries.map(e=>e.release && Number.isFinite(e.stop)?e.stop+e.release:0),
   ...Array.from(score.value.finishes?.values()||[],t=>Number.isFinite(t)?t:0),
@@ -515,7 +556,7 @@ async function createAsset() {
   if(!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name))throw new Error('素材名称必须是 Kotlin 标识符。');
   const owner=catalog.value.find(f=>f.filePath===filePath);
   const packageName=owner?.packageName||project.value.packageName||'cn.coostack.effects';
-  const payload=createProjectPayload(type,name,{packageName,mapping:project.value.mapping});
+  const payload=createProjectPayload(type,name,{packageName,mapping:type==='display'?'mojmap':project.value.mapping});
   let key;
   if(root) {
     if(!owner)throw new Error('当前动画不在绑定工作区内。');
@@ -526,7 +567,7 @@ async function createAsset() {
   } else {
     let file='';
     if(shell) {
-      const r=await shell.saveProjectFile({forceDialog:true,defaultPath:`${name}.${type==='generator'?'cpe':'cpc'}`,text:JSON.stringify(payload,null,2)});
+      const r=await shell.saveProjectFile({forceDialog:true,defaultPath:name+PARTICLE_PROJECT_EXTENSIONS[type],text:JSON.stringify(payload,null,2)});
       if(r.canceled)return;if(!r.ok)throw new Error(r.message); file=r.filePath;
     }
     key=(await repo.save({tool:type,name,payload,filePath:file})).id;
@@ -645,7 +686,9 @@ function editorKey(e){
   if(!host.value?.contains(element)&&element!==document.body)return;
   if(element.closest?.('input,textarea,select,[contenteditable=true],[role=textbox],[role=dialog]'))return;
   const key=e.key.toLowerCase(),mod=e.ctrlKey||e.metaKey;
-  if(mod && (key==='z'||key==='y'))historyStep(key==='y'||e.shiftKey?1:-1);
+  if(key==='escape'&&inside.value)leaveMembers();
+  else if(key==='delete'&&inside.value)return;
+  else if(mod && (key==='z'||key==='y'))historyStep(key==='y'||e.shiftKey?1:-1);
   else if(!mod && !e.shiftKey && key==='delete' && !e.repeat && element.closest?.('[data-animation-panel="timeline"],[data-animation-panel="properties"],[data-animation-panel="instances"]')){
     if(selectedKeys.value.length)removeKeys();
     else if(clip.value)deleteClips(selectedClips.value);
@@ -710,7 +753,7 @@ onBeforeUnmount(()=>{observer?.disconnect();workspace?.destroy();alive=false;sto
         <aside data-animation-panel="assets" class="library" @dragover="acceptAsset" @drop="acceptAsset($event)&&importDrop($event.dataTransfer.getData(assetDragType))">
           <CollapsibleCard title="素材"><template #actions><button title="新建素材" @click="creating=!creating"><SharedIcon name="plus"/></button></template>
             <form v-if="creating" @submit.prevent="run(createAsset)">
-              <CustomSelect v-model="createType"><option value="generator">Emitter</option><option value="composition">Composition</option></CustomSelect>
+              <CustomSelect v-model="createType" aria-label="素材类型"><option value="generator">Emitter</option><option value="composition">Composition</option><option value="display">DisplayEntity</option></CustomSelect>
               <input class="input" aria-label="素材名称" placeholder="类名" v-model="createName" required><button :disabled="pending">创建素材</button>
             </form>
             <CustomSelect v-model="picker" aria-label="工作区素材"><option value="">选择素材</option><option v-for="f in choices" :key="f.key" :value="f.key">{{ f.name }} · {{ f.packageName||f.type }}</option></CustomSelect>
@@ -719,7 +762,7 @@ onBeforeUnmount(()=>{observer?.disconnect();workspace?.destroy();alive=false;sto
               <button :disabled="!invalidAssets.length||pending||resolving" @click="requestDeleteAssets(invalidAssets)"><SharedIcon name="trash"/>清除失效素材</button></div>
             <button v-for="a in project.assets" :key="a.id" class="item" draggable="true" @dragstart="$event.dataTransfer.effectAllowed='copy';$event.dataTransfer.setData(assetDragType,a.ref)" :aria-pressed="assetId===a.id" @click="assetId=a.id" @dblclick="run(()=>openAsset(a))"
               @contextmenu.prevent.stop="openAssetMenu($event,a)" @keydown.delete.exact.stop.prevent="$event.key==='Delete'&&!$event.repeat&&requestDeleteAssets([a])">
-              <SharedIcon :name="a.type==='generator'?'circle-dot':'panels-top-left'"/>{{ a.name }}<small>{{ sources.has(a.id)?(a.type==='generator'?'.cpe':'.cpc'):'失效' }}</small></button>
+              <SharedIcon :name="a.type==='generator'?'circle-dot':'panels-top-left'"/>{{ a.name }}<small>{{ sources.has(a.id)?PARTICLE_PROJECT_EXTENSIONS[a.type]:'失效' }}</small></button>
           </CollapsibleCard>
           <Teleport v-if="assetMenu" :to="assetMenu.button.ownerDocument.body">
             <AnimationTimelineMenu :menu="assetMenu" @action="requestDeleteAssets([assetMenu.asset])" @close="closeAssetMenu"/>
@@ -736,10 +779,16 @@ onBeforeUnmount(()=>{observer?.disconnect();workspace?.destroy();alive=false;sto
             <button class="item" v-for="p in project.paths" :key="p.id" :aria-pressed="pathId===p.id" @click="selected='';selectPath(p.id)"><SharedIcon name="waypoints"/>{{ p.name }}</button>
           </CollapsibleCard>
         </aside>
-        <section class="stage" data-animation-panel="preview" tabindex="0" aria-label="动画 3D 预览" @keydown="viewportKey" @pointerdown.capture="!$event.target.closest('button,input')&&$event.currentTarget.focus({preventScroll:true})"><AnimationViewport :points="frame.points" :interpolation-ms="smoothFrame?50:0" :path="vectorTrack?null:path" :vector-track="vectorTrack" :point-target="pointTarget" :spatial-guide="spatialGuide" :tick="tick" :origin="clip?.position||vector()" :selection="selection" :camera-state="camera" @camera="camera=$event" @selection="selection=$event" @anchors="path.anchors=$event" @move-point="movePoint" @select-control="pointPart=$event" @select-keyframe="selectViewportKey"/>
+        <section class="stage" data-animation-panel="preview" tabindex="0" aria-label="动画 3D 预览" @keydown="viewportKey" @pointerdown.capture="!$event.target.closest('button,input')&&$event.currentTarget.focus({preventScroll:true})">
+          <AnimationViewport :points="frame.points" :displays="frame.displays" :root="root" :interpolation-ms="smoothFrame?50:0" :path="vectorTrack||inside?null:path" :vector-track="vectorTrack" :point-target="pointTarget||displayTarget" :spatial-guide="spatialGuide" :tick="tick" :origin="clip?.position||vector()" :selection="selection" :camera-state="camera" @camera="camera=$event" @selection="selection=$event" @anchors="path.anchors=$event" @move-point="movePoint" @move-member="(id,p)=>space?.keyPosition(id,p)" @pick-display="pickDisplay" @select-control="pointPart=$event" @select-keyframe="selectViewportKey"/>
+          <nav v-if="inside && clip" class="actions member-path" aria-label="内部编辑层级">
+            <button @click="inside=false;members=[]">动画</button> › <button @click="members=[]">{{ clip.name }}</button>
+            <template v-for="parent in space?.parents" :key="parent.id">› <button @click="members=[parent.id]">{{ parent.name }}</button></template>
+            <span v-if="members.length">› {{ members.length===1 ? space?.names.get(members[0]) : `${members.length} 个成员` }}</span> · 仅当前实例
+          </nav>
           <output class="stage-readout" :data-rendered-tick="renderedTick" :aria-busy="renderedTick!==tick">{{ tick }} t · {{ frame.points.length }} 粒子<template v-if="vectorTrack"> · {{ vectorTrack.name }} · {{ variableAt(vectorTrack,tick) }}</template></output>
         </section>
-      <section data-animation-panel="timeline" class="timeline"><header class="actions">
+      <section data-animation-panel="timeline" class="timeline" @keydown.capture="inside && ['Delete','Backspace'].includes($event.key) && !$event.target.closest('input,textarea,[contenteditable=true]') && $event.stopPropagation()"><header class="actions">
         <button title="在播放头新增分支" @click="addBranch()"><SharedIcon name="plus"/>分支</button><button title="新增子分支" @click="addBranch(true)"><SharedIcon name="plus"/>子分支</button>
         <button title="重播" @click="play(true)"><SharedIcon name="rotate-cw"/></button>
         <button title="上一 tick" @click="stop();seek(tick-1)"><SharedIcon style="transform:scaleX(-1)" name="step-forward"/></button>
@@ -751,7 +800,7 @@ onBeforeUnmount(()=>{observer?.disconnect();workspace?.destroy();alive=false;sto
       </header><AnimationTimeline ref="timeline" :entries="score.entries" :branches="project.branches" :starts="score.starts" :finishes="score.finishes" :natural-ends="score.naturalEnds" :limits="score.limits" :active-branch="branchId" :variables="shownVariables" :selected-keys="selectedKeys" :selected-variable-id="selectedVariable?.id"
         :end="end" :tick="tick" :selected="selected" :selected-clips="selectedClips" :can-paste="!!clipboard" @select="selectClip" @select-clips="selectClips" @seek="stop();seek($event)" @toggle-play="play()" @shuttle="$event?play(false,$event):stop()" @history="historyStep" @edit-time="editingTime=$event"
         @asset-drop="importDrop" @trim-branch="(id,n)=>project.branches.find(b=>b.id===id).duration=n"
-        :branch-drop-base="branchDropBase"
+        :branch-drop-base="branchDropBase" :member-tracks="memberTracks" @enter-members="enterMembers"
         @reparent="reparent"
         @instance-action="instanceAction" @new-branch="insertBranch" @delete-branch="requestDeleteBranch" @color="(id,color)=>project.branches.find(b=>b.id===id).color=color"
         @trim-path="(id,a,b)=>{const c=project.clips.find(c=>c.id===id);c.pathStart=a;c.pathEnd=b}"
@@ -759,6 +808,8 @@ onBeforeUnmount(()=>{observer?.disconnect();workspace?.destroy();alive=false;sto
         @trim="(key,a,b)=>{const c=project.clips.find(c=>c.id===key);c.start=a;c.end=b}"/></section>
         <aside data-animation-panel="properties">
           <CollapsibleCard title="项目设置">
+            <label>映射<CustomSelect v-model="project.mapping"><option value="mojmap">Mojmap</option><option value="yarn">Yarn</option></CustomSelect></label>
+            <small v-if="project.mapping==='yarn' && project.assets.some(a=>a.type==='display')">展示素材导出需使用 Mojmap。</small>
             <label>播放端<CustomSelect :model-value="project.playSide||'server'" @update:model-value="project.playSide=$event">
               <option value="server">服务端</option><option value="client">客户端</option>
             </CustomSelect></label>
@@ -778,6 +829,8 @@ onBeforeUnmount(()=>{observer?.disconnect();workspace?.destroy();alive=false;sto
             <label>裁剪时长<NumericInput integer :min="0" :step="1" :model-value="branch.duration??''" placeholder="完整内容" @update:model-value="branch.duration=$event===''?null:Math.min(Number($event),score.naturalEnds.get(branch.id)-score.starts.get(branch.id))"/></label>
             <button v-if="branch.parent" @click="requestDeleteBranch(branch.id)"><SharedIcon name="trash"/>删除分支</button>
           </CollapsibleCard>
+          <AnimationSpace v-if="selectedEntry?.asset && selectedEntry.source" ref="space" :key="selected" :entry="selectedEntry" :entries="score.entries" :tick="tick" :nodes="live?.nodes" :inside="inside" :selected="members"
+            @enter="enterMembers" @leave="leaveMembers" @stop="stop" @seek="stop();seek($event)" @source="run(()=>openAsset(selectedEntry.asset))"/>
           <CollapsibleCard v-if="clip" title="实例属性">
             <template #actions><button title="删除实例" @click="deleteClip(clip.id)"><SharedIcon name="trash"/></button></template>
             <label>名称<input class="input" v-model="clip.name"></label>
@@ -794,7 +847,7 @@ onBeforeUnmount(()=>{observer?.disconnect();workspace?.destroy();alive=false;sto
             <label v-if="!clip.autoStop">实例寿命<NumericInput integer :step="1" :min="1" placeholder="沿用素材" :model-value="clip.lifetime??''" @update:model-value="clip.lifetime=$event===''?null:Number($event)"/></label>
             <label>位置<VectorInput inline :model-value="formatGeneratorVectorValue('Vec3',clip.position)" @update:model-value="clip.position=parseGeneratorVectorLiteral($event)"/></label>
             <label>路径<CustomSelect :model-value="clip.localPath?'@local':clip.path" @update:model-value="usePath"><option value="">无</option><option value="@local">临时路径（仅本实例）</option><option v-for="p in project.paths" :key="p.id" :value="p.id">公共 · {{ p.name }}</option></CustomSelect></label>
-            <template v-if="clip.path||clip.localPath">
+            <template v-if="clip.path||clip.localPath||clip.orbit">
               <label v-for="[key,label] in [['pathStart','路径起点 tick'],['pathEnd','路径终点 tick']]" :key="key">{{ label }}<NumericInput integer :step="1" :min="0" :model-value="clip[key]" @update:model-value="clip[key]=Number($event)"/></label>
               <button v-if="clip.path" @click="usePath('@local')"><SharedIcon name="copy"/>{{ clip.savedLocalPath?'恢复临时路径':'复制为临时路径' }}</button>
             </template>
@@ -816,7 +869,7 @@ onBeforeUnmount(()=>{observer?.disconnect();workspace?.destroy();alive=false;sto
         <aside data-animation-panel="state">
           <CollapsibleCard v-if="clip" title="实例状态"><output class="live-state">{{ !live?'未出场':live.active?'运行中':'已停止' }}</output>
             <template v-if="live"><output class="live-position">{{ ['x','y','z'].map(k=>live.position[k].toFixed(3)).join(', ') }}</output>
-              <output>{{ live.count }} 粒子</output><output v-for="(value,name) in live.variables" :key="name">{{ name }}: {{ value }}</output></template>
+              <output>{{ live.count }} {{ live.nodes?'节点':'粒子' }}</output><output v-for="(value,name) in live.variables" :key="name">{{ name }}: {{ value }}</output></template>
           </CollapsibleCard>
           <small v-else>未选择实例</small>
         </aside>
@@ -825,6 +878,7 @@ onBeforeUnmount(()=>{observer?.disconnect();workspace?.destroy();alive=false;sto
   </main>
 </template>
 <style>
+.animation-editor .member-path{position:absolute;top:6px;left:6px;max-width:calc(100% - 16px);border-radius:var(--radius3);padding:var(--space-1);background:var(--panel);overflow-wrap:anywhere}
 .animation-editor{isolation:isolate;display:flex;flex-direction:column;height:var(--app-vh,100dvh);min-height:0;overflow:hidden;background:var(--bg);color:var(--text);font-size:13px;container-type:inline-size}
 .animation-header,.animation-editor .actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.animation-header{min-height:42px;padding:4px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
 .animation-header>span,.animation-editor small,.timeline header>span{color:var(--muted)}.animation-header small{margin-left:auto}
