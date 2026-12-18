@@ -2315,11 +2315,11 @@ function sampleEmitterPoint(card, builderPoints) {
     return add(rotateFromYAxis(vec(Math.cos(angle) * r, 0, Math.sin(angle) * r), vectorFrom(arc.axis, vec(0, 1, 0))), offset);
   }
   if (type === 'spiral') {
-    const spiral = card.emitter?.spiral || {};
+    const spiral = card.emitter.spiral;
     const t = previewRandom();
-    const radius = mix(Number(spiral.startR || 0.5), Number(spiral.endR || 2.5), Math.pow(t, Number(spiral.rBias || 1)));
-    const height = Math.pow(t, Number(spiral.hBias || 1)) * Number(spiral.height || 2);
-    const angle = t * Number(spiral.rotateSpeed || 0.35) * Math.PI * 8;
+    const radius = mix(spiral.startR, spiral.endR, Math.pow(t, spiral.rBias));
+    const height = Math.pow(t, spiral.hBias) * spiral.height;
+    const angle = t * spiral.rotateSpeed * Math.PI * 8;
     return add(rotateFromYAxis(vec(Math.cos(angle) * radius, height, Math.sin(angle) * radius), vectorFrom(spiral.axis, vec(0, 1, 0))), offset);
   }
   const ring = card.emitter?.ring || {};

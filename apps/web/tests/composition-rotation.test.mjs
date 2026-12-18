@@ -969,7 +969,8 @@ test('automatic replay keeps cached and live rotation frames cycle-local', () =>
   assert.deepEqual(Array.from(secondCycle.positions), Array.from(firstCycle.positions));
 });
 
-test('automatic replay writes the cached manual card anchor into final geometry without flicker', () => {
+test('automatic replay writes the cached manual card anchor into final geometry without flicker', (t) => {
+  t.mock.method(performance, 'now', () => 20000);
   const app = createRebuiltPointsBuilderShapeHarness();
   const cycleCfg = { appear: 0, live: 100, fade: 0, play: 100, total: 100 };
   app.state.settings = { previewRenderCacheEnabled: true };
@@ -999,7 +1000,8 @@ test('automatic replay writes the cached manual card anchor into final geometry 
   }
 });
 
-test('NetherStarLaser keeps card 4 anchor radius and replays manual scale and rotation identically', () => {
+test('NetherStarLaser keeps card 4 anchor radius and replays manual scale and rotation identically', (t) => {
+  t.mock.method(performance, 'now', () => 20000);
   const app = createNetherStarLaserCardHarness();
   const cycleCfg = { appear: 16, live: 84, fade: 10, play: 100, total: 110 };
   app.state.settings = { previewRenderCacheEnabled: true };

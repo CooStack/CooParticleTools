@@ -7,6 +7,7 @@ import {
 } from "./storage-context.ts";
 
 window.__PB_STORAGE_PREFIX = "egpb_";
+window.__PB_EMITTER_SCOPE = new URLSearchParams(window.location.search).get("emitterDraftScope") || "generator";
 document.body.classList.add("emitter-no-kotlin");
 
 migratePointsBuilderSharedStorage({
@@ -30,6 +31,6 @@ initStandaloneOrEmbeddedReturn({
   hideKotlin: false,
   writeStorage(params, storage) {
     const emitterId = params.get("emitterId") || params.get("emit") || "";
-    setOptionalStorage(storage, "egpb_return_emitter_v1", emitterId);
+    return setOptionalStorage(storage, "egpb_return_emitter_v1", emitterId);
   },
 });

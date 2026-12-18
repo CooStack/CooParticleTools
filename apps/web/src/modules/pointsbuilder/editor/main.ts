@@ -9856,17 +9856,25 @@ function initPointsBuilderMain() {
     lastSavedStateJson = safeStringifyState(state);
     if (hadLegacyStatePresets && legacyPresetMigrationComplete) saveAutoState(state);
 
-    function scheduleAutoSave() {
+    async function persistDraft(force = false) {
         if (autoSaveTimer) clearTimeout(autoSaveTimer);
-        autoSaveTimer = setTimeout(() => {
-            autoSaveTimer = 0;
-            const json = safeStringifyState(state);
-            if (!json || json === lastSavedStateJson) return;
-            if (saveAutoState(state, json)) lastSavedStateJson = json;
-        }, 180);
+        autoSaveTimer = 0;
+        const json = safeStringifyState(state);
+        if (!json) return false;
+        if (!force && json === lastSavedStateJson) return true;
+        saveAutoState(state, json);
+        const saved = await flushAutoStateSave();
+        if (!saved || json !== safeStringifyState(state)) return false;
+        lastSavedStateJson = json;
+        return true;
     }
 
-    globalThis.__PB_flushAutoStateSave = flushAutoStateSave;
+    function scheduleAutoSave() {
+        if (autoSaveTimer) clearTimeout(autoSaveTimer);
+        autoSaveTimer = setTimeout(() => void persistDraft(), 180);
+    }
+
+    globalThis.__PB_flushAutoStateSave = () => persistDraft(true);
     globalThis.addEventListener?.("pb-auto-save-error", (event) => {
         const error = event?.detail?.error;
         showToast(`自动保存失败：${error?.message || "浏览器存储不可用"}`, "error");
@@ -20562,7 +20570,7 @@ function collectSyntheticVecTargetsForNode(node) {
         updateKotlinToggleText,
         safeStringifyState,
         getLastSavedStateJson: () => lastSavedStateJson,
-        saveAutoState,
+        saveAutoState: () => persistDraft(true),
         initThree,
         setupListDropZone,
         onCardsContextMenu,

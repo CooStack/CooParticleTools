@@ -80,7 +80,8 @@ test('particle updates never move the preview camera automatically', () => {
 
 test('face-camera billboard shader keeps separate X/Y scale attributes', () => {
   assert.match(previewSource, /attribute vec2 pointScale/);
-  assert.match(previewSource, /float spriteExtent = length\(pointScale\)/);
+  assert.match(previewSource, /vPointScale = pointScale - .*pointSizeDelta/);
+  assert.match(previewSource, /float spriteExtent = length\(vPointScale\);\s+gl_PointSize = clamp\(spriteExtent/);
   assert.match(previewSource, /localUv \*= spriteExtent \/ max\(vPointScale, vec2\(0\.0001\)\)/);
   assert.match(previewSource, /geometry\.setAttribute\('pointScale', scales\)/);
   assert.doesNotMatch(previewSource, /sizeArray\[index\] = resolvePointWorldSize/);

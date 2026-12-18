@@ -28,7 +28,8 @@
       aria-hidden="true"
       @pointerdown="startStepperScrub"
       @pointerup="finishScrub"
-      @pointercancel="finishScrub"
+      @pointercancel="cancelPointerScrub"
+      @lostpointercapture="cancelPointerScrub"
       @contextmenu.prevent
     >
       <span class="numeric-input__step numeric-input__step--up"><svg viewBox="0 0 12 12"><path d="m2.2 7.6 3.8-3.8 3.8 3.8" /></svg></span>
@@ -38,11 +39,20 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch, type PropType } from 'vue';
+import { computed, inject, onBeforeUnmount, ref, watch, type PropType } from 'vue';
+import { beginNumericScrub } from '../modules/controls/numeric-scrub.ts';
 import { calculateGeneratorNumericScrubValue, normalizeGeneratorLongValue } from '../modules/generator/parameter-values.ts';
 
 type NumericValue = string | number;
-interface ScrubState { startY: number; startValue: number; active: boolean }
+interface ScrubState {
+  handle: HTMLElement;
+  pointerId: number;
+  startY: number;
+  startDraft: string;
+  startModelValue: NumericValue;
+  active: boolean;
+  finishHistory?: () => void;
+}
 
 const props = defineProps({
   modelValue: { type: [String, Number], default: '' },
@@ -65,7 +75,7 @@ const emit = defineEmits<{
 const inputRef = ref<HTMLInputElement | null>(null);
 const draftValue = ref(String(props.modelValue ?? ''));
 const editing = ref(false);
-const lastCommitted = ref(String(props.modelValue ?? ''));
+const beginScrubHistory = inject(beginNumericScrub, undefined);
 let scrubState: ScrubState | null = null;
 let scrubWindow: Window | null = null;
 
@@ -73,9 +83,8 @@ const inputType = computed(() => props.long ? 'text' : 'number');
 const canStep = computed(() => props.scrub && !props.disabled && isNumericDraft(draftValue.value));
 
 watch(() => props.modelValue, (value) => {
-  if (!editing.value) {
+  if (!editing.value && !scrubState) {
     draftValue.value = String(value ?? '');
-    lastCommitted.value = draftValue.value;
   }
 });
 
@@ -109,14 +118,15 @@ function scrubStep(): number {
 }
 
 function commit(): void {
-  const next = normalizedValue(draftValue.value);
-  const serialized = String(next ?? '');
-  if (!editing.value && serialized === lastCommitted.value) return;
+  if (scrubState || !editing.value) return;
+  commitValue(normalizedValue(draftValue.value));
+}
+
+function commitValue(value: NumericValue): void {
+  draftValue.value = String(value);
   editing.value = false;
-  draftValue.value = serialized;
-  lastCommitted.value = serialized;
-  emit('update:modelValue', next);
-  emit('commit', next);
+  emit('update:modelValue', value);
+  emit('commit', value);
 }
 
 function stepValue(direction: number): void {
@@ -126,69 +136,94 @@ function stepValue(direction: number): void {
     min: props.min,
     max: props.max
   });
-  const value = normalizedValue(next);
-  draftValue.value = String(value);
-  editing.value = false;
-  lastCommitted.value = draftValue.value;
-  emit('update:modelValue', value);
-  emit('commit', value);
+  commitValue(normalizedValue(next));
 }
 
 function startStepperScrub(event: PointerEvent): void {
-  if (event.button !== 0 || !canStep.value) return;
+  const handle = event.currentTarget;
+  if (event.button !== 0 || !canStep.value || scrubState || !(handle instanceof HTMLElement)) return;
   event.preventDefault();
-  if (event.currentTarget instanceof HTMLElement) event.currentTarget.setPointerCapture?.(event.pointerId);
+  handle.setPointerCapture?.(event.pointerId);
   scrubState = {
+    handle,
+    pointerId: event.pointerId,
     startY: event.clientY,
-    startValue: Number(draftValue.value),
+    startDraft: draftValue.value,
+    startModelValue: props.modelValue,
     active: false
   };
   scrubWindow = inputRef.value?.ownerDocument.defaultView || window;
   scrubWindow.addEventListener('pointermove', moveScrub);
-  scrubWindow.addEventListener('pointerup', finishScrub, { once: true });
-  scrubWindow.addEventListener('pointercancel', finishScrub, { once: true });
+  scrubWindow.addEventListener('pointerup', finishScrub);
+  scrubWindow.addEventListener('pointercancel', cancelPointerScrub);
+  scrubWindow.addEventListener('keydown', cancelScrubOnEscape, true);
+  scrubWindow.addEventListener('blur', cancelScrub);
 }
 
 function moveScrub(event: PointerEvent): void {
-  if (!scrubState) return;
-  const pixels = scrubState.startY - event.clientY;
-  if (!scrubState.active && Math.abs(pixels) < 2) return;
-  scrubState.active = true;
+  const state = scrubState;
+  if (!state || event.pointerId !== state.pointerId) return;
+  const pixels = state.startY - event.clientY;
+  if (!state.active && Math.abs(pixels) < 2) return;
+  state.active = true;
   event.preventDefault();
   const scale = event.shiftKey ? 0.1 : (event.ctrlKey || event.metaKey) ? 10 : 1;
-  const next = calculateGeneratorNumericScrubValue(scrubState.startValue, pixels, {
+  const next = calculateGeneratorNumericScrubValue(Number(state.startDraft), pixels, {
     step: scrubStep(),
     min: props.min,
     max: props.max,
     scale
   });
   const value = normalizedValue(next);
-  draftValue.value = String(value);
-  editing.value = false;
-  emit('update:modelValue', value);
+  const backAtStart = value === normalizedValue(state.startDraft);
+  const draft = backAtStart ? state.startDraft : String(value);
+  if (draft === draftValue.value) return;
+  state.finishHistory ??= beginScrubHistory?.(cancelScrub);
+  draftValue.value = draft;
+  emit('update:modelValue', backAtStart ? state.startModelValue : value);
 }
 
-function finishScrub(event?: PointerEvent): void {
-  if (!scrubState) return;
-  const active = scrubState.active;
+function clearScrub(state: ScrubState): void {
   scrubState = null;
   scrubWindow?.removeEventListener('pointermove', moveScrub);
   scrubWindow?.removeEventListener('pointerup', finishScrub);
-  scrubWindow?.removeEventListener('pointercancel', finishScrub);
+  scrubWindow?.removeEventListener('pointercancel', cancelPointerScrub);
+  scrubWindow?.removeEventListener('keydown', cancelScrubOnEscape, true);
+  scrubWindow?.removeEventListener('blur', cancelScrub);
   scrubWindow = null;
-  if (active) {
-    event?.preventDefault?.();
-    commit();
-  }
+  if (state.handle.hasPointerCapture?.(state.pointerId)) state.handle.releasePointerCapture(state.pointerId);
+}
+
+function finishScrub(event: PointerEvent): void {
+  const state = scrubState;
+  if (!state || event.pointerId !== state.pointerId) return;
+  clearScrub(state);
+  if (!state.active) return;
+  event.preventDefault();
+  if (draftValue.value !== state.startDraft) commitValue(normalizedValue(draftValue.value));
+  state.finishHistory?.();
 }
 
 function cancelScrub(): void {
-  if (!scrubState) return;
-  scrubState = null;
-  scrubWindow?.removeEventListener('pointermove', moveScrub);
-  scrubWindow?.removeEventListener('pointerup', finishScrub);
-  scrubWindow?.removeEventListener('pointercancel', finishScrub);
-  scrubWindow = null;
+  const state = scrubState;
+  if (!state) return;
+  clearScrub(state);
+  if (draftValue.value !== state.startDraft) {
+    draftValue.value = state.startDraft;
+    emit('update:modelValue', state.startModelValue);
+  }
+  state.finishHistory?.();
+}
+
+function cancelPointerScrub(event: PointerEvent): void {
+  if (event.pointerId === scrubState?.pointerId) cancelScrub();
+}
+
+function cancelScrubOnEscape(event: KeyboardEvent): void {
+  if (event.key !== 'Escape') return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  cancelScrub();
 }
 
 function handleKeydown(event: KeyboardEvent): void {
@@ -200,13 +235,11 @@ function handleKeydown(event: KeyboardEvent): void {
   if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
     if (!canStep.value) return;
     event.preventDefault();
-    stepValue(event.key === 'ArrowUp' ? 1 : -1);
+    if (!scrubState) stepValue(event.key === 'ArrowUp' ? 1 : -1);
   }
 }
 
-onBeforeUnmount(() => {
-  cancelScrub();
-});
+onBeforeUnmount(cancelScrub);
 
 </script>
 

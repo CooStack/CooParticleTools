@@ -278,7 +278,7 @@ test('N 添加菜单保持双列卡片并隐藏组效果，右键菜单提供创
   ]);
 
   const createGroupSource = mainSource.match(/function createInstantiatedGroup\(ids\) \{[\s\S]*?\n    \}/)?.[0] || '';
-  const blankMenuSource = mainSource.match(/function openActionMenuForBlankNoSelection\(ev\) \{[\s\S]*?return showActionMenu\(ev\.clientX, ev\.clientY, items\);\n\}/)?.[0] || '';
+  const blankMenuSource = mainSource.match(/function openActionMenuForBlankNoSelection\(ev\) \{[\s\S]*?return showActionMenu\(ev\.clientX, ev\.clientY, items\);\r?\n\}/)?.[0] || '';
   assert.match(createGroupSource, /makeBuilderSnapshotFromNode\(sourceNode\)/);
   assert.match(createGroupSource, /makeNode\(BUILDER_REFERENCE_KIND/);
   assert.doesNotMatch(createGroupSource, /makeNode\(EFFECT_RING_KIND/);
@@ -314,7 +314,7 @@ test('环形放置 V/R 快捷操作直接修改自身参数，不创建包装组
     new URL('../src/modules/pointsbuilder/editor/main.ts', import.meta.url),
     'utf8'
   );
-  const offsetBody = mainSource.match(/function applyOffsetDeltaToNode\(node, delta\) \{[\s\S]*?\n    \}\n\n    function convertBezierCurveEndOnlyToStartEnd/)?.[0] || '';
+  const offsetBody = mainSource.match(/function applyOffsetDeltaToNode\(node, delta\) \{[\s\S]*?\n    \}\r?\n\r?\n    function convertBezierCurveEndOnlyToStartEnd/)?.[0] || '';
   const rotateBindings = mainSource.match(/const BUILTIN_ROTATE_PARAM_BINDINGS = \{[\s\S]*?\n\};/)?.[0] || '';
 
   assert.match(offsetBody, /node\.kind === EFFECT_RING_KIND[\s\S]*?p\.offsetX = num\(p\.offsetX\) \+ delta\.x[\s\S]*?p\.offsetY = num\(p\.offsetY\) \+ delta\.y[\s\S]*?p\.offsetZ = num\(p\.offsetZ\) \+ delta\.z/);

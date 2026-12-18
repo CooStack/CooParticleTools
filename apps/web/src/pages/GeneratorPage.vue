@@ -698,7 +698,7 @@ import TickActionEditor from '../components/TickActionEditor.vue';
 import GeneratorParticleRenderFields from '../components/GeneratorParticleRenderFields.vue';
 import { parseGeneratorVectorValue as parseTickVector } from '../modules/generator/parameter-values.ts';
 import { effectiveGeneratorProject, sharedGpuSpaceErrors } from '../modules/generator/shared-gpu-space.js';
-import { computed, defineComponent, h, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, Teleport, watch } from 'vue';
+import { computed, defineComponent, h, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, Teleport, watch } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import PreviewCanvas from '../components/PreviewCanvas.vue';
 import GeneratorPathInspector from '../components/GeneratorPathInspector.vue';
@@ -717,6 +717,7 @@ import { canRefreshPathPreview, isPreviewScaleEdit } from '../modules/generator/
 import LifecycleCurveEditor from '../components/LifecycleCurveEditor.vue';
 import GeneratorParameterValueEditor from '../components/GeneratorParameterValueEditor.vue';
 import NumericInput from '../components/NumericInput.vue';
+import { beginNumericScrub } from '../modules/controls/numeric-scrub.ts';
 import GeneratorExpressionEditor from '../components/GeneratorExpressionEditor.vue';
 import GeneratorSettingsModal from '../components/GeneratorSettingsModal.vue';
 import GeneratorHotkeysModal from '../components/GeneratorHotkeysModal.vue';
@@ -855,6 +856,8 @@ let suppressNextProjectAutoSave = false;
 let savedFileSnapshot = JSON.stringify(project.value);
 const undoStack = [];
 const redoStack = [];
+const activeNumericScrubs = new Set();
+provide(beginNumericScrub, beginNumericScrubHistory);
 const pathWorkspace = ref(false);
 const emitterMotionWorkspace = ref(false);
 const pathWorkspaceTitle = computed(() => !pathWorkspace.value ? '路径工作区' : emitterMotionWorkspace.value ? '发射器运动预览' : '粒子路径');
@@ -3548,8 +3551,18 @@ function serializeProject() {
   return JSON.stringify(project.value);
 }
 
+function beginNumericScrubHistory(cancel) {
+  window.clearTimeout(historyTimer);
+  pushHistorySnapshot();
+  activeNumericScrubs.add(cancel);
+  return () => {
+    activeNumericScrubs.delete(cancel);
+    pushHistorySnapshot();
+  };
+}
+
 function pushHistorySnapshot() {
-  if (historyApplying) return;
+  if (historyApplying || activeNumericScrubs.size || disposed) return;
   const document = { ...project.value };
   for (const key of ['playing', 'selectedEmitterId', 'selectedQueueId', 'pageMode', 'leftTab', 'settings']) delete document[key];
   const snapshot = JSON.stringify(document);
@@ -3560,7 +3573,7 @@ function pushHistorySnapshot() {
 }
 
 function scheduleHistorySnapshot() {
-  if (historyApplying || pathTransaction) return;
+  if (historyApplying || pathTransaction || activeNumericScrubs.size) return;
   window.clearTimeout(historyTimer);
   historyTimer = window.setTimeout(pushHistorySnapshot, 250);
 }
@@ -3576,6 +3589,7 @@ function restoreProjectSnapshot(snapshot) {
 }
 
 function undoProject() {
+  if (activeNumericScrubs.size) { activeNumericScrubs.forEach(cancel => cancel()); return; }
   if (pathTransaction) { pathViewport?.cancel(); cancelPathDraft(); return; }
   pushHistorySnapshot();
   if (undoStack.length <= 1) return;
@@ -3585,6 +3599,7 @@ function undoProject() {
 }
 
 function redoProject() {
+  if (activeNumericScrubs.size) { activeNumericScrubs.forEach(cancel => cancel()); return; }
   if (pathTransaction) { pathViewport?.cancel(); cancelPathDraft(); return; }
   if (!redoStack.length) return;
   const snapshot = redoStack.pop();
@@ -3696,6 +3711,7 @@ function resetAllHotkeys() {
 }
 
 function handleGeneratorHotkey(event) {
+  if (activeNumericScrubs.size && event.key === 'Escape') return;
   if (event.target instanceof Element && event.target.closest('[data-project-workspace-controls]')) return;
   if (particlePreview.value) return;
   if (pathTransaction && event.key === 'Escape') {

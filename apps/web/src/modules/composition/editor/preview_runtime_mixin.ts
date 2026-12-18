@@ -3955,11 +3955,12 @@ export function installPreviewRuntimeMethods(CompositionBuilderApp, deps = {}) {
             renderFrame: frameTime.renderFrame
         });
         const blendSample = (current) => {
-            if (!frameKey || !current || !frameTime.renderFrame || this.previewPaused) return;
-            const previousAge = (frameTime.renderFrame - 1) / frameTime.subframes;
-            const previousKey = this.makePreviewFrameCacheKey({ totalCount, cycleCfg, cycleIndex, globalCycleAge: previousAge });
-            const previous = this.getPreviewCachedFrame(previousKey, { cycleCfg });
-            if (previous) this.blendPreviewGeometry(previous, current, clamp((globalCycleAge - frameTime.globalCycleAge) * frameTime.subframes, 0, 1));
+            if (!frameKey || !current || this.previewPaused) return;
+            const nextAge = (frameTime.renderFrame + 1) / frameTime.subframes;
+            if (nextAge >= cycleTotal) return;
+            const nextKey = this.makePreviewFrameCacheKey({ totalCount, cycleCfg, cycleIndex, globalCycleAge: nextAge });
+            const next = this.getPreviewCachedFrame(nextKey, { cycleCfg });
+            if (next) this.blendPreviewGeometry(current, next, clamp((globalCycleAge - frameTime.globalCycleAge) * frameTime.subframes, 0, 1));
         };
         if (!frameKey) {
             this.previewLastAppliedFrameKey = "";
