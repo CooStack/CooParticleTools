@@ -19,8 +19,10 @@ const AUTO_STATE_DB_NAME = "coo-particles-points-builder-v1";
 const AUTO_STATE_DB_VERSION = 1;
 const AUTO_STATE_STORE = "drafts";
 let autoStateDbPromise = null;
-let autoStatePendingRecord = null;
-let autoStateWriterPromise = null;
+type DraftWrite = { key: string; localKey: string; payloadJson: string; ts: number; localSaved: boolean };
+let autoStatePendingRecord: DraftWrite | null = null;
+let autoStateWriterPromise: Promise<boolean> | null = null;
+let lastDraftTimestamp = 0;
 
 function getAutoStateContext(raw = null) {
     const source = raw && typeof raw === "object"
@@ -46,9 +48,9 @@ function autoStateContextMatches(actual, expected) {
     return left.compositionRevision === right.compositionRevision;
 }
 
-function autoStateContextKey(context) {
+function autoStateContextKey(context, emitterScope = globalThis.__PB_EMITTER_SCOPE) {
     const normalized = getAutoStateContext(context);
-    if (!normalized) return "standalone";
+    if (!normalized) return emitterScope ? `emitter:${emitterScope}` : "standalone";
     return `composition:${normalized.cardId}:${normalized.target}`;
 }
 
@@ -95,14 +97,15 @@ function openAutoStateDb() {
     return autoStateDbPromise;
 }
 
-function putAutoStateRecord(record) {
+async function putAutoStateRecord(record: DraftWrite) {
     const dbPromise = openAutoStateDb();
     if (!dbPromise) return Promise.reject(new Error("IndexedDB unavailable"));
     return dbPromise.then((db) => new Promise((resolve, reject) => {
         let tx;
         try {
             tx = db.transaction(AUTO_STATE_STORE, "readwrite");
-            tx.objectStore(AUTO_STATE_STORE).put(record);
+            const { key, ts, payloadJson } = record;
+            tx.objectStore(AUTO_STATE_STORE).put({ key, ts, payloadJson });
         } catch (error) {
             reject(error);
             return;
@@ -113,7 +116,7 @@ function putAutoStateRecord(record) {
     }));
 }
 
-function readAutoStateRecord(key) {
+async function readAutoStateRecord(key) {
     const dbPromise = openAutoStateDb();
     if (!dbPromise) return Promise.resolve(null);
     return dbPromise.then((db) => new Promise((resolve, reject) => {
@@ -128,49 +131,36 @@ function readAutoStateRecord(key) {
         }
         request.onsuccess = () => resolve(request.result || null);
         request.onerror = () => reject(request.error || new Error("IndexedDB read failed"));
-    })).catch(() => null);
+    }));
 }
 
-async function drainAutoStateWrites() {
-    let failed = false;
+async function drainAutoStateWrites(): Promise<boolean> {
     while (autoStatePendingRecord) {
         const record = autoStatePendingRecord;
         autoStatePendingRecord = null;
         try {
             await putAutoStateRecord(record);
         } catch (error) {
-            // Keep the latest failed record for the next edit, and expose the
-            // failure instead of silently discarding the user's work.
-            if (!autoStatePendingRecord || Number(autoStatePendingRecord.ts) < Number(record.ts)) {
-                autoStatePendingRecord = record;
-            }
-            try {
-                globalThis.dispatchEvent?.(new CustomEvent("pb-auto-save-error", {
-                    detail: { error, ts: record.ts }
-                }));
-            } catch {
-            }
-            failed = true;
-            break;
+            if (autoStatePendingRecord || record.localSaved) continue;
+            autoStatePendingRecord = record;
+            globalThis.dispatchEvent?.(new CustomEvent("pb-auto-save-error", {
+                detail: { error, ts: record.ts }
+            }));
+            autoStateWriterPromise = null;
+            return false;
         }
     }
     autoStateWriterPromise = null;
-    if (!failed && autoStatePendingRecord) queueAutoStateWrite(autoStatePendingRecord);
-}
-
-function queueAutoStateWrite(record) {
-    if (!record || !openAutoStateDb()) return false;
-    if (!autoStatePendingRecord || Number(record.ts) >= Number(autoStatePendingRecord.ts)) {
-        autoStatePendingRecord = record;
-    }
-    if (!autoStateWriterPromise) {
-        autoStateWriterPromise = drainAutoStateWrites();
-    }
     return true;
 }
 
-export function flushAutoStateSave() {
-    return autoStateWriterPromise || Promise.resolve(true);
+export function flushAutoStateSave(): Promise<boolean> {
+    if (autoStateWriterPromise) return autoStateWriterPromise;
+    if (!autoStatePendingRecord) return Promise.resolve(true);
+    // With no writer running, a pending record is a failed attempt. Retry both stores.
+    autoStatePendingRecord.localSaved = writeLocalDraft(autoStatePendingRecord);
+    autoStateWriterPromise = drainAutoStateWrites();
+    return autoStateWriterPromise;
 }
 
 export function sanitizeFileBase(name) {
@@ -225,7 +215,7 @@ export function loadAutoState() {
     return null;
 }
 
-export async function loadLatestAutoStatePayload({ storageKey = STATE_STORAGE_KEY, expectedContext = null } = {}) {
+export async function loadLatestAutoStatePayload({ storageKey = STATE_STORAGE_KEY, expectedContext = null, emitterScope = globalThis.__PB_EMITTER_SCOPE } = {}) {
     const resolvedStorageKey = getAutoStateStorageKey(
         expectedContext || globalThis.__PB_EDITOR_CONTEXT,
         storageKey
@@ -238,13 +228,30 @@ export async function loadLatestAutoStatePayload({ storageKey = STATE_STORAGE_KE
         }
     })();
     const expected = getAutoStateContext(expectedContext);
-    const key = autoStateContextKey(expected || local?.context);
-    const stored = await readAutoStateRecord(key);
+    const key = autoStateContextKey(expected || local?.context, emitterScope);
+    const stored = await readAutoStateRecord(key).catch(() => null);
     const indexed = parseAutoStatePayload(stored?.payloadJson || null);
     const candidates = [local, indexed]
         .filter((candidate) => candidate && autoStateContextMatches(candidate.context, expected))
         .sort((a, b) => Number(b.ts) - Number(a.ts));
+    if (candidates.length) lastDraftTimestamp = Math.max(lastDraftTimestamp, candidates[0].ts);
     return candidates[0] || null;
+}
+
+function writeLocalDraft({ localKey, payloadJson }: DraftWrite) {
+    try {
+        localStorage.setItem(localKey, payloadJson);
+    } catch {
+        return false;
+    }
+    if (localKey !== STATE_STORAGE_KEY) {
+        try {
+            localStorage.removeItem(STATE_STORAGE_KEY);
+        } catch (error) {
+            console.warn("PointsBuilder legacy draft cleanup failed", error);
+        }
+    }
+    return true;
 }
 
 export function saveAutoState(state, serializedState = "") {
@@ -258,45 +265,21 @@ export function saveAutoState(state, serializedState = "") {
         }
     }
     if (!stateJson) return false;
-    try {
-        const editorContext = globalThis.__PB_EDITOR_CONTEXT;
-        const context = editorContext && typeof editorContext === "object"
-            ? {
-                cardId: String(editorContext.cardId || ""),
-                target: String(editorContext.target || "root"),
-                // Never inherit a revision from another card's old sandbox.
-                compositionRevision: String(editorContext.compositionRevision || "")
-            }
-            : null;
-        const ts = Date.now();
-        const payloadJson = context?.cardId
-            ? `{"state":${stateJson},"context":${JSON.stringify(context)},"ts":${ts}}`
-            : `{"state":${stateJson},"ts":${ts}}`;
-        const localStorageKey = getAutoStateStorageKey(context, STATE_STORAGE_KEY);
-        let localSaved = false;
-        try {
-            localStorage.setItem(localStorageKey, payloadJson);
-            localSaved = true;
-            if (context?.cardId && localStorageKey !== STATE_STORAGE_KEY) {
-                localStorage.removeItem(STATE_STORAGE_KEY);
-            }
-        } catch (error) {
-            try {
-                globalThis.dispatchEvent?.(new CustomEvent("pb-auto-save-error", {
-                    detail: { error, ts }
-                }));
-            } catch {
-            }
-        }
-        const indexedQueued = queueAutoStateWrite({
-            key: autoStateContextKey(context),
-            payloadJson,
-            ts
-        });
-        return localSaved || indexedQueued;
-    } catch {
-        return false;
-    }
+    const context = getAutoStateContext();
+    const ts = Math.max(Date.now(), lastDraftTimestamp + 1);
+    lastDraftTimestamp = ts;
+    const payloadJson = context
+        ? `{"state":${stateJson},"context":${JSON.stringify(context)},"ts":${ts}}`
+        : `{"state":${stateJson},"ts":${ts}}`;
+    const record: DraftWrite = {
+        key: autoStateContextKey(context), localKey: getAutoStateStorageKey(context),
+        payloadJson, ts, localSaved: false
+    };
+    record.localSaved = writeLocalDraft(record);
+    autoStatePendingRecord = record;
+    if (!autoStateWriterPromise) autoStateWriterPromise = drainAutoStateWrites();
+    // Only localStorage is confirmed synchronously. Await flush for both.
+    return record.localSaved;
 }
 
 export function clearAutoState() {

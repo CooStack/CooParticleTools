@@ -2,6 +2,7 @@
 import { computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import EditorPageFrame from '../components/EditorPageFrame.vue';
+import { loadLatestAutoStatePayload } from '../modules/pointsbuilder/editor/io.ts';
 import { createGeneratorProject, normalizeGeneratorProject } from '../modules/generator/defaults.js';
 import {
   createGeneratorPointsBuilderSnapshot,
@@ -22,10 +23,13 @@ const GENERATOR_STORAGE_KEY = 'vue_emitter_generator_state_v2';
 
 const route = useRoute();
 const projectRepository = getProjectRepository();
-const frameQuery = Object.freeze({ pointsBuilderContext: 'generator' });
 const emitterId = computed(() => String(route.query.emitterId || ''));
 const projectId = computed(() => String(route.query.projectId || ''));
 const workspaceFilePath = computed(() => workspaceProjectFromRoute(route)?.filePath || '');
+const frameQuery = computed(() => ({
+  pointsBuilderContext: 'generator',
+  emitterDraftScope: JSON.stringify([projectId.value || workspaceFilePath.value, emitterId.value])
+}));
 const backRoute = computed(() => ({
   name: 'generator',
   query: {
@@ -98,13 +102,14 @@ function seedPointsBuilderFrame() {
   }
 }
 
-function saveBuilderToEmitter() {
-  let storedState = null;
+async function saveBuilderToEmitter() {
+  const storedState = await loadLatestAutoStatePayload({
+    storageKey: GENERATOR_POINTS_BUILDER_STATE_KEY,
+    emitterScope: frameQuery.value.emitterDraftScope
+  });
   let projectName = '';
   let kotlinEndMode = '';
   try {
-    const raw = localStorage.getItem(GENERATOR_POINTS_BUILDER_STATE_KEY);
-    storedState = raw ? JSON.parse(raw) : null;
     projectName = localStorage.getItem(GENERATOR_POINTS_BUILDER_NAME_KEY) || '';
     kotlinEndMode = localStorage.getItem(GENERATOR_POINTS_BUILDER_KOTLIN_END_KEY) || '';
   } catch {
@@ -134,7 +139,7 @@ function saveBuilderToEmitter() {
 }
 
 async function saveBackToGenerator() {
-  const project = saveBuilderToEmitter();
+  const project = await saveBuilderToEmitter();
   if (!project || (!projectId.value && !workspaceFilePath.value)) return;
   await saveGeneratorPointsBuilderProject({
     projectRepository,

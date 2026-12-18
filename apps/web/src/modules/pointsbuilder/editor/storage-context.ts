@@ -107,29 +107,16 @@ export function initStandaloneOrEmbeddedReturn({
     back.addEventListener("click", async (ev) => {
       ev.preventDefault();
 
+      const reportFailure = onStorageError ?? (() => window.alert("无法交回 PointsBuilder 草稿。编辑器未关闭，请重试或导出 JSON。"));
       try {
-        window.dispatchEvent(new CustomEvent("coo-legacy-before-route-leave"));
-      } catch {
-      }
-
-      // PointsBuilder keeps a durable IndexedDB draft alongside localStorage.
-      // Wait for that queued write before closing/navigating so a large model
-      // cannot be lost when localStorage is temporarily over quota.
-      try {
-        await globalThis.__PB_flushAutoStateSave?.();
-      } catch {
-      }
-
-      try {
-        if (writeStorage(params, localStorage) === false) {
-          onStorageError?.();
+        if (!await globalThis.__PB_flushAutoStateSave?.() || writeStorage(params, localStorage) === false) {
+          reportFailure();
           return;
         }
-      } catch {
-        if (onStorageError) {
-          onStorageError();
-          return;
-        }
+      } catch (error) {
+        console.error("PointsBuilder draft return failed", error);
+        reportFailure();
+        return;
       }
 
       // Electron opens Composition PointsBuilder in a separate BrowserWindow.
