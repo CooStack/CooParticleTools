@@ -28,7 +28,7 @@ const frameTicks = computed(() => [...new Set((selectedTrack.value ? [selectedTr
   .flatMap(track => track.keys.map(key => key.tick)))].sort((a, b) => a - b));
 const previous = computed(() => frameTicks.value.filter(tick => tick < props.tick).at(-1));
 const next = computed(() => frameTicks.value.find(tick => tick > props.tick));
-const marks = computed(() => [...new Set([0, Math.round(previewEnd.value / 3), Math.round(previewEnd.value * 2 / 3), previewEnd.value])]);
+const marks = computed(() => [...new Set(Array.from({ length: 5 }, (_, index) => Math.round(previewEnd.value * index / 4)))]);
 const percent = (tick: number) => `${100 * Math.min(tick, previewEnd.value) / previewEnd.value}%`;
 const discrete = new Set<Property>(['visible', 'resource', 'state']);
 const ids = new WeakMap<DisplayKey, number>();
@@ -230,7 +230,8 @@ onBeforeUnmount(() => finishDrag(true));
 
 <template>
   <div ref="timeline" class="display-timeline" tabindex="0" aria-label="动作时间线" @keydown="shortcuts">
-    <div class="row">
+    <div class="timeline-tools">
+    <div class="row action-tools">
       <button type="button" @click="emit('add')">＋ 新建动作</button>
       <template v-if="action">
         <input class="input action-name" aria-label="动作名称" v-model="action.name" />
@@ -241,23 +242,26 @@ onBeforeUnmount(() => finishDrag(true));
       </template>
       <small v-else>布局保存初始姿态。新建动作后，可直接在时间线为选中对象打帧。</small>
     </div>
-    <template v-if="action">
-      <div class="row">
+      <div v-if="action" class="row transport">
         <button type="button" @click="seek(0)">回到起点</button>
         <button type="button" @click="emit('play')">{{ playing ? '暂停' : '播放' }}</button>
         <button type="button" title="上一帧（Shift + ←）" :disabled="previous === undefined" @click="seeNeighbor(previous)">上一帧</button>
         <button type="button" title="下一帧（Shift + →）" :disabled="next === undefined" @click="seeNeighbor(next)">下一帧</button>
         <label class="time-input"><NumericInput aria-label="播放头" :model-value="tick" :min="0" :max="end" integer :step="1" @commit="seekValue" /> / {{ end }} tick</label>
       </div>
+    </div>
+    <template v-if="action">
       <div class="row target-row">
         <strong v-if="target" :title="targetLabel">作用对象：{{ targetLabel }}</strong>
         <small v-if="!target">选择一个场景节点或排列成员以编辑关键帧。</small>
         <small v-else-if="selectionCount > 1">已选 {{ selectionCount }} 项，时间线只编辑上方对象。</small>
-        <small v-if="end > duration">可编辑 0–{{ duration }} tick · 整阵预览 {{ end }} tick，超出单动作的区间只读。</small>
-        <small v-if="playing">暂停播放后可打帧。</small>
+        <small v-if="end > duration" class="range-note">可编辑 0–{{ duration }} tick · 整阵预览 {{ end }} tick，超出单动作的区间只读。</small>
+        <small v-if="end > duration" class="compact-range">{{ duration }} tick 后只读</small>
+        <span v-if="feedback" class="timeline-feedback" role="status">{{ feedback }}</span>
       </div>
-      <div v-if="feedback" class="timeline-feedback" role="status">{{ feedback }}</div>
-      <div class="track-row">
+      <div class="timeline-workspace">
+      <div class="track-list">
+      <div class="track-row time-scale">
         <small>时间</small>
         <div class="plot ruler" aria-label="时间标尺" @pointerdown="scrubRuler" @pointermove="$event.buttons === 1 && $event.currentTarget === $event.target && seek(seekPlot($event))">
           <div v-if="end > duration" class="preview-tail" :style="{ left: percent(duration) }" />
@@ -274,7 +278,7 @@ onBeforeUnmount(() => finishDrag(true));
           </div>
           <div class="plot lane" :aria-label="`${labels[property]}轨道`" @pointerdown.self="$event.button === 0 && seek(seekPlot($event))" @dblclick.self="addFrame(property, seekPlot($event))">
             <div v-if="end > duration" class="preview-tail" :style="{ left: percent(duration) }" />
-            <small v-if="!track?.keys.length" class="empty-track">无关键帧 · 双击打帧</small>
+            <small v-if="!track?.keys.length && property === 'position'" class="empty-track">无关键帧 · 双击打帧</small>
             <span class="cursor" :style="{ left: percent(tick) }" />
             <template v-if="track">
               <button v-for="key in track.keys" :key="keyId(key)" type="button" class="diamond"
@@ -286,24 +290,45 @@ onBeforeUnmount(() => finishDrag(true));
             </template>
           </div>
         </div>
-        <DisplayFrameFields v-if="canWrite && track && track === selectedTrack && selectedFrame" :key="keyId(selectedFrame)"
-          :label="labels[property]" :track="track" :frame="selectedFrame" :duration="duration"
+      </div>
+      </div>
+      <div class="frame-inspector">
+        <DisplayFrameFields v-if="canWrite && selectedTrack && selectedFrame" :key="keyId(selectedFrame)"
+          :label="labels[selectedTrack.property]" :track="selectedTrack" :frame="selectedFrame" :duration="duration"
           @time="changeFrameTime" @duplicate="duplicate" @remove="remove" @drag="emit('drag', $event)" />
+        <template v-else>
+          <strong>关键帧属性</strong>
+          <small>{{ playing ? '暂停播放后可打帧。' : inPreviewTail ? '预览区只读，请回到单动作范围。' : '点选菱形编辑关键帧，双击空白轨道添加。' }}</small>
+        </template>
+      </div>
       </div>
     </template>
   </div>
 </template>
 
 <style scoped>
-.display-timeline { min-width: 0; display: grid; gap: 6px; container: display-timeline / inline-size; }
+.display-timeline { min-width: 0; min-height: 0; flex: 1 1 0; display: flex; flex-direction: column; gap: 5px; container: display-timeline / inline-size; }
+.timeline-tools { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px 16px; flex-wrap: wrap; }
+.timeline-workspace { flex: 1; min-height: 96px; display: grid; grid-template-columns: minmax(0, 1fr) 354px; grid-template-rows: minmax(0,1fr); gap: 12px; border-top: 1px solid var(--line); }
+.track-list, .frame-inspector { overflow: auto; min-width: 0; scrollbar-gutter: stable; }
+.frame-inspector { padding: 8px 0 4px 12px; border-inline-start: 1px solid var(--line); }
+.frame-inspector > small { display: block; margin-top: 6px; }
+.time-scale { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+.track:has(.diamond[aria-pressed=true]) { background: var(--hover-veil); }
+.timeline-tools .transport { flex-wrap: nowrap; }
+.timeline-tools .transport button { white-space: nowrap; }
+.target-row { flex: none; min-width: 0; min-height: 18px; }
+.target-row strong { flex: 1; min-width: 0; }
+.compact-range { display: none; }
 .action-name { width: min(120px, 100%); }
 .time-input { display: inline-flex; gap: 4px; align-items: center; white-space: nowrap; }
 .time-input :deep(.numeric-input) { width: 74px; }
 .target-row strong { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.track-row { display: grid; grid-template-columns: 98px minmax(0, 1fr); column-gap: 9px; align-items: center; padding-inline-end: 10px; }
+.track-row { display: grid; grid-template-columns: 98px minmax(0, 1fr); column-gap: 16px; align-items: center; padding-inline-end: 12px; }
 .track-label { display: flex; align-items: center; justify-content: space-between; gap: 3px; }
 .track-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.plot { position: relative; height: 30px; border-bottom: 1px solid var(--line); touch-action: none; user-select: none; }
+.plot { position: relative; height: 27px; border-bottom: 1px solid var(--line); touch-action: none; user-select: none; }
+.display-timeline .track-label button { min-height: 22px; padding: 0; width: 24px; }
 .ruler { height: 22px; font-size: 11px; color: var(--muted); cursor: ew-resize; }
 .lane { cursor: crosshair; }
 .ruler-mark { position: absolute; top: 2px; transform: translateX(-50%); pointer-events: none; }
@@ -312,10 +337,20 @@ onBeforeUnmount(() => finishDrag(true));
 .preview-tail { position: absolute; inset: 0 0 0 auto; background: var(--panel2); border-inline-start: 1px dashed var(--muted); pointer-events: none; }
 .cursor { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--accent); pointer-events: none; }
 .empty-track { position: absolute; inset: 6px 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
-.display-timeline .lane button.diamond { position: absolute; padding: 0; width: 19px; min-height: 23px; top: 3px; transform: translateX(-50%); touch-action: none; cursor: ew-resize; color: var(--accent); }
+.display-timeline .lane button.diamond { position: absolute; padding: 0; width: 19px; min-height: 21px; top: 3px; transform: translateX(-50%); touch-action: none; cursor: ew-resize; color: var(--accent); }
 .display-timeline .lane button.diamond:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.track :deep(.frame-fields) { padding: 6px 8px 8px; border: 1px solid var(--line); border-radius: var(--radius3); }
 .timeline-feedback { color: var(--danger-text); }
+@container display-timeline (max-width: 1090px) {
+  .timeline-tools { flex-wrap: nowrap; overflow-x: auto; }
+  .timeline-tools .row { flex: none; flex-wrap: nowrap; }
+  .timeline-tools .transport { order: -1; }
+}
+@container display-timeline (max-width: 760px) {
+  .range-note { display: none; }
+  .compact-range { display: inline; }
+  .timeline-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(54px, 1fr) minmax(108px, 45%); min-height: 166px; gap: 4px; }
+  .frame-inspector { border-inline-start: 0; border-top: 1px solid var(--line); padding: 4px 0; }
+}
 @container display-timeline (max-width: 325px) {
   .track-row { grid-template-columns: 80px minmax(0, 1fr); }
 }

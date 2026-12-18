@@ -77,12 +77,16 @@ function setHandle(index: number, value: string | number) {
 </template>
 
 <style scoped>
-.frame-fields { display: grid; gap: 6px; min-width: 0; }
+.frame-fields { display: grid; gap: 8px; min-width: 0; max-width: 420px; grid-template-columns: minmax(0,1fr); }
+.frame-fields > .row:first-child strong { margin-inline-end: auto; }
 .frame-time { display: inline-flex; align-items: center; gap: 4px; }
 .frame-time :deep(.numeric-input) { width: 78px; }
 .coordinates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-.coordinates.handles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.coordinates.handles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .coordinates label { display: grid; gap: 2px; min-width: 0; }
+@container display-timeline (min-width: 335px) and (max-width: 760px) {
+  .coordinates label { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 5px; }
+}
 @container display-timeline (max-width: 245px) {
   .coordinates, .coordinates.handles { grid-template-columns: minmax(0, 1fr); }
 }
