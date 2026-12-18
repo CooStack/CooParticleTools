@@ -61,6 +61,7 @@ const discreteKeys = computed<Property[]>(() => {
   if (node.value?.kind === 'block') return ['visible', 'resource', 'state'];
   return drawable.value ? ['visible', 'resource'] : ['visible'];
 });
+const timelineProperties = computed(() => [...editableVectors.value, ...discreteKeys.value]);
 watch(drawable, enabled => {
   if (!enabled && expressionProperty.value === 'modelRotation') expressionProperty.value = 'position';
 });
@@ -358,6 +359,23 @@ function toggleKey(property: Property) {
     track.keys.splice(track.keys.indexOf(key), 1);
   } else edit(property, shown.value![property], true);
 }
+function sampleTimelineFrame(property: Property, time: number, target: string) {
+  const clip = action.value;
+  if (!clip || time > clip.duration || target !== activeId.value) return;
+  let value: Properties[Property] | undefined;
+  guard(() => {
+    const member = isDisplayMember(target);
+    // Record the pose at action-local time, not an individual member's delayed preview time.
+    const localAction = { ...clip, loop: false };
+    const nodes = project.value.nodes.map(node => ({ ...node, array: member && node.array
+      ? { ...node.array, stagger: { ...node.array.stagger, order: 'together' as const } } : undefined }));
+    const instance = evaluateScene({ ...project.value, nodes, actions: [localAction] }, time, clip.id, { camera: camera.value })
+      .find(node => node.id === target);
+    if (!instance) throw new Error('无法采样当前对象的动作姿态，请重新选择对象。');
+    value = withoutPoint(instance)[property];
+  });
+  return value;
+}
 function updateExpression(axis: keyof Vec3, text: string) {
   const track = makeTrack(expressionProperty.value, activeId.value);
   track.expressions ??= {};
@@ -377,7 +395,7 @@ let clock = 0;
 function seek(time: number) {
   cancelAnimationFrame(clock);
   playing.value = false;
-  tick.value = Math.min(frame.value.end, Math.max(0, Math.round(time)));
+  tick.value = time === frame.value.end ? time : Math.min(frame.value.end, Math.max(0, Math.round(time)));
 }
 function play() {
   if (playing.value || !action.value) return seek(tick.value);
@@ -469,6 +487,9 @@ function shortcut(e: KeyboardEvent) {
     else if (key === 'd') applyTree('duplicate', selection.value);
     else if (key === 's') void command('save-project');
     else return;
+  } else if ((e.target as Element).closest('[data-display-panel="timeline"]')) {
+    if (key !== ' ' || e.target instanceof HTMLButtonElement) return;
+    play();
   } else if (key === 'escape') {
     if (dragging.value) { cancel(); view?.cancel(); }
     else pick(isMember.value ? sourceId.value : node.value?.parentId || '');
@@ -574,7 +595,10 @@ onBeforeUnmount(() => { cancelAnimationFrame(clock); panelResize.disconnect(); d
         </template>
       </aside>
       <section data-display-panel="timeline">
-        <DisplayTimeline :action="action" :tick="Math.floor(tick)" :end="frame.end" :target="activeId" :labels="labels" :playing="playing" @play="play" @seek="seek" @add="addAction" @remove="deleteAction" @shift="reorder" @drag="dragging = $event" />
+        <DisplayTimeline :action="action" :tick="playing ? Math.floor(tick) : tick" :end="frame.end" :target="activeId"
+          :target-label="[tree.rows.get(activeId)?.path ?? node?.name, tree.rows.get(activeId)?.badge].filter(Boolean).join(' · ')"
+          :selection-count="selection.length" :properties="timelineProperties" :sample="sampleTimelineFrame" :labels="labels" :playing="playing"
+          @play="play" @seek="seek" @add="addAction" @remove="deleteAction" @shift="reorder" @drag="dragging = $event" @history="step" />
       </section>
     </div>
     <DisplayPointsEditor v-if="pointsTarget" ref="pointsEditor" :scope="JSON.stringify([draftProjectId, pointsTarget.id])"
