@@ -209,10 +209,11 @@ async function fileContaining(file, pattern) {
     await page.getByRole('button', { name: '展开项目树' }).click();
     await page.getByRole('button', { name: '编辑', exact: true }).click();
     await divider.focus();
+    await divider.hover({ position: { x: 0, y: 80 } });
     const start = await divider.boundingBox();
     const width = Number(await divider.getAttribute('aria-valuenow'));
-    await page.mouse.move(start.x + start.width / 2, start.y + 80);
     await page.mouse.down();
+    await page.locator('.resizing .explorer-divider').waitFor();
     await page.mouse.move(start.x + 85, start.y + 80, { steps: 6 });
     await page.mouse.up();
     const draggedWidth = Number(await divider.getAttribute('aria-valuenow'));
