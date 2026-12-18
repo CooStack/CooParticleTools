@@ -1,13 +1,62 @@
-import { createDockview } from 'dockview-core';
+import { createDockview, type DockviewApi, type DockviewGroupPanel, type DockviewIDisposable,
+  type IDockviewGroupPanel, type IDockviewPanel, type SerializedDockview } from 'dockview-core';
 import { installCustomSelects, refreshCustomSelects } from '../controls/custom-select.ts';
 import { dockingStorageKey, getWorkspaceShell, migrateEmitterDockingLayout, persistDockingLayout } from './docking-persistence.ts';
 import 'dockview-core/dist/styles/dockview.css';
 import './docking-workspace.css';
 import './editor-islands.css';
 
+interface PanelDescriptor {
+  id: string;
+  title: string;
+  selector: string;
+  group?: string;
+  addToSavedLayout?: boolean;
+}
+
+export interface DockingWorkspaceOptions {
+  root: HTMLElement;
+  editor: string;
+  panels: readonly PanelDescriptor[];
+  resetHost?: HTMLElement | null;
+  source?: HTMLElement | null;
+  defaultLayout?: ((api: DockviewApi, host: HTMLElement) => void) | null;
+}
+
+type PopoutPosition = Pick<DOMRect, 'left' | 'top' | 'width' | 'height'>;
+type SavedPopout = { id: string; position: PopoutPosition };
+type DockItem = IDockviewPanel | DockviewGroupPanel;
+
 /** Dock geometry is independent of project data and keeps live editor nodes intact. */
 export class DockingWorkspace {
-  constructor({ root, editor, panels, resetHost = null, source = null, defaultLayout = null }) {
+  declare readonly root: HTMLElement;
+  declare readonly editor: string;
+  declare readonly entries: (PanelDescriptor & { node: HTMLElement; marker: Comment })[];
+  declare readonly popouts: Map<Window, () => void>;
+  declare readonly key: string;
+  declare readonly host: HTMLDivElement;
+  declare readonly source: HTMLElement | null;
+  declare readonly api: DockviewApi;
+  declare readonly floatingPointerDown: (event: PointerEvent) => void;
+  declare readonly dragSubscriptions: DockviewIDisposable[];
+  declare readonly reset: () => void;
+  declare readonly beforeUnload: () => void;
+  declare readonly subscription: DockviewIDisposable;
+  declare readonly flushSave: () => void;
+  declare readonly resize: ResizeObserver;
+  declare readonly visibility: MutationObserver;
+  declare readonly button?: HTMLButtonElement;
+  declare readonly restoreReady: Promise<void>;
+  declare leaving: boolean;
+  declare restoring: boolean;
+  declare disposed?: boolean;
+  declare openingPopout?: boolean;
+  declare saveTimer: ReturnType<typeof setTimeout> | null;
+  declare layoutFrame: number;
+  declare finishFloatingDrag?: (() => void) | null;
+  declare finishDrag?: (() => void) | null;
+
+  constructor({ root, editor, panels, resetHost = null, source = null, defaultLayout = null }: DockingWorkspaceOptions) {
     this.root = root;
     this.editor = editor;
     this.entries = [];
@@ -17,7 +66,7 @@ export class DockingWorkspace {
     this.host.className = 'coo-docking-workspace';
     this.source = source || root.querySelector('.generator-workspace, #pageEditor, .layout');
     for (const descriptor of panels) {
-      const node = root.querySelector(descriptor.selector);
+      const node = root.querySelector<HTMLElement>(descriptor.selector);
       if (!node) continue;
       const marker = document.createComment(`dock:${descriptor.id}`);
       node.before(marker);
@@ -38,7 +87,7 @@ export class DockingWorkspace {
       createRightHeaderActionComponent: () => {
         const element = document.createElement('div');
         element.className = 'coo-dock-actions';
-        const button = (label, icon, action) => {
+        const button = (label: string, icon: string, action: () => void) => {
           const node = document.createElement('button');
           node.type = 'button';
           node.className = 'coo-dock-action';
@@ -49,13 +98,16 @@ export class DockingWorkspace {
           element.append(node);
           return node;
         };
-        let group;
+        let group: IDockviewGroupPanel;
         const floating = button('浮动面板', 'panels-top-left', () => {
           if (group.activePanel) void this.openPopout(group.activePanel);
         });
         floating.title = '浮动面板（独立窗口）';
-        const dock = button('停靠回主窗口', 'panels-top-left', () => group.api.location.getWindow()?.close());
-        let subscription;
+        const dock = button('停靠回主窗口', 'panels-top-left', () => {
+          const location = group.api.location;
+          if (location.type === 'popout') location.getWindow()?.close();
+        });
+        let subscription: DockviewIDisposable;
         return { element, init(params) {
           group = params.group;
           const update = () => {
@@ -84,7 +136,7 @@ export class DockingWorkspace {
     });
     this.api.layout(this.host.clientWidth, this.host.clientHeight);
     this.floatingPointerDown = event => {
-      const sash = event.target.closest('.dv-sash');
+      const sash = (event.target as Element).closest('.dv-sash');
       if (sash && event.button === 0) {
         // Dockview handles the resize on pointerdown; suppress Chromium's
         // simultaneous text selection/native drag without stopping that event.
@@ -99,10 +151,10 @@ export class DockingWorkspace {
       this.api.onWillDragPanel(event => this.startDrag(event.nativeEvent, event.panel)),
       this.api.onWillDragGroup(event => this.startDrag(event.nativeEvent, event.group)),
       this.api.onWillShowOverlay(event => {
-        const doc = event.nativeEvent.target.ownerDocument;
+        const doc = (event.nativeEvent.target as Element).ownerDocument;
         const labels = { left: '停靠到左侧', right: '停靠到右侧', top: '停靠到上方', bottom: '停靠到下方', center: '合并为标签' };
         queueMicrotask(() => {
-          for (const anchor of doc.querySelectorAll('.dv-drop-target-anchor, .dv-drop-target-selection')) {
+          for (const anchor of doc.querySelectorAll<HTMLElement>('.dv-drop-target-anchor, .dv-drop-target-selection')) {
             anchor.dataset.dockKind = event.kind;
             anchor.dataset.dockPosition = event.position;
             anchor.dataset.dockLabel = labels[event.position] || '';
@@ -110,7 +162,7 @@ export class DockingWorkspace {
         });
       }),
     ];
-    const appendPanel = descriptor => {
+    const appendPanel = (descriptor: PanelDescriptor) => {
       this.api.addPanel({ id: descriptor.id, component: descriptor.id, title: descriptor.title,
         position: { referencePanel: descriptor.group || 'inspector', direction: 'within' }, inactive: true });
     };
@@ -129,25 +181,25 @@ export class DockingWorkspace {
         position: { referencePanel: 'preview', direction: 'left' }, initialWidth: objectsWidth });
       this.api.addPanel({ id: 'inspector', component: 'inspector', title: panels[2].title,
         position: { referencePanel: 'preview', direction: 'right' }, initialWidth: inspectorWidth });
-      this.api.getPanel('objects').api.setSize({ width: objectsWidth });
-      this.api.getPanel('inspector').api.setSize({ width: inspectorWidth });
+      this.api.getPanel('objects')!.api.setSize({ width: objectsWidth });
+      this.api.getPanel('inspector')!.api.setSize({ width: inspectorWidth });
       for (const descriptor of panels.slice(3)) appendPanel(descriptor);
       this.api.getPanel('left-emitters')?.api.setActive();
       this.api.getPanel('emitter-emission')?.api.setActive();
       this.scheduleLayout();
     };
-    let restorePopouts = [];
+    const restorePopouts: SavedPopout[] = [];
     this.leaving = false;
     this.beforeUnload = () => {
       if (this.leaving || this.disposed) return;
       this.persist();
       this.leaving = true;
-      clearTimeout(this.saveTimer);
+      clearTimeout(this.saveTimer!);
     };
     // Snapshot before Dockview closes children and returns their panels to the grid.
     window.addEventListener('beforeunload', this.beforeUnload, { capture: true });
     try {
-      let saved = JSON.parse(localStorage.getItem(this.key) || 'null');
+      let saved: SerializedDockview | null = JSON.parse(localStorage.getItem(this.key) || 'null');
       if (saved && editor === 'generator') saved = migrateEmitterDockingLayout(saved);
       const missing = panels.filter(item => !saved?.panels?.[item.id]);
       if (!saved || missing.some(item => !item.addToSavedLayout) || Object.keys(saved.panels).length + missing.length !== panels.length) this.reset();
@@ -168,7 +220,7 @@ export class DockingWorkspace {
     this.restoring = restorePopouts.length > 0;
     this.subscription = this.api.onDidLayoutChange(() => {
       if (this.restoring || this.leaving || this.disposed) return;
-      clearTimeout(this.saveTimer);
+      clearTimeout(this.saveTimer!);
       this.saveTimer = setTimeout(() => {
         this.saveTimer = null;
         this.persist();
@@ -184,8 +236,9 @@ export class DockingWorkspace {
     window.addEventListener('pagehide', this.flushSave);
     this.resize = new ResizeObserver(() => this.scheduleLayout());
     this.resize.observe(this.host);
+    const panelSource = this.source;
     this.visibility = new MutationObserver(() => {
-      this.host.hidden = this.source.classList.contains('hidden') || this.source.style.display === 'none' || !this.source.isConnected;
+      this.host.hidden = panelSource.classList.contains('hidden') || panelSource.style.display === 'none' || !panelSource.isConnected;
       if (!this.host.hidden) this.scheduleLayout();
     });
     this.visibility.observe(this.source, { attributes: true, attributeFilter: ['class', 'style'] });
@@ -210,11 +263,11 @@ export class DockingWorkspace {
       console.warn('Workspace layout persistence failed:', error);
     });
   }
-  async restorePopouts(groups) {
+  async restorePopouts(groups: SavedPopout[]) {
     try {
       for (const { id, position } of groups) {
         if (this.disposed || this.leaving) break;
-        const group = this.api.getGroup(id);
+        const group = this.api.groups.find(group => group.id === id);
         if (!group) continue;
         await this.openPopout(group, {
           ...position, left: position.left - window.screenX, top: position.top - window.screenY,
@@ -225,16 +278,17 @@ export class DockingWorkspace {
       if (groups.length && !this.disposed && !this.leaving) this.persist();
     }
   }
-  startFloatingDrag(event) {
-    if (event.button !== 0 || event.shiftKey || event.target.closest('button, input, select, .view-switch')) return;
-    const header = event.target.closest('.dv-tabs-and-actions-container');
+  startFloatingDrag(event: PointerEvent) {
+    const target = event.target as Element;
+    if (event.button !== 0 || event.shiftKey || target.closest('button, input, select, .view-switch')) return;
+    const header = target.closest('.dv-tabs-and-actions-container');
     if (!header) return;
     const element = header.closest('.dv-groupview');
     const group = this.api.groups.find(group => group.element === element);
     if (group?.api.location.type !== 'floating') return;
     this.finishFloatingDrag?.();
-    const view = header.ownerDocument.defaultView;
-    const box = element.getBoundingClientRect();
+    const view = header.ownerDocument.defaultView!;
+    const box = group.element.getBoundingClientRect();
     const start = { x: event.clientX, y: event.clientY };
     const cleanup = () => {
       view.removeEventListener('pointerup', end);
@@ -245,8 +299,8 @@ export class DockingWorkspace {
       if (header.hasPointerCapture?.(event.pointerId)) header.releasePointerCapture(event.pointerId);
       this.finishFloatingDrag = null;
     };
-    const keydown = event => { if (event.key === 'Escape') cleanup(); };
-    const end = event => {
+    const keydown = (event: KeyboardEvent) => { if (event.key === 'Escape') cleanup(); };
+    const end = (event: PointerEvent) => {
       const dx = event.clientX - start.x;
       const dy = event.clientY - start.y;
       cleanup();
@@ -265,11 +319,11 @@ export class DockingWorkspace {
     header.setPointerCapture?.(event.pointerId);
     this.finishFloatingDrag = cleanup;
   }
-  async openPopout(panel, position) {
+  async openPopout(panel: DockItem, position?: PopoutPosition) {
     if (this.disposed || this.openingPopout || panel.api.location.type === 'popout') return;
     this.openingPopout = true;
-    const box = panel.group?.element.getBoundingClientRect() || this.host.getBoundingClientRect();
-    let external;
+    const box = ('group' in panel && panel.group?.element.getBoundingClientRect()) || this.host.getBoundingClientRect();
+    let external: Window | undefined;
     try {
       const opened = await this.api.addPopoutGroup(panel, {
         position: { left: box.left, top: box.top, width: Math.max(360, box.width), height: Math.max(300, box.height), ...position },
@@ -287,12 +341,12 @@ export class DockingWorkspace {
       }
     } finally { this.openingPopout = false; }
   }
-  preparePopout(external, panel) {
+  preparePopout(external: Window, panel: DockItem) {
     const doc = external.document;
-    const shell = this.root.cloneNode(false);
+    const shell = this.root.cloneNode(false) as HTMLElement;
     shell.removeAttribute('id');
     shell.classList.add('coo-dock-popout-root');
-    const container = doc.querySelector('.dv-popout-window');
+    const container = doc.querySelector('.dv-popout-window')!;
     container.classList.add('coo-dock-theme', 'coo-docking-workspace');
     doc.body.append(shell);
     shell.append(container);
@@ -314,7 +368,7 @@ export class DockingWorkspace {
       for (const key of style) {
         if (key.startsWith('--')) shell.style.setProperty(key, style.getPropertyValue(key));
       }
-      doc.title = `${panel.title || panel.id} - CooParticlesAPI Tools`;
+      doc.title = `${('title' in panel && panel.title) || panel.id} - CooParticlesAPI Tools`;
     };
     syncTheme();
     const theme = new MutationObserver(syncTheme);
@@ -334,36 +388,38 @@ export class DockingWorkspace {
     });
     resize();
   }
-  startDrag(event, item) {
+  startDrag(event: DragEvent, item: DockItem) {
     this.finishFloatingDrag?.();
     this.finishDrag?.();
-    const doc = event.target.ownerDocument;
-    const view = doc.defaultView;
+    const target = event.target as HTMLElement;
+    const doc = target.ownerDocument;
+    const view = doc.defaultView!;
     const ghost = doc.createElement('div');
     ghost.className = 'coo-dock-drag-preview';
-    ghost.textContent = item.title || item.activePanel?.title || '面板组';
+    const activePanel = 'activePanel' in item ? item.activePanel : undefined;
+    ghost.textContent = ('title' in item && item.title) || activePanel?.title || '面板组';
     const style = getComputedStyle(this.root);
     for (const key of ['--panel', '--text', '--line', '--accent', '--radius3', '--shadow']) {
       ghost.style.setProperty(key, style.getPropertyValue(key));
     }
     doc.body.append(ghost);
     event.dataTransfer?.setDragImage(ghost, 18, -14);
-    const source = item.group?.element || item.element;
+    const source = 'group' in item ? item.group.element : item.element;
     source.classList.add('coo-dock-drag-source');
-    const content = this.entries.find(entry => entry.id === (item.activePanel?.id || item.id))?.node;
+    const content = this.entries.find(entry => entry.id === (activePanel?.id || item.id))?.node;
     content?.classList.add('coo-dock-drag-source');
     const cleanup = () => {
       ghost.remove();
       source.classList.remove('coo-dock-drag-source');
       content?.classList.remove('coo-dock-drag-source');
-      event.target.removeEventListener('dragend', end);
+      target.removeEventListener('dragend', end);
       view.removeEventListener('dragend', end);
       view.removeEventListener('keydown', cancel, true);
       this.finishDrag = null;
     };
     let cancelled = false;
-    const cancel = event => { if (event.key === 'Escape') cancelled = true; };
-    const end = event => {
+    const cancel = (event: KeyboardEvent) => { if (event.key === 'Escape') cancelled = true; };
+    const end = (event: DragEvent) => {
       cleanup();
       const outside = event.clientX < 0 || event.clientY < 0 || event.clientX >= view.innerWidth || event.clientY >= view.innerHeight;
       if (!cancelled && outside && (event.screenX || event.screenY) && event.dataTransfer?.dropEffect === 'none') {
@@ -371,7 +427,7 @@ export class DockingWorkspace {
       }
     };
     view.addEventListener('dragend', end);
-    event.target.addEventListener('dragend', end, { once: true });
+    target.addEventListener('dragend', end, { once: true });
     view.addEventListener('keydown', cancel, true);
     this.finishDrag = cleanup;
   }
@@ -396,7 +452,7 @@ export class DockingWorkspace {
     for (const cleanup of this.popouts.values()) cleanup();
     this.popouts.clear();
     cancelAnimationFrame(this.layoutFrame);
-    clearTimeout(this.saveTimer);
+    clearTimeout(this.saveTimer!);
     this.subscription?.dispose();
     this.resize?.disconnect();
     this.visibility?.disconnect();
