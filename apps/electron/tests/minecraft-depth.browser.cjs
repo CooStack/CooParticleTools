@@ -217,7 +217,24 @@ async function run() {
     await page.getByText('Sword0', { exact: true }).first().click();
     await save('sword-selection', await canvas.screenshot());
     const scale = page.locator('[data-field="scale"] input').nth(1);
+    const button = name => page.getByRole('button', { name, exact: true });
     for (const number of ['1.25', '1.5']) {
+      if (number === '1.25') {
+        await button('重置布局').click();
+        await page.getByRole('dialog', { name: '恢复默认面板布局？' }).getByRole('button', { name: '取消' }).click();
+      } else {
+        await button('创建排列').click();
+        await button('编辑点集').click();
+        const editor = page.frameLocator('iframe[title="排列 PointsBuilder"]');
+        await editor.locator('.card[data-id]').first().click();
+        const count = editor.locator('#paramEditorHost .row').filter({ hasText: /count|点数|数量/ }).first().locator('input').first();
+        await count.click();
+        await page.keyboard.press('Control+a');
+        await page.keyboard.type('15');
+        await button('返回 Display').click();
+        await page.getByRole('dialog', { name: '排列 PointsBuilder 编辑器' }).waitFor({ state: 'hidden' });
+        assert.equal(await page.locator('.members button').count(), 15);
+      }
       await scale.click();
       assert.ok(await scale.evaluate(el => el === document.activeElement));
       await page.keyboard.press('Control+a');
