@@ -1022,7 +1022,7 @@ test('generator UI separates CPU and GPU particle forces', () => {
   const maskSidebarStart = page.indexOf(`<section v-else-if="activeWorkspace === 'cparticle_masks'" class="left-block">`);
   const maskSidebarEnd = page.indexOf('</section>', maskSidebarStart);
   const maskSidebar = page.slice(maskSidebarStart, maskSidebarEnd);
-  const projectGroupStart = page.indexOf("id: 'project',\n    label:");
+  const projectGroupStart = page.search(/id: 'project',\r?\n    label:/);
   const projectGroupEnd = page.indexOf('const emitterTypes', projectGroupStart);
   const projectGroup = page.slice(projectGroupStart, projectGroupEnd);
   const compactMediaStart = page.indexOf('@media (max-width: 1180px)');
