@@ -716,5 +716,5 @@ export function collectCParticleForceErrors(project) {
 export function collectCParticleForceWarnings(project) {
   return (Array.isArray(project?.forceCommands) ? project.forceCommands : [])
     .filter((command) => command?.enabled !== false && (command.selector?.type === 'SourceEquals' || command.selector?.type === 'SourceMask'))
-    .map((command) => `Force Command“${command.label}”使用运行时 sourceId；它不是可持久化 emitter ID，也不能填写 UUID、字符串 ID 或资源 ID。`);
+    .map((command) => `Force Command“${command.label}”的 sourceId 请填写本次运行分配的整数 ID。`);
 }

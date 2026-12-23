@@ -1,7 +1,9 @@
 export type GlassThemeId = 'glass-light' | 'glass-dark';
 export type ThemeId = GlassThemeId | 'corporate-light' | 'corporate-dark'
   | 'macos-vibrancy-light' | 'macos-vibrancy-dark'
-  | 'japanese-fresh-light' | 'japanese-fresh-dark';
+  | 'japanese-fresh-light' | 'japanese-fresh-dark'
+  | 'claude-light' | 'claude-dark'
+  | 'claude-parchment-light' | 'claude-parchment-dark';
 export interface ThemeOption {
   id: ThemeId;
   label: string;

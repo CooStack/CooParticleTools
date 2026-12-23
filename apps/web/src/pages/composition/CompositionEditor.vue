@@ -4,6 +4,7 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
 import CompositionTree from '../../components/composition/CompositionTree.vue';
 import CompositionProjectInspector from '../../components/composition/project/CompositionProjectInspector.vue';
 import TreeIcon from '../../components/composition/TreeIcon.vue';
+import SharedIcon from '../../components/SharedIcon.vue';
 import ParticlePreviewDialog from '../../components/ParticlePreviewDialog.vue';
 import '../../assets/styles/managed-workspace-editor.css';
 import '../../assets/styles/composition-workstation.css';
@@ -53,9 +54,9 @@ function chooseParticlePreview(value: string) {
     <ParticlePreviewDialog v-if="particlePreview" :kind="particlePreview.kind" :selected="particlePreview.selected" :options="particlePreview.options" @select="chooseParticlePreview" @close="particlePreview = null" />
     <header class="topbar workspace-editor-toolbar">
         <div class="topbar-left workspace-editor-identity">
-            <a v-if="!managedWorkspace" class="btn" href="./index.html" data-spa-route="workbench">项目</a>
+            <a v-if="!managedWorkspace" class="btn editor-back" href="./index.html" data-spa-route="workbench"><SharedIcon name="chevron-right" /><span>项目</span></a>
             <div class="brand">
-                <div class="brand-title workspace-editor-title">Composition 构建器</div>
+                <div class="brand-title workspace-editor-title"><SharedIcon class="project-icon" name="coo-composition" /><span>Composition 构建器</span></div>
             </div>
         </div>
         <div class="topbar-right workspace-editor-actions">
@@ -64,8 +65,8 @@ function chooseParticlePreview(value: string) {
                 <button id="btnPageCode" class="btn small">代码</button>
             </div>
             <span class="sep"></span>
-            <button id="btnSettings" class="btn">设置</button>
-            <button id="btnHotkeys" class="btn">快捷键</button>
+            <button id="btnSettings" class="btn"><SharedIcon name="settings-2" /><span>设置</span></button>
+            <button id="btnHotkeys" class="btn"><SharedIcon name="coo-keyboard" /><span>快捷键</span></button>
         </div>
     </header>
 
@@ -91,7 +92,7 @@ function chooseParticlePreview(value: string) {
                             <button id="btnReplayPreview" class="iconbtn" type="button" aria-label="重播" title="重播"><TreeIcon name="repeat" /></button>
                             <button id="btnJumpPreviewEnd" class="iconbtn" type="button" aria-label="跳到消散前" title="跳到消散前"><TreeIcon name="skip-forward" /></button>
                             <button id="btnCompileExpr" class="iconbtn" type="button" aria-label="编译表达式" title="编译表达式"><TreeIcon name="file-code" /></button>
-                            <button id="btnResetCamera" class="iconbtn" type="button" aria-label="重置镜头" title="重置镜头"><TreeIcon name="rotate-ccw" /></button>
+                            <button id="btnResetCamera" class="iconbtn" type="button" aria-label="重置镜头" title="重置镜头"><TreeIcon name="coo-reset-camera" /></button>
                             <button id="btnFullscreen" class="iconbtn" type="button" aria-label="预览全屏" title="预览全屏"><TreeIcon name="maximize" /></button>
                         </div>
                     </div>
@@ -147,7 +148,7 @@ function chooseParticlePreview(value: string) {
     <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true">
         <div class="modal-head">
             <div class="modal-title">设置</div>
-            <button id="btnCloseSettings" class="btn icon">X</button>
+            <button id="btnCloseSettings" class="btn icon" type="button" aria-label="关闭设置" title="关闭设置"><SharedIcon name="x" /></button>
         </div>
         <div class="modal-body">
             <div class="settings-layout">
@@ -247,7 +248,7 @@ function chooseParticlePreview(value: string) {
         <div class="modal-head">
             <div class="modal-title">快捷键设置</div>
             <input id="hkSearch" class="input" placeholder="搜索快捷键"/>
-            <button id="btnCloseHotkeys" class="btn icon">X</button>
+            <button id="btnCloseHotkeys" class="btn icon" type="button" aria-label="关闭快捷键设置" title="关闭快捷键设置"><SharedIcon name="x" /></button>
         </div>
         <div class="modal-body">
             <div id="hkHint" class="hint-line">点击“设置”后按下按键（Esc 取消，Backspace 清空）。</div>
@@ -264,7 +265,7 @@ function chooseParticlePreview(value: string) {
     <div id="cardPresetModal" class="modal modal-preset hidden" role="dialog" aria-modal="true" aria-labelledby="cardPresetTitle">
         <div class="modal-head modal-head-simple">
             <div id="cardPresetTitle" class="modal-title">卡片预设</div>
-            <button id="btnCloseCardPreset" class="btn icon" type="button" aria-label="关闭卡片预设窗口">X</button>
+            <button id="btnCloseCardPreset" class="btn icon" type="button" aria-label="关闭卡片预设窗口" title="关闭卡片预设窗口"><SharedIcon name="x" /></button>
         </div>
         <div class="modal-body preset-modal-body">
             <div id="cardPresetContext" class="preset-context">当前卡片</div>
@@ -276,8 +277,8 @@ function chooseParticlePreview(value: string) {
                     <div class="preset-tree-folders" data-preset-folder-list></div>
                     <div class="preset-folder-editor hidden" data-preset-folder-editor>
                         <input class="input" type="text" data-preset-folder-name placeholder="文件夹名称" maxlength="80" autocomplete="off"/>
-                        <button class="btn icon" type="button" data-preset-action="confirm-folder" title="确认创建" aria-label="确认创建">✓</button>
-                        <button class="btn icon" type="button" data-preset-action="cancel-folder" title="取消创建" aria-label="取消创建">×</button>
+                        <button class="btn icon" type="button" data-preset-action="confirm-folder" title="确认创建" aria-label="确认创建"><SharedIcon name="coo-check" /></button>
+                        <button class="btn icon" type="button" data-preset-action="cancel-folder" title="取消创建" aria-label="取消创建"><SharedIcon name="x" /></button>
                     </div>
                 </nav>
                 <div class="preset-browser-content">
@@ -326,7 +327,7 @@ function chooseParticlePreview(value: string) {
     <div id="nodePresetModal" class="modal modal-preset hidden" role="dialog" aria-modal="true" aria-labelledby="nodePresetTitle">
         <div class="modal-head modal-head-simple">
             <div id="nodePresetTitle" class="modal-title">卡片子节点预设</div>
-            <button id="btnCloseNodePreset" class="btn icon" type="button" aria-label="关闭子节点预设窗口">X</button>
+            <button id="btnCloseNodePreset" class="btn icon" type="button" aria-label="关闭子节点预设窗口" title="关闭子节点预设窗口"><SharedIcon name="x" /></button>
         </div>
         <div class="modal-body preset-modal-body">
             <div id="nodePresetContext" class="preset-context">当前子节点</div>
@@ -338,8 +339,8 @@ function chooseParticlePreview(value: string) {
                     <div class="preset-tree-folders" data-preset-folder-list></div>
                     <div class="preset-folder-editor hidden" data-preset-folder-editor>
                         <input class="input" type="text" data-preset-folder-name placeholder="文件夹名称" maxlength="80" autocomplete="off"/>
-                        <button class="btn icon" type="button" data-preset-action="confirm-folder" title="确认创建" aria-label="确认创建">✓</button>
-                        <button class="btn icon" type="button" data-preset-action="cancel-folder" title="取消创建" aria-label="取消创建">×</button>
+                        <button class="btn icon" type="button" data-preset-action="confirm-folder" title="确认创建" aria-label="确认创建"><SharedIcon name="coo-check" /></button>
+                        <button class="btn icon" type="button" data-preset-action="cancel-folder" title="取消创建" aria-label="取消创建"><SharedIcon name="x" /></button>
                     </div>
                 </nav>
                 <div class="preset-browser-content">
@@ -391,7 +392,7 @@ function chooseParticlePreview(value: string) {
             <div class="modal-head-actions">
                 <button id="btnReloadBuilderFrame" class="btn small">重载</button>
                 <button id="btnPullBuilderState" class="btn small primary">拉取并返回</button>
-                <button id="btnCloseBuilderModal" class="btn icon">X</button>
+                <button id="btnCloseBuilderModal" class="btn icon" type="button" aria-label="关闭 Builder 编辑器" title="关闭 Builder 编辑器"><SharedIcon name="x" /></button>
             </div>
         </div>
         <div class="modal-body no-pad">
@@ -409,7 +410,7 @@ function chooseParticlePreview(value: string) {
     <div id="bezierModal" class="modal modal-bezier hidden" role="dialog" aria-modal="true">
         <div class="modal-head">
             <div class="modal-title">Bezier 工具</div>
-            <button id="btnCloseBezierModal" class="btn icon">X</button>
+            <button id="btnCloseBezierModal" class="btn icon" type="button" aria-label="关闭 Bezier 工具" title="关闭 Bezier 工具"><SharedIcon name="x" /></button>
         </div>
         <div class="modal-body no-pad">
             <iframe id="bezierFrame" class="bezier-frame" title="Bezier 工具"></iframe>
@@ -426,7 +427,7 @@ function chooseParticlePreview(value: string) {
     <div id="confirmModal" class="modal modal-confirm hidden" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
         <div class="modal-head modal-head-simple">
             <div id="confirmTitle" class="modal-title">请确认</div>
-            <button id="btnCloseConfirmModal" class="btn icon">X</button>
+            <button id="btnCloseConfirmModal" class="btn icon" type="button" aria-label="关闭确认窗口" title="关闭确认窗口"><SharedIcon name="x" /></button>
         </div>
         <div class="modal-body">
             <div id="confirmMessage" class="confirm-message">确认执行该操作？</div>
@@ -439,3 +440,46 @@ function chooseParticlePreview(value: string) {
     </div>
 </div>
 </template>
+
+<style scoped>
+.workspace-editor-identity .brand {
+    min-width: 0;
+}
+
+.workspace-editor-toolbar .btn,
+.workspace-editor-title,
+.btn.icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.workspace-editor-title {
+    justify-content: flex-start;
+    min-width: 0;
+}
+
+.workspace-editor-title > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.editor-back {
+    flex: 0 0 auto;
+}
+
+.editor-back .shared-icon {
+    transform: rotate(180deg);
+}
+
+.composition-workstation #viewerWrap > .preview-title-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+}
+
+.preview-actions {
+    flex: 0 0 auto;
+}
+</style>

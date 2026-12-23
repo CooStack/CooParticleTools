@@ -1,6 +1,9 @@
 import {
-  getProjectDefinition, getProjectRoute, normalizeProjectType, parseProjectText, PARTICLE_PROJECT_EXTENSIONS
-} from '../../modules/projects/project-types.js';
+  getProjectFormat, getProjectRoute, normalizeProjectType, parseProjectText, PARTICLE_PROJECT_EXTENSIONS
+} from '../../modules/projects/project-format.ts';
+import { getElectronShell } from './bridge.js';
+
+export { getElectronShell, isElectronShell } from './bridge.js';
 
 export const PENDING_PROJECT_KEY = 'coo-particles-shell:pending-project';
 export const PENDING_GENERATOR_PROJECT_KEY = PENDING_PROJECT_KEY;
@@ -12,20 +15,8 @@ const routeCommandMap = Object.freeze({
   generator: 'generator',
   plugins: 'plugins',
   pointsbuilder: 'pointsbuilder',
-  'shader-builder': 'shader-builder',
   bezier: 'bezier'
 });
-
-export function getElectronShell() {
-  if (typeof window === 'undefined') {
-    return null;
-  }
-  return window.cooParticlesShell || null;
-}
-
-export function isElectronShell() {
-  return Boolean(getElectronShell()?.isElectron);
-}
 
 export function stashPendingProject(project = {}) {
   if (typeof window === 'undefined') {
@@ -129,7 +120,7 @@ export async function openProjectResult(router, result) {
     openId,
     projectType: type,
     filePath,
-    name: managed ? getProjectDefinition(type).nameOf(payload) : result.name || '',
+    name: managed ? getProjectFormat(type).nameOf(payload) : result.name || '',
     text: JSON.stringify(payload)
   });
   const failure = await router.push({ name: routeName, query });

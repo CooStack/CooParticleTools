@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { WorkspaceStore, WorkspaceWindow, parseWorkspace, validateLayouts, WORKSPACE_KEY } from '../src/modules/workspace/workspace-model.ts';
+import { EDITOR_PANELS, WorkspaceStore, WorkspaceWindow, parseWorkspace, validateLayouts, WORKSPACE_KEY } from '../src/modules/workspace/workspace-model.ts';
 import { constrainDockBounds, resizeDockBounds } from '../src/modules/workspace/workspace-geometry.ts';
 
 const memory = () => {
@@ -26,10 +26,10 @@ test('workspace saves all editors independently of projects; drafts do not mutat
 });
 test('exports round trip; importing never overwrites a matching name; resetting preserves presets', () => {
   const store = new WorkspaceStore(memory());
-  store.update('shader', layout());
+  store.update('composition', layout());
   store.save('制作');
   const text = store.export();
-  assert.deepEqual(parseWorkspace(text).layouts.shader, layout());
+  assert.deepEqual(parseWorkspace(text).layouts.composition, layout());
   store.import(text);
   assert.equal(store.data.presets[1].name, '制作 (2)');
   store.activate(null);
@@ -37,6 +37,21 @@ test('exports round trip; importing never overwrites a matching name; resetting 
   assert.equal(store.data.presets.length, 2);
   store.remove(store.data.presets[0].id);
   assert.equal(store.data.presets.length, 1);
+});
+test('old workspaces keep active layouts and presets without restoring the archived editor', () => {
+  const storage = memory();
+  const layouts = { shader: layout(), generator: layout() };
+  storage.setItem(WORKSPACE_KEY, JSON.stringify({
+    active: 'p', current: { shader: layout(), composition: layout() },
+    presets: [{ id: 'p', name: '旧预设', layouts }]
+  }));
+  const store = new WorkspaceStore(storage);
+  assert.equal(Object.hasOwn(EDITOR_PANELS, 'shader'), false);
+  assert.equal(store.data.active, 'p');
+  assert.deepEqual(store.data.current, { composition: layout() });
+  assert.deepEqual(store.data.presets[0].layouts, { generator: layout() });
+  store.import(JSON.stringify({ format: 'coo-workspace', version: 1, name: '导入', layouts }));
+  assert.deepEqual(store.data.current, { generator: layout() });
 });
 test('overwriting uses active ID and cannot duplicate names', () => {
   const store = new WorkspaceStore(memory());

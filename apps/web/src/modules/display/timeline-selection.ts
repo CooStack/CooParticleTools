@@ -1,4 +1,4 @@
-import type { DisplayKey, DisplayTrack, Property } from './scene';
+import type { DisplayKey, DisplayTrack, Property } from './project.ts';
 
 export interface TimelineKeyRef {
   track: DisplayTrack;

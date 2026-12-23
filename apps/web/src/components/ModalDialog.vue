@@ -1,4 +1,5 @@
 <template>
+  <Transition name="ui-overlay" @before-leave="el => el.inert = true">
   <div v-if="open" class="overlay-backdrop" @click.self="$emit('close')">
     <section class="panel overlay-panel" :class="sizeClass">
       <div class="panel-head">
@@ -16,6 +17,7 @@
       </div>
     </section>
   </div>
+  </Transition>
 </template>
 
 <script setup>

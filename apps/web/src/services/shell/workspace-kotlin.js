@@ -1,3 +1,7 @@
+import { assetCatalog, readAsset } from '../../modules/projects/asset-catalog.ts';
+
+export { pointsWorkspaceKotlin } from '../../modules/pointsbuilder/workspace-kotlin.ts';
+
 export function editorWorkspaceProjectPath() {
   return typeof window !== 'undefined' ? window.frameElement?.dataset.projectFilePath || '' : '';
 }
@@ -18,7 +22,6 @@ export async function workspaceEmitterKotlin(payload, target, shell, root) {
   let emitters = payload.emitters;
   // 快照供预览；工作区编译真正引用的是已保存的展示类，映射以该工程为准。
   if (root && emitters?.some(card => card.enabled !== false && card.displayEmission?.enabled && card.displayEmission.asset?.path)) {
-    const { assetCatalog, readAsset } = await import('../../modules/animation/assets.js');
     const catalog = await assetCatalog(shell, null, root);
     const sources = new Map();
     emitters = await Promise.all(emitters.map(async card => {
@@ -34,23 +37,4 @@ export async function workspaceEmitterKotlin(payload, target, shell, root) {
   }
   const { generateEmitterKotlin } = await import('../../modules/generator/codegen.js');
   return generateEmitterKotlin({ ...payload, emitters, kotlin: { ...payload.kotlin, className: target.name, packageName: target.packageName } });
-}
-
-export function pointsWorkspaceKotlin(target, parts) {
-  const body = [...parts.localDeclarations, parts.expression].join('\n\n');
-  return [
-    `package ${target.packageName}`,
-    '',
-    'import cn.coostack.cooparticlesapi.utils.NoiseMode',
-    'import cn.coostack.cooparticlesapi.utils.RelativeLocation',
-    'import cn.coostack.cooparticlesapi.utils.builder.PointsBuilder',
-    'import kotlin.math.*',
-    '',
-    ...parts.constants.flatMap((declaration) => [declaration, '']),
-    ...parts.declarations.flatMap((declaration) => [declaration, '']),
-    `fun ${target.name}() = run {`,
-    ...body.split('\n').map((line) => line ? `    ${line}` : ''),
-    '}',
-    ''
-  ].join('\n');
 }

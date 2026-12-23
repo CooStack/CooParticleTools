@@ -2,7 +2,7 @@ const fs = require('node:fs/promises');
 const { createRequire } = require('node:module');
 const vm = require('node:vm');
 
-const zipScript = require.resolve('../../../web/public/editors/assets/shader_builder/js/jszip.min.js');
+const zipScript = require.resolve('../../../web/public/editors/assets/shared/js/jszip.min.js');
 const fixtureModule = { exports: {} };
 vm.runInNewContext(require('node:fs').readFileSync(zipScript, 'utf8'), {
   module: fixtureModule, exports: fixtureModule.exports, require: createRequire(zipScript), Buffer, Uint8Array,

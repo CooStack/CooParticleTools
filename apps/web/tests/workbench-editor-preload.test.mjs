@@ -64,4 +64,7 @@ test('workbench prefetches the Composition, PointsBuilder, and Emitter route chu
   assert.match(router, /component: EDITOR_PAGE_LOADERS\.composition/);
   assert.match(router, /component: EDITOR_PAGE_LOADERS\.pointsbuilder/);
   assert.match(router, /component: EDITOR_PAGE_LOADERS\.generator/);
+  for (const source of [router, loaders]) {
+    assert.doesNotMatch(source, /ShaderBuilderPage|['"]\/?shader-builder['"]/);
+  }
 });

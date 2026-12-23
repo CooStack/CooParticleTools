@@ -358,28 +358,12 @@ body {
     outline-offset: -2px;
 }
 
-[data-tool-icon] {
-    width: 16px;
-    height: 16px;
-    flex: 0 0 16px;
-    background: currentColor;
-    mask: var(--tool-icon) center / contain no-repeat;
+@media (max-width: 1440px) {
+    .points-tools .btn {
+        gap: 4px;
+        padding-inline: 5px;
+    }
 }
-
-[data-tool-icon="move"] { --tool-icon: url("../../shared/icons/lucide/move.svg"); }
-[data-tool-icon="rotate-cw"] { --tool-icon: url("../../shared/icons/lucide/rotate-cw.svg"); }
-[data-tool-icon="maximize"] { --tool-icon: url("../../shared/icons/lucide/maximize.svg"); }
-[data-tool-icon="waypoints"] { --tool-icon: url("../../shared/icons/lucide/waypoints.svg"); }
-[data-tool-icon="flip-horizontal"] { --tool-icon: url("../../shared/icons/lucide/flip-horizontal.svg"); }
-[data-tool-icon="repeat"] { --tool-icon: url("../../shared/icons/lucide/repeat.svg"); }
-[data-tool-icon="circle-dot"] { --tool-icon: url("../../shared/icons/lucide/circle-dot.svg"); }
-[data-tool-icon="minus"] { --tool-icon: url("../../shared/icons/lucide/minus.svg"); }
-[data-tool-icon="triangle"] { --tool-icon: url("../../shared/icons/lucide/triangle.svg"); }
-[data-tool-icon="spline"] { --tool-icon: url("../../shared/icons/lucide/spline.svg"); }
-[data-tool-icon="mouse-pointer-2"] { --tool-icon: url("../../shared/icons/lucide/mouse-pointer-2.svg"); }
-[data-tool-icon="ruler"] { --tool-icon: url("../../shared/icons/lucide/ruler.svg"); }
-[data-tool-icon="magnet"] { --tool-icon: url("../../shared/icons/lucide/magnet.svg"); }
-[data-tool-icon="settings-2"] { --tool-icon: url("../../shared/icons/lucide/settings-2.svg"); }
 
 .topbar-tools {
     display: flex;

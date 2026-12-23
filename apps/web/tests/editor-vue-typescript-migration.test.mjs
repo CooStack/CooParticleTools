@@ -18,7 +18,7 @@ import {
 
 const read = relative => readFile(new URL(relative, import.meta.url), 'utf8');
 
-test('the manifest exposes all eight canonical editor URLs and domain Vue templates', async () => {
+test('the manifest exposes all canonical editor URLs and domain Vue templates', async () => {
   assert.deepEqual(
     Object.values(editorDocuments).map(definition => definition.path).sort(),
     Object.keys(EDITOR_DOCUMENT_COMPONENTS).map(page => `editors/${page}`).sort()
@@ -30,7 +30,7 @@ test('the manifest exposes all eight canonical editor URLs and domain Vue templa
     const { errors } = compileTemplate({ source: template, filename: component, id: definition.component });
     assert.deepEqual(errors, [], `${component} must compile as a Vue template`);
     if (definition.entry) {
-      assert.match(definition.entry, /^(?:pointsbuilder\/editor|composition\/editor|generator\/editor|shaderbuilder\/editor|bezier|code-tip)\/[\w-]+\.entry$/);
+      assert.match(definition.entry, /^(?:pointsbuilder\/editor|composition\/editor|generator\/editor|bezier|code-tip)\/[\w-]+\.entry$/);
       await access(new URL(`../src/modules/${definition.entry}.ts`, import.meta.url));
     }
     for (const asset of [...definition.styles, ...(definition.scripts || [])]) {
@@ -43,6 +43,7 @@ test('generated shells preserve asset order, body contracts and root or nested b
   for (const base of ['/', '/CooParticlesAPITools/']) {
     for (const [key, definition] of Object.entries(editorDocuments)) {
       const shell = renderEditorShell(key, base);
+      assert.ok(shell.includes(`<link rel="icon" type="image/svg+xml" href="${base}coo-particles.svg">`));
       const styles = [...shell.matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map(match => match[1]);
       assert.deepEqual(styles, definition.styles.map(asset => `${base}${asset}`));
       const scripts = [...shell.matchAll(/<script src="([^"]+)"><\/script>/g)].map(match => match[1]);
@@ -216,6 +217,15 @@ async function runBootstrap(key, {
   const context = {
     editorDocuments: documents,
     async hydrateDockingWorkspaces() {},
+    installMotion() {
+      listeners.set('motion', true);
+      return () => listeners.delete('motion');
+    },
+    installCaretMotion(target) {
+      assert.equal(target, document);
+      listeners.set('caret', true);
+      return () => listeners.delete('caret');
+    },
     applyAppTheme(theme) { document.body.dataset.theme = theme; },
     watchAppTheme(handler) {
       listeners.set('theme-change', handler);
@@ -299,8 +309,11 @@ test('bootstrap mounts each document before compatibility controllers and runtim
     assert.equal(typeof themeWatch, definition.body['data-theme'] && !definition.entry ? 'function' : 'undefined');
     pagehide({ persisted: true });
     assert.equal(result.events.includes('unmount'), false);
+    assert.ok(result.listeners.has('motion') && result.listeners.has('caret'));
     pagehide({ persisted: false });
     assert.equal(result.events.at(-1), 'unmount');
+    assert.equal(result.listeners.has('motion'), false);
+    assert.equal(result.listeners.has('caret'), false);
     assert.equal(result.listeners.has('theme-change'), false, `${key}: theme listener is released on pagehide`);
   }
 });
@@ -344,6 +357,8 @@ test('bootstrap awaits Vue readiness and unmounts when async component initializ
   assert.deepEqual(failed.messages, []);
   assert.ok(failed.events.includes('unmount'));
   assert.equal(failed.listeners.has('theme-change'), false);
+  assert.equal(failed.listeners.has('motion'), false);
+  assert.equal(failed.listeners.has('caret'), false);
 });
 
 test('iframe bootstrap posts readiness to the parent origin only after asynchronous runtime initialization', async () => {
@@ -468,7 +483,7 @@ test('authored editors live in domain TypeScript modules with no legacy namespac
     await assert.rejects(access(new URL(`../${directory}`, import.meta.url)), { code: 'ENOENT' }, directory);
   }
   for (const directory of [
-    'composition/editor', 'pointsbuilder/editor', 'generator/editor', 'shaderbuilder/editor',
+    'composition/editor', 'pointsbuilder/editor', 'generator/editor',
     'editor-host', 'code-tip', 'theme/editor', 'preview/editor', 'controls', 'workspace'
   ]) {
     const source = await readdir(new URL(`../src/modules/${directory}`, import.meta.url), { recursive: true });

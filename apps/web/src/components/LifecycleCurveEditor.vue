@@ -1,7 +1,7 @@
 <template>
   <div ref="hostRef" class="curve-editor-host" :style="expanded ? { height: `${collapsedHeight}px` } : null">
   <Teleport :to="overlayTarget" :disabled="!expanded">
-  <div v-bind="$attrs" class="curve-editor" :class="{ expanded, disabled: !curveActive, colorized: hasColorGradient }" :style="expandedStyle" @dblclick.self="toggleExpanded">
+  <div ref="editorRef" v-bind="$attrs" class="curve-editor" :class="{ expanded, disabled: !curveActive, colorized: hasColorGradient }" :style="expandedStyle" @dblclick.self="toggleExpanded">
     <div class="curve-head">
       <div class="curve-drag-handle" @pointerdown="startWindowDrag">
         <div class="curve-title">{{ title }}</div>
@@ -13,9 +13,9 @@
           <option value="linear">线性</option>
           <option value="bezier">贝塞尔</option>
         </CustomSelect>
-        <button class="curve-btn" type="button" :disabled="!curveActive || !canAddFrame" @click="addFrameAt(50)">+</button>
-        <button class="curve-btn" type="button" :disabled="!curveActive || !canDeleteSelected" @click="deleteSelected">-</button>
-        <button class="curve-btn" type="button" :title="expanded ? '收起' : '展开'" :aria-label="expanded ? '收起' : '展开'" @click="toggleExpanded"><SharedIcon name="maximize" /></button>
+        <button class="curve-btn" type="button" title="添加关键帧" aria-label="添加关键帧" :disabled="!curveActive || !canAddFrame" @click="addFrameAt(50)"><SharedIcon name="coo-keyframe-add" /></button>
+        <button class="curve-btn" type="button" title="删除选中关键帧" aria-label="删除选中关键帧" :disabled="!curveActive || !canDeleteSelected" @click="deleteSelected"><SharedIcon name="coo-keyframe-remove" /></button>
+        <button class="curve-btn" type="button" :title="expanded ? '收起' : '展开'" :aria-label="expanded ? '收起' : '展开'" @click="toggleExpanded"><SharedIcon :name="expanded ? 'coo-collapse' : 'maximize'" /></button>
       </div>
     </div>
 
@@ -136,7 +136,8 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { allowsUiMotion } from '../modules/workspace/ui-motion.ts';
 import NumericInput from './NumericInput.vue';
 import CustomSelect from './CustomSelect.vue';
 import SharedIcon from './SharedIcon.vue';
@@ -163,6 +164,8 @@ const props = defineProps({
 
 const svgRef = ref(null);
 const hostRef = ref(null);
+const editorRef = ref(null);
+let expandAnimation;
 const collapsedHeight = ref(0);
 let hostObserver;
 const overlayTarget = shallowRef('body');
@@ -287,11 +290,26 @@ watch(() => props.curve.id, () => {
   syncDisplayBounds();
 });
 
-function toggleExpanded() {
+async function toggleExpanded() {
   stopWindowDrag();
+  const editor = editorRef.value;
+  const animate = editor.ownerDocument.documentElement.dataset.motion === 'full' && allowsUiMotion(editor);
+  const before = animate && editor.getBoundingClientRect();
+  expandAnimation?.cancel();
   if (!expanded.value) collapsedHeight.value = hostRef.value?.getBoundingClientRect().height || 0;
   expanded.value = !expanded.value;
   if (!expanded.value) windowOffset.value = { x: 0, y: 0 };
+  if (!before) return;
+  await nextTick();
+  const after = editor.getBoundingClientRect();
+  if (!after.width || !after.height) return;
+  // Keep the plot's hit coordinates stable while its edges unfold towards the viewport.
+  const x = before.left + before.width / 2 < after.left + after.width / 2;
+  const inset = x ? '12% 34% 12% 3%' : '12% 3% 12% 34%';
+  expandAnimation = editor.animate([
+    { clipPath: `inset(${inset} round 18px)`, opacity: .35 },
+    { clipPath: 'inset(0 round 0px)', opacity: 1 }
+  ], { duration: expanded.value ? 340 : 240, easing: 'cubic-bezier(.2,.78,.24,1)' });
 }
 
 function startWindowDrag(event) {
@@ -713,6 +731,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  expandAnimation?.cancel();
   hostObserver?.disconnect();
   cancelPointDrag();
   stopWindowDrag();

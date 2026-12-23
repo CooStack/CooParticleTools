@@ -4,7 +4,7 @@
 
 Authored editor code now belongs to domain TypeScript modules under
 `apps/web/src/modules`, not a separate legacy namespace. Composition,
-PointsBuilder, Generator, and ShaderBuilder controllers live in their domain's
+PointsBuilder and Generator controllers live in their domain's
 `editor` directory. Shared controls, themes, preview, workspace, project storage,
 and utilities live with their corresponding domains. The unused blog is removed.
 
@@ -24,7 +24,6 @@ context links remain usable.
 | `composition_pointsbuilder.html` | `pointsbuilder/PointsBuilderEditor.vue`, composition prop |
 | `composition_builder.html` | `composition/CompositionEditor.vue` |
 | `generator.html` | `generator/EmitterEditor.vue` |
-| `shader_builder.html` | `shaderbuilder/ShaderEditor.vue` |
 | `bezier.html` | `bezier/BezierEditor.vue` |
 | `assets/composition_builder/bezier_tool.html` | `composition/CompositionBezierEditor.vue` |
 | `assets/code_tip/index.html` | `code-tip/CodeTipPage.vue` |

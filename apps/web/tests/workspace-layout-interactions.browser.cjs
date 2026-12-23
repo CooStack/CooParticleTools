@@ -13,7 +13,7 @@ const base = process.env.WORKSPACE_TEST_URL || 'http://127.0.0.1:5175';
     const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    for (const url of ['/generator', '/composition', '/pointsbuilder', '/shader-builder']) {
+    for (const url of ['/generator', '/composition', '/pointsbuilder']) {
       await page.goto(base + url);
       const ui = url === '/generator' ? page : page.frameLocator('.editor-page-frame');
       await ui.locator('[data-workspace-window="preview"] canvas').first().waitFor();
@@ -63,9 +63,17 @@ const base = process.env.WORKSPACE_TEST_URL || 'http://127.0.0.1:5175';
         assert.equal(await page.locator('.wl-floating').count(), 3);
         await page.getByRole('button', { name: '关闭工作区菜单' }).click();
       }
-      if (url === '/shader-builder') {
+      if (url === '/pointsbuilder') {
         const inspector = ui.locator('[data-workspace-window="inspector"]');
-        await inspector.evaluate(node => { node.scrollTop = node.scrollHeight; });
+        // The default PointsBuilder tab may fit entirely inside the inspector.
+        const spacer = await inspector.evaluateHandle(node => {
+          const spacer = document.createElement('div');
+          spacer.style.minHeight = '120%';
+          node.append(spacer);
+          node.scrollTop = node.scrollHeight;
+          return spacer;
+        });
+        assert.ok(await inspector.evaluate(node => node.scrollTop > 0), 'inspector must scroll before testing its border');
         const bounds = await inspector.boundingBox();
         const border = ui.locator('[data-workspace-frame="inspector"] [data-edge="e"]');
         const hit = await border.boundingBox();
@@ -73,6 +81,7 @@ const base = process.env.WORKSPACE_TEST_URL || 'http://127.0.0.1:5175';
         await border.focus();
         await border.press('ArrowLeft');
         assert.ok((await inspector.boundingBox()).width < bounds.width);
+        await spacer.evaluate(node => node.remove());
       }
       await page.setViewportSize({ width: 390, height: 844 });
       await page.waitForTimeout(300);

@@ -25,7 +25,9 @@ test('legacy route bridge emits Vue route names', async () => {
   try {
     await import(`../src/modules/editor-host/navigation.ts?test=${Date.now()}`);
     assert.equal(window.__legacySpaRoutes.workbench, '/workbench');
-    assert.equal(window.__legacySpaRoutes['shader-builder'], '/shader-builder');
+    assert.equal(window.__legacySpaRoutes['shader-builder'], undefined);
+    assert.equal(window.__legacyResolveHref('./shader_builder.html?old=1'), './shader_builder.html?old=1');
+    assert.equal(window.__legacyResolveHref('./pointsbuilder.html?open=1'), '/pointsbuilder?open=1');
     assert.equal(window.__legacySpaRoutes.pointsbuilder, '/pointsbuilder');
     assert.equal(window.__legacySpaRoutes['composition-pointsbuilder'], '/composition-pointsbuilder');
     assert.equal(window.__legacySpaRoutes.shaderBuilder, undefined);

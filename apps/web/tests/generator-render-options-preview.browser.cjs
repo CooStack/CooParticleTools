@@ -19,8 +19,10 @@ const { chromium } = require('C:/Users/CooStack/.cache/codex-runtimes/codex-prim
       await page.evaluate(async () => {
         const { createThreePointsPreview } = await import('/src/modules/preview/three-points-preview.js');
         const host = document.createElement('div');
-        host.style.cssText = 'position:fixed;inset:0;z-index:1000000;background:#000';
+        host.style.cssText = 'position:fixed;inset:0;z-index:1000000';
         const canvas = document.createElement('canvas');
+        // The preview applies its theme to the host. Count white pixels against a fixed canvas background.
+        canvas.style.cssText = 'display:block;width:100%;height:100%;background:#000';
         canvas.id = 'render-options-test';
         host.append(canvas);
         document.body.append(host);

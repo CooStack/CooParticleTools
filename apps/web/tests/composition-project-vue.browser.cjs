@@ -48,9 +48,9 @@ const baseline = process.env.COO_PROJECT_BASELINE === '1';
     await page.locator('.dv-tab').getByText('根组合行为', { exact: true }).click();
     const flow = scope.locator('.tick-actions');
     const chooseNode = async (label) => {
-      await flow.locator('.tick-toolbar .cp-select-trigger').click();
-      await page.getByRole('option', { name: label, exact: true }).click();
-      await flow.getByRole('button', { name: '添加节点', exact: true }).click();
+      await flow.getByRole('button', { name: '适应画布', exact: true }).click();
+      await flow.locator('.block-catalog').getByRole('button', { name: label, exact: true }).click();
+      await flow.locator('.tick-snap[data-owner="entry"][data-port="next"]').last().click();
     };
     assert.equal(await flow.getByRole('button', { name: '变量与常量', exact: true }).count(), 0);
     assert.equal(await scope.locator('[data-act="add-global-var"]').count(), 0);

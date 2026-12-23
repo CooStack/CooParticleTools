@@ -265,14 +265,35 @@
     grid-template-columns: minmax(0, 1fr);
     gap: var(--editor-island-pad, 10px);
 }
-.composition-workstation #projectSection :is(.section-block, .subgroup) {
+.composition-workstation #projectSection .section-block {
+    margin: 0;
+    padding: var(--editor-island-pad);
+}
+.composition-workstation #projectSection .section-block > .grid2,
+.composition-workstation #projectSection .subgroup > .grid3:not(.vector-axes) {
+    gap: var(--editor-island-pad);
+}
+.composition-workstation #projectSection .section-block:has(> .list-tools) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+}
+.composition-workstation #projectSection .section-block > .kv-list {
+    flex: 1 0 100%;
+    min-width: 0;
+}
+.composition-workstation #projectSection .section-block > .kv-list:empty {
+    display: none;
+}
+.composition-workstation #projectSection .subgroup {
     margin: 0;
     padding: 0;
     background: none;
     border: 0;
     border-radius: 0;
 }
-.composition-workstation #projectSection :is(.section-block + .section-block, .section-block > .subgroup),
+.composition-workstation #projectSection .section-block > .subgroup,
 .composition-workstation #cardsRoot.preview-editor-root .composition-editor-grid .subgroup + .subgroup {
     border-top: 1px solid var(--line);
     padding-top: var(--editor-island-pad, 10px);
@@ -351,4 +372,3 @@
     border-radius: 0;
     box-shadow: none;
 }
-

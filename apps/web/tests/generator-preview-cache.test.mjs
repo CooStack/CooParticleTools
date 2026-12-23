@@ -718,7 +718,7 @@ test('generator preview warns when resource Force data is unavailable', () => {
     new Set(snapshot.warnings.map((warning) => warning.message)),
     new Set([
       'Texture 需要上传可采样纹理才能在 Web 预览中模拟；Kotlin 仍按声明的 ResourceLocation 生成。',
-      'FluidFlow 需要客户端注册三维资源绑定；Web 预览不会用二维纹理伪造流场。'
+      'Web 预览跳过 FluidFlow。请在客户端注册三维资源绑定后查看流场。'
     ])
   );
 });

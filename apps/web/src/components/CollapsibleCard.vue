@@ -76,6 +76,7 @@ function toggle(): void {
 }
 
 .collapsible-card__toggle {
+  flex: 1;
   display: inline-flex;
   align-items: center;
   gap: 8px;

@@ -4,6 +4,8 @@ import { createProjectPayload, parseProjectText, PARTICLE_PROJECT_EXTENSIONS } f
 import { pointsWorkspaceKotlin } from '../src/services/shell/workspace-kotlin.js';
 import { exportWorkspaceBatch, workspaceProjectFiles } from '../src/services/shell/workspace-batch.js';
 import { assetCatalog } from '../src/modules/animation/assets.js';
+import { readAsset } from '../src/modules/projects/asset-catalog.ts';
+import { workspacePointSets } from '../src/modules/display/array-edit.ts';
 import { newClip } from '../src/modules/animation/score.js';
 
 test('batch export and the asset catalog include projects in sibling packages', async () => {
@@ -16,6 +18,45 @@ test('batch export and the asset catalog include projects in sibling packages', 
   assert.equal(catalog.length, 1);
   assert.equal(catalog[0].packageName, 'cn.effects');
   assert.equal(catalog[0].filePath, file.filePath);
+});
+
+test('the workspace catalog keeps owner metadata but only marks referenceable assets', async () => {
+  const root = 'D:\\Effects\\';
+  const files = ['Shot.cpa', 'Arc.CPB', 'Legacy.cp', 'Blade.v2.CPD', 'Ash.cpe', 'Sky.cpc']
+    .map(name => ({ name, filePath: `${root}main\\fx\\${name}` }));
+  const tree = { packageName: 'fx', files, folders: [] };
+  const workspace = { ok: true, root, modules: [{ path: '', tree }, { path: 'unbound' }] };
+  const shell = {
+    listParticleWorkspace: async () => workspace,
+    async readTextFile(path, options) {
+      assert.equal(path, files[3].filePath);
+      assert.deepEqual(options, { addToRecent: false });
+      return { ok: true, text: '{"tool":"display"}' };
+    }
+  };
+  const items = await assetCatalog(shell, null, root);
+  assert.deepEqual(items.map(item => item.type), ['', '', '', 'display', 'generator', 'composition']);
+  assert.equal(items[0].modulePath, '');
+  assert.equal(items[0].packageName, 'fx');
+  assert.equal(items[3].key, 'main/fx/Blade.v2.CPD');
+  assert.equal(items[3].name, 'Blade.v2');
+  assert.equal((await readAsset(items[3], shell, null)).type, 'display');
+  assert.deepEqual(workspacePointSets(workspace, root.toLowerCase()), [{ ...files[1], label: 'fx / Arc.CPB' }]);
+  await assert.rejects(assetCatalog(shell, null, 'D:\\Other'), /工作区已切换/);
+  assert.throws(() => workspacePointSets(workspace, 'D:\\Other'), /工作区已切换/);
+});
+
+test('standalone assets read repository records without requiring the desktop bridge', async () => {
+  const records = ['animation', 'pointsbuilder', 'composition', 'display', 'generator']
+    .map(tool => ({ id: `id-${tool}`, tool, name: tool, payload: { projectName: tool } }));
+  const repository = {
+    list: async () => records,
+    get: async (type, id) => records.find(record => record.tool === type && record.id === id)
+  };
+  const items = await assetCatalog(null, repository);
+  assert.deepEqual(items.map(item => item.key), ['id-composition', 'id-display', 'id-generator']);
+  assert.deepEqual(await readAsset(items[0], null, repository), { type: 'composition', payload: records[2].payload });
+  await assert.rejects(readAsset({ ...items[0], record: 'gone' }, null, repository), /找不到素材 composition/);
 });
 
 test('package export includes descendants but not similarly named siblings or other modules', () => {

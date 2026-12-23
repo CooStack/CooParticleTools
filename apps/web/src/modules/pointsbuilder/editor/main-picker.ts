@@ -1,3 +1,5 @@
+import { iconMarkup } from "../../controls/icon.ts";
+
 export function createPickerModule(ctx = {}) {
     const {
         settingsModal,
@@ -216,7 +218,7 @@ export function createPickerModule(ctx = {}) {
 
             const setBtn = document.createElement("button");
             setBtn.className = "sethk btn icon preset-icon-btn";
-            setBtn.textContent = "⌨";
+            setBtn.innerHTML = iconMarkup("coo-keyboard");
             setBtn.title = "设置该预设的快捷键";
             setBtn.addEventListener("click", (ev) => {
                 ev.stopPropagation();
@@ -431,7 +433,7 @@ export function createPickerModule(ctx = {}) {
             // 在“选择添加”里提供快速设置快捷键
             const setBtn = document.createElement("button");
             setBtn.className = "sethk";
-            setBtn.textContent = "⌨";
+            setBtn.innerHTML = iconMarkup("coo-keyboard");
             setBtn.title = "设置该卡片的快捷键";
             setBtn.addEventListener("click", (ev) => {
                 ev.stopPropagation();

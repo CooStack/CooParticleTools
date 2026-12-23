@@ -36,12 +36,6 @@ TOOLS = [
         "route": "/composition-pointsbuilder",
     },
     {
-        "id": "shader-builder",
-        "title": "Shader Builder",
-        "description": "Renderer shader and post-processing graph editor.",
-        "route": "/shader-builder",
-    },
-    {
         "id": "generator",
         "title": "Generator",
         "description": "Particle emitter parameter generator.",
@@ -71,10 +65,6 @@ TEMPLATES = {
             "payload": {"cards": [{"name": "Burst", "bindMode": "point", "point": {"x": 0, "y": 0, "z": 0}}]},
         },
         {"id": "orbital", "name": "Orbital Composition", "payload": {"cards": [{"name": "Orbit", "bindMode": "builder"}]}},
-    ],
-    "shader-builder": [
-        {"id": "flat-color", "name": "Flat Color Model", "payload": {"model": {"primitive": "sphere"}}},
-        {"id": "blur-stack", "name": "Bloom Stack", "payload": {"post": {"nodeNames": ["Bloom", "ToneMap"]}}},
     ],
     "generator": [
         {"id": "pulse", "name": "Pulse Emitter", "payload": {"count": 24, "speed": 0.3, "spread": 0.25}},

@@ -6,6 +6,73 @@ const runtime = createRequire(path.join(process.env.COO_BROWSER_MODULES ||
 const { chromium } = runtime('playwright');
 const base = process.env.COO_TEST_URL || 'http://127.0.0.1:7597';
 
+async function testPreferences(page) {
+  await page.goto(`${base}/workbench`);
+  const peer = await page.context().newPage();
+  await peer.goto(`${base}/plugins`);
+  const picker = page.getByRole('combobox', { name: '动效程度' });
+  const open = () => page.locator('.workspace-preferences').click();
+  await open();
+  assert.equal(await picker.innerText(), '完全动效');
+  for (const [level, label] of [['low', '低动效'], ['none', '无动效'], ['full', '完全动效']]) {
+    await picker.click();
+    await page.getByRole('option', { name: label, exact: true }).click();
+    await peer.waitForFunction(value => document.documentElement.dataset.motion === value, level);
+    assert.equal(await page.locator('.project-section').evaluate(el =>
+      getComputedStyle(el).transitionProperty.includes('translate')), level === 'full');
+    await page.reload();
+    await open();
+    assert.equal(await picker.innerText(), label);
+    if (level === 'none') {
+      await page.keyboard.press('Escape');
+      await page.locator('.app-preferences-modal').waitFor({ state: 'detached' });
+      await testWorkbench(page, true);
+      await testSharedMotion(page, true);
+      await page.reload();
+      await open();
+    }
+  }
+  await peer.close();
+}
+
+async function testEditorWindows(page) {
+  for (const [route, trigger] of [['composition', '#btnSettings'], ['pointsbuilder', '#btnHotkeys']]) {
+    await page.goto(`${base}/${route}`);
+    const editor = page.frameLocator('iframe.editor-page-frame');
+    await editor.locator('.coo-docking-workspace').first().waitFor();
+    const button = editor.locator(trigger);
+    const dialog = editor.locator('#settingsModal');
+    await button.click();
+    const sample = el => {
+      const transitions = el.getAnimations();
+      const scale = transitions.find(a => a.transitionProperty === 'scale');
+      if (!scale) return null;
+      scale.pause();
+      scale.currentTime = scale.effect.getTiming().duration * .35;
+      const style = getComputedStyle(el);
+      const state = { scale: parseFloat(style.scale), pointer: style.pointerEvents, display: style.display };
+      for (const a of transitions) a.finish();
+      return state;
+    };
+    const enter = await dialog.evaluate(sample);
+    assert.ok(enter && enter.scale > .92 && enter.scale < 1.04, `${route} enter: ${JSON.stringify(enter)}`);
+    await editor.locator('#btnCloseSettings').click();
+    const exit = await dialog.evaluate(sample);
+    assert.ok(exit && exit.scale > .94 && exit.scale < 1 && exit.pointer === 'none' && exit.display !== 'none',
+      `${route} exit: ${JSON.stringify(exit)}`);
+    await dialog.waitFor({ state: 'hidden' });
+    await button.evaluate(el => { el.click(); el.ownerDocument.querySelector('#btnCloseSettings').click(); el.click(); });
+    await dialog.waitFor();
+    await editor.locator('#btnCloseSettings').click();
+    await dialog.waitFor({ state: 'hidden' });
+    await button.evaluate(el => { el.ownerDocument.documentElement.dataset.motion = 'none'; });
+    await button.click();
+    assert.equal(await dialog.evaluate(el => el.getAnimations().length), 0);
+    await editor.locator('#btnCloseSettings').click();
+    assert.equal(await dialog.isVisible(), false);
+  }
+}
+
 async function testWorkbench(page, reduced) {
   await page.goto(`${base}/workbench`);
   const launcher = page.getByRole('button', { name: '新建项目', exact: true });
@@ -113,6 +180,16 @@ async function testSharedMotion(page, reduced) {
 (async () => {
   const browser = await chromium.launch({ headless: true, channel: 'msedge' });
   try {
+    const context = await browser.newContext({ viewport: { width: 390, height: 820 } });
+    const settings = await context.newPage();
+    settings.setDefaultTimeout(6000);
+    await settings.addInitScript(() => localStorage.setItem('coo-particles:app-theme', 'glass-dark'));
+    await testPreferences(settings);
+    await context.close();
+    const editors = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
+    editors.setDefaultTimeout(10000);
+    await testEditorWindows(editors);
+    await editors.close();
     for (const [width, reduced] of [[1280, false], [390, false], [390, true]]) {
       const page = await browser.newPage({
         reducedMotion: reduced ? 'reduce' : 'no-preference',

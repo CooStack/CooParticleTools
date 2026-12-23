@@ -1,5 +1,5 @@
 import { APP_THEME_STORAGE_KEY as STORAGE_KEY, DEFAULT_THEME_ID, normalizeThemeId } from './options.js';
-import { getElectronShell } from '../../services/shell/electron-shell.js';
+import { getElectronShell } from '../../services/shell/bridge.js';
 
 /*
  * The app-global theme: shell, every builder, and the Electron title bar.

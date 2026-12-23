@@ -8,7 +8,7 @@ const { chromium } = runtimeRequire('playwright');
 const { PNG } = runtimeRequire('pngjs');
 
 const routes = ['workbench', 'plugins', 'generator', 'pointsbuilder', 'composition',
-  'composition-pointsbuilder', 'generator-pointsbuilder', 'shader-builder'];
+  'composition-pointsbuilder', 'generator-pointsbuilder'];
 const themes = ['light-1', 'glass-dark-blue', 'glass-light-neutral'];
 const output = path.resolve('test-results/application-islands');
 const base = process.env.COO_TEST_URL || 'http://127.0.0.1:5175';
@@ -81,7 +81,7 @@ const base = process.env.COO_TEST_URL || 'http://127.0.0.1:5175';
         await context.close();
       }
     }
-    console.log('PASS: 8 routes x 3 themes x 2 widths; rounded islands, no horizontal page overflow, nonblank preview pixels.');
+    console.log(`PASS: ${routes.length} routes x ${themes.length} themes x 2 widths; rounded islands, no horizontal page overflow, nonblank preview pixels.`);
   } finally {
     fs.writeFileSync(path.join(output, 'audit.json'), JSON.stringify(report, null, 2));
     await browser.close();

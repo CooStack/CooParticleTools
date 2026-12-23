@@ -7,7 +7,7 @@ type WorkspaceShell = {
 type WorkspaceWindow = Window & { cooParticlesShell?: WorkspaceShell };
 type LayoutStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-const EDITORS = ['generator', 'composition', 'composition-compact', 'pointsbuilder', 'composition-pointsbuilder', 'shader', 'animation', 'animation-compact'];
+const EDITORS = ['generator', 'composition', 'composition-compact', 'pointsbuilder', 'composition-pointsbuilder', 'animation', 'animation-compact'];
 export const dockingStorageKey = (editor: string): string => `coo-docking-workspace-v2:${editor}`;
 
 export function migrateEmitterDockingLayout(layout: SerializedDockview): SerializedDockview {

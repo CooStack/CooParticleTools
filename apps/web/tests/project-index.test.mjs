@@ -64,14 +64,16 @@ test('keeps projects without a file path as separate records', () => {
 test('filters the project index by editor type', () => {
   const items = [
     { id: 'a', tool: 'animation' },
+    { id: 'd', tool: 'display' },
     { id: 'c', tool: 'composition' },
     { id: 'e', tool: 'generator' },
     { id: 'p', tool: 'pointsbuilder' },
-    { id: 's', tool: 'shader-builder' }
+    { id: 'u', tool: 'unknown' }
   ];
 
-  assert.deepEqual(filterProjectItems(items, '').map((item) => item.id), ['a', 'c', 'e', 'p', 's']);
+  assert.deepEqual(filterProjectItems(items, '').map((item) => item.id), ['a', 'd', 'c', 'e', 'p', 'u']);
   assert.deepEqual(filterProjectItems(items, 'animation').map((item) => item.id), ['a']);
+  assert.deepEqual(filterProjectItems(items, 'display').map((item) => item.id), ['d']);
   assert.deepEqual(filterProjectItems(items, 'composition').map((item) => item.id), ['c']);
   assert.deepEqual(filterProjectItems(items, 'emitter').map((item) => item.id), ['e']);
   assert.deepEqual(filterProjectItems(items, 'pointsbuilder').map((item) => item.id), ['p']);

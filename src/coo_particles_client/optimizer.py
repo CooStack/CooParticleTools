@@ -3,31 +3,37 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .plugin_manager import PluginManager
+from .project_store import ProjectStore
+
 
 class OptimizationService:
-    def __init__(self, runtime):
-        self.runtime = runtime
+    def __init__(self, *, web_dist_dir: Path, data_dir: Path, projects: ProjectStore, plugins: PluginManager):
+        self.web_dist_dir = web_dist_dir
+        self.data_dir = data_dir
+        self.projects = projects
+        self.plugins = plugins
         self._asset_snapshot = None
 
     def status(self) -> dict:
         return {
-            "webDistReady": (self.runtime.config.web_dist_dir / "index.html").exists(),
-            "webDist": str(self.runtime.config.web_dist_dir),
-            "dataDir": str(self.runtime.config.data_dir),
-            "projectCount": self.runtime.projects.count(),
-            "plugins": self.runtime.plugins.list_plugins(),
+            "webDistReady": (self.web_dist_dir / "index.html").exists(),
+            "webDist": str(self.web_dist_dir),
+            "dataDir": str(self.data_dir),
+            "projectCount": self.projects.count(),
+            "plugins": self.plugins.list_plugins(),
             "assetSnapshot": self._asset_snapshot,
             "generatedAt": _now_iso(),
         }
 
     def prewarm(self) -> dict:
-        self.runtime.projects.list_projects({})
-        self.runtime.plugins.reload()
-        self._asset_snapshot = self._scan_assets(self.runtime.config.web_dist_dir)
+        self.projects.list_projects({})
+        self.plugins.reload()
+        self._asset_snapshot = self._scan_assets(self.web_dist_dir)
         return {
             "ok": True,
-            "projectCount": self.runtime.projects.count(),
-            "pluginCount": len(self.runtime.plugins.list_plugins()),
+            "projectCount": self.projects.count(),
+            "pluginCount": len(self.plugins.list_plugins()),
             "assetSnapshot": self._asset_snapshot,
             "generatedAt": _now_iso(),
         }

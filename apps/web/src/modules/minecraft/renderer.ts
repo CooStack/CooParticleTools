@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { loadMinecraftModel, readResourceJSON, resolveTexture, type BakedPart, type Direction, type Element, type MinecraftModelOptions } from './models.ts';
 import { getMinecraftSource, resourcePath, type MinecraftSource } from './resources.ts';
 import { specialGeometry } from './special.ts';
+import { externalItemSource, type ExternalItem } from './external-item.ts';
 
 const units = 16;
 const faces: Direction[] = ['down', 'up', 'north', 'south', 'west', 'east'];
@@ -105,10 +106,11 @@ function loadSprite(source: MinecraftSource, id: string): Promise<Sprite> {
   if (previous) return previous;
   const decoded = (async () => {
     const path = resourcePath(id, 'textures', 'png');
+    // 外部物品可混用工作区纹理，读取后才能确定实际来源的动画元数据。
+    const bytes = new Uint8Array(await source.read(path));
     const metadataPath = `${path}.mcmeta`;
     const metadata = source.catalog.animatedTextures.includes(metadataPath)
       ? (await readResourceJSON<AnimationMetadata>(source, metadataPath)).animation : undefined;
-    const bytes = new Uint8Array(await source.read(path));
     const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
     try {
       const width = metadata ? metadata.width ?? (metadata.height ? bitmap.width : Math.min(bitmap.width, bitmap.height)) : bitmap.width;
@@ -202,8 +204,11 @@ function blockTint(identifier: string, state: Record<string, string>) {
   return /leaves|vine/.test(identifier) ? 0x77ab2f : 0x91bd59;
 }
 
-export async function createMinecraftObject(workspaceRoot: string, options: Omit<MinecraftModelOptions, 'displayContext'> & { displayContext?: string }, grid?: GridBlend) {
-  const source = await getMinecraftSource(workspaceRoot);
+export async function createMinecraftObject(workspaceRoot: string, options: Omit<MinecraftModelOptions, 'displayContext'> & {
+  displayContext?: string; externalItem?: ExternalItem;
+}, grid?: GridBlend) {
+  const source = options.externalItem ? externalItemSource(workspaceRoot, options.id, options.externalItem)
+    : await getMinecraftSource(workspaceRoot);
   return createMinecraftObjectFromSource(source, options as MinecraftModelOptions, grid);
 }
 

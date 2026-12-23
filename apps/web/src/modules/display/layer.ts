@@ -1,10 +1,10 @@
-import { BoxGeometry, Group, Mesh, MeshBasicMaterial, type Scene } from 'three';
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Vector3, type Scene } from 'three';
 import { createMinecraftObject, type GridBlend } from '../minecraft/renderer';
-import type { EvaluatedNode } from './scene';
+import type { EvaluatedNode, Vec3 } from './scene';
 
-type Visual = EvaluatedNode & { clipId?: string };
+type Visual = EvaluatedNode & { clipId?: string; motionOrigin?: Vec3 };
 type Model = Awaited<ReturnType<typeof createMinecraftObject>>;
-type Slot = { pivot: Group; signature: string };
+type Slot = { pivot: Group; signature: string; node: Visual; offset: Vector3 };
 type Resource = { users: Set<Group>; model?: Model; error?: string };
 
 /** One matrix per draw. Resource loads may complete after a seek or document switch. */
@@ -13,7 +13,11 @@ export function createDisplayLayer(root: string, scene: Scene, onError: (message
   group.name = 'display-layer';
   scene.add(group);
   const slots = new Map<string, Slot>();
+  const moving: Slot[] = [];
+  const position = new Vector3();
   const resources = new Map<string, Resource>();
+  const externalKeys = new WeakMap<object, number>();
+  let nextKey = 0;
   const missing = new BoxGeometry(0.75, 0.75, 0.75);
   const warning = new MeshBasicMaterial({ color: 0xff39ce, wireframe: true });
   let current: Visual[] = [];
@@ -51,7 +55,15 @@ export function createDisplayLayer(root: string, scene: Scene, onError: (message
     });
     return resource;
   }
-  function sync(nodes: Visual[], tick = 0) {
+  function interpolate(alpha: number) {
+    for (const { pivot, node, offset } of moving) {
+      pivot.matrix.setPosition(position.copy(node.worldPosition).addScaledVector(offset, 1 - alpha));
+      pivot.matrixWorldNeedsUpdate = true;
+    }
+    if (alpha === 1) moving.length = 0;
+  }
+  function sync(nodes: Visual[], tick = 0, smooth = false) {
+    moving.length = 0;
     current = nodes;
     currentTick = tick;
     const active = new Set<string>();
@@ -61,20 +73,32 @@ export function createDisplayLayer(root: string, scene: Scene, onError: (message
       active.add(key);
       const displayContext = node.itemContext?.toLowerCase().replace('_person', 'person').replace('_hand', 'hand');
       const request = { kind: node.kind, id: node.resource, state: node.state, displayContext, glint:node.glint } as const;
-      const signature = JSON.stringify(request);
-      const previous = slots.get(key);
-      if (previous && previous.signature !== signature) remove(key, previous);
-      if (!slots.has(key)) {
+      // 素材按引用区分，避免每帧为排列中的每个成员序列化图片。
+      const item = node.externalItem;
+      if (item && !externalKeys.has(item)) externalKeys.set(item, ++nextKey);
+      const signature = JSON.stringify(request) + (item ? externalKeys.get(item) : '');
+      let slot = slots.get(key);
+      if (!slot || slot.signature !== signature) {
+        if (slot) remove(key, slot);
         const pivot = new Group();
         pivot.userData = { displayId: node.id, clipId: node.clipId };
         pivot.matrixAutoUpdate = false;
         group.add(pivot);
-        slots.set(key, { pivot, signature });
-        const resource = resources.get(signature) ?? load(signature, request);
+        slot = { pivot, signature, node, offset: new Vector3() };
+        slots.set(key, slot);
+        const resource = resources.get(signature) ?? load(signature, { ...request, externalItem: item });
         resource.users.add(pivot);
         attach(resource, pivot);
+      } else if (smooth) {
+        // Interpolate committed origins, not the last drawn subframe or local action keys.
+        // A detached member no longer shares the clip's motion, even on its switch tick.
+        const last = slot.node;
+        if (last.motionOrigin && node.motionOrigin) slot.offset.subVectors(last.motionOrigin, node.motionOrigin);
+        else slot.offset.subVectors(last.worldPosition, node.worldPosition);
+        if (slot.offset.lengthSq()) moving.push(slot);
       }
-      const { pivot } = slots.get(key)!;
+      slot.node = node;
+      const { pivot } = slot;
       pivot.matrix.fromArray(node.modelMatrix);
       pivot.matrixWorldNeedsUpdate = true;
     }
@@ -94,7 +118,7 @@ export function createDisplayLayer(root: string, scene: Scene, onError: (message
     sync(nodes, tick);
   }
   window.addEventListener('minecraft-source-changed', reload);
-  return { group, sync, dispose() {
+  return { group, sync, interpolate, dispose() {
     window.removeEventListener('minecraft-source-changed', reload);
     sync([]);
     group.removeFromParent();

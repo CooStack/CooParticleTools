@@ -138,7 +138,11 @@ try {
   await click('布局');
   assert.equal(Number(await y.inputValue()),0);
   await add('挂点');
+  const anchor = objects.filter({ hasText: '挂点' });
+  await anchor.waitFor();
   await click('撤销');
+  // 场景树会短暂保留正在退出的 inert 行，等动画结束再统计 DOM。
+  await anchor.waitFor({ state: 'detached' });
   assert.equal(await objects.count(),1);
   await click('重做');
   assert.equal(await objects.count(),2);

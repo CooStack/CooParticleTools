@@ -1,4 +1,4 @@
-import { getElectronShell } from '../../services/shell/electron-shell.js';
+import { getElectronShell } from '../../services/shell/bridge.js';
 
 const STORAGE_KEY = 'coo-particles:auto-save-current';
 const PREFERENCE_KEY = 'autoSaveCurrentEnabled';

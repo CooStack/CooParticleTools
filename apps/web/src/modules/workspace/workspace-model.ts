@@ -4,7 +4,6 @@ export const EDITOR_PANELS = Object.freeze({
   composition: ['objects', 'preview', 'inspector'],
   pointsbuilder: ['objects', 'preview', 'inspector'],
   'composition-pointsbuilder': ['objects', 'preview', 'inspector'],
-  shader: ['objects', 'preview', 'inspector'],
 });
 const clone = value => JSON.parse(JSON.stringify(value));
 
@@ -21,6 +20,8 @@ export function validateLayouts(layouts) {
   if (!layouts || typeof layouts !== 'object' || Array.isArray(layouts)) throw new Error('工作区布局无效。');
   const result = {};
   for (const [editor, layout] of Object.entries(layouts)) {
+    // Ignore retired panes in v1 presets without losing the other editors' layouts.
+    if (editor === 'shader') continue;
     if (!Object.hasOwn(EDITOR_PANELS, editor)) throw new Error('工作区包含不支持的编辑器。');
     if (!layout || !['default', 'canvas'].includes(layout.mode)) throw new Error('工作区布局模式无效。');
     if (layout.mode === 'default') { result[editor] = { mode: 'default' }; continue; }

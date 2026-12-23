@@ -1,8 +1,10 @@
 import { parseGeneratorVectorLiteral, formatGeneratorVectorValue } from '../generator/bindings.js';
+import { cubic, progressAt } from '../bezier/keyframe.ts';
+
+export { defaultHandles, controlValues, progressAt } from '../bezier/keyframe.ts';
 
 export const channels = ['x','y','z'];
 export const vectorTypes = ['Vec3','RelativeLocation','Vector3f'];
-export const defaultHandles = [.33, 0, .67, 1];
 export const independent = v => vectorTypes.includes(v.type) && v.curveMode === 'axes';
 export const spatial = v => vectorTypes.includes(v.type) && v.curveMode === 'space';
 export const lanesFor = v => v.external ? [] : independent(v) ? channels : [''];
@@ -39,7 +41,6 @@ export function segments(v,axis='') {
   const keys=[...keysFor(v,axis)].sort((l,r)=>l.tick-r.tick);
   return keys.slice(1).map((b,i)=>({a:keys[i],b}));
 }
-const cubic=(t,p,q,a=0,b=1)=>(1-t)**3*a+3*(1-t)**2*t*p+3*(1-t)*t*t*q+t**3*b;
 export function spatialControls(a,b){
   const start=parseGeneratorVectorLiteral(a.value),end=parseGeneratorVectorLiteral(b.value);
   const offset=(part,sign)=>b.spatialHandles?.[part]||Object.fromEntries(channels.map(axis=>[axis,sign*(end[axis]-start[axis])/3]));
@@ -54,24 +55,6 @@ export function setSpatialControl(v,key,part,point){
   if(!segment || !['outgoing','incoming'].includes(part))return;
   const {a,b}=segment,base=parseGeneratorVectorLiteral((part==='outgoing'?a:b).value);
   b.spatialHandles={...b.spatialHandles,[part]:Object.fromEntries(channels.map(axis=>[axis,point[axis]-base[axis]]))};
-}
-export function controlValues(key,a,b){
-  const h=key.handles||defaultHandles;
-  return key.offsets?[a+key.offsets[0],b+key.offsets[1]]:[a*(1-h[1])+b*h[1],a*(1-h[3])+b*h[3]];
-}
-export function progressAt(key,u,a=0,b=1) {
-  if(u<=0)return a;
-  if(u>=1)return b;
-  if(key.interpolation==='linear')return a*(1-u)+b*u;
-  if(key.interpolation!=='bezier')return a;
-  const [x1,,x2]=key.handles||defaultHandles;
-  const [p,q]=controlValues(key,a,b);
-  let lo=0,hi=1;
-  for(let i=0;i<32;i++){
-    const mid=(lo+hi)/2;
-    if(cubic(mid,x1,x2)<u)lo=mid;else hi=mid;
-  }
-  return cubic((lo+hi)/2,p,q,a,b);
 }
 function sample(v,axis,tick,leftLimit=false) {
   let a,b;

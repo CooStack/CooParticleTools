@@ -242,12 +242,13 @@ defineExpose({ cancel, focus: () => list.value?.focus({ preventScroll: true }) }
           <span class="cursor" :style="{ left: percent(tick) }" />
         </div>
       </div>
+      <TransitionGroup name="ui-track" @before-leave="el => el.setAttribute('inert', '')">
       <div v-for="{ property, track } in visible" :key="property" class="track" :data-track="property">
         <div class="track-row">
           <div class="track-label" @contextmenu.prevent.stop="emit('menu', $event, property, tick)">
             <span :title="labels[property]">{{ labels[property] }}</span>
             <button type="button" :aria-label="`添加${labels[property]}关键帧`" :disabled="!canWrite"
-              :title="`在播放头添加${labels[property]}关键帧`" @click="emit('add', property)"><SharedIcon name="plus" /></button>
+              :title="`在播放头添加${labels[property]}关键帧`" @click="emit('add', property)"><SharedIcon name="coo-keyframe-add" /></button>
           </div>
           <div class="plot lane" :aria-label="`${labels[property]}轨道`" @pointerdown.self="begin($event, 'box')"
             @dblclick.self="emit('add', property, tickAt($event.clientX))" @contextmenu.prevent.stop="emit('menu', $event, property, tickAt($event.clientX))">
@@ -262,6 +263,7 @@ defineExpose({ cancel, focus: () => list.value?.focus({ preventScroll: true }) }
           </div>
         </div>
       </div>
+      </TransitionGroup>
       <small v-if="!visible.length && rows.length" class="empty-list">暂无已打帧的轨道，展开空轨即可添加。</small>
       <div v-if="marquee" class="display-key-marquee" :style="{ left: `${marquee.left}px`, top: `${marquee.top}px`, width: `${marquee.width}px`, height: `${marquee.height}px` }" />
     </div>

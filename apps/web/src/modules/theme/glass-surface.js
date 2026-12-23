@@ -1,4 +1,4 @@
-import { getElectronShell } from '../../services/shell/electron-shell.js';
+import { getElectronShell } from '../../services/shell/bridge.js';
 
 /*
  * The glass material's two knobs, for the Vue shell.

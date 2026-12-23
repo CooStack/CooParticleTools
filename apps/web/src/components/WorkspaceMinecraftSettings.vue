@@ -34,9 +34,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
-import MinecraftResourceBrowser from '../modules/minecraft/MinecraftResourceBrowser.vue';
+import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue';
 import { refreshMinecraftSource, type WorkspaceMinecraftClient } from '../modules/minecraft/resources';
+
+const MinecraftResourceBrowser = defineAsyncComponent(() => import('../modules/minecraft/MinecraftResourceBrowser.vue'));
 
 const props = defineProps<{
   workspaceRoot: string;

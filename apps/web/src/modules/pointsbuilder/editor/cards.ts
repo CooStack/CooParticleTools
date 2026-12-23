@@ -3,6 +3,7 @@ import {
     selectionRectIntersects
 } from "./card-selection.ts";
 import { animateEditorFold } from "../../workspace/editor-fold.ts";
+import { iconMarkup } from "../../controls/icon.ts";
 
 const EXPRESSION_VALUE_TYPES = new Set(["Int", "Long", "Float", "Double"]);
 const INTEGER_ROW_LABELS = new Set([
@@ -962,7 +963,7 @@ function select(options, value, onChange) {
         pickBtn.className = "iconbtn vec3-pick-btn no-drag";
         pickBtn.title = "使用三轴手柄移动坐标";
         pickBtn.setAttribute("aria-label", "移动坐标");
-        pickBtn.textContent = "⌖";
+        pickBtn.innerHTML = iconMarkup("coo-focus");
         pickBtn.addEventListener("pointerdown", (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
@@ -1550,12 +1551,13 @@ export function initCardSystem(ctx = {}) {
         return true;
     }
 
-    function iconBtn(text, onClick, danger = false) {
+    function iconBtn(icon, onClick, danger = false, label = "") {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "iconbtn" + (danger ? " danger" : "");
         b.classList.add("action-item");
-        b.textContent = text;
+        if (icon) b.innerHTML = iconMarkup(icon);
+        if (label) b.title = label;
         b.addEventListener("click", onClick);
         return b;
     }
@@ -1710,7 +1712,8 @@ export function initCardSystem(ctx = {}) {
         wrap.className = "more-wrap hidden";
         const btn = document.createElement("button");
         btn.className = "iconbtn more-btn";
-        btn.textContent = "⋯";
+        btn.innerHTML = iconMarkup("ellipsis");
+        btn.title = "更多操作";
         const menu = document.createElement("div");
         menu.className = "more-menu";
         wrap.appendChild(btn);
@@ -1773,7 +1776,7 @@ export function initCardSystem(ctx = {}) {
         scopeRootBtn = document.createElement("button");
         scopeRootBtn.type = "button";
         scopeRootBtn.className = "panel-tool-icon hidden";
-        scopeRootBtn.textContent = "↩";
+        scopeRootBtn.innerHTML = iconMarkup("coo-back");
         scopeRootBtn.dataset.tip = "回到最外层";
         scopeRootBtn.setAttribute("aria-label", "回到最外层");
         scopeRootBtn.dataset.pbScopeRoot = "1";
@@ -2841,7 +2844,7 @@ export function initCardSystem(ctx = {}) {
         collapseBtn.title = t.collapsed ? "展开" : "收起";
         actions.appendChild(collapseBtn);
 
-        actions.appendChild(iconBtn("↑", () => {
+        actions.appendChild(iconBtn("coo-arrow-up", () => {
             if (idx > 0) {
                 historyCapture("move_fourier_term_up");
                 const tmp = parentNode.terms[idx - 1];
@@ -2849,8 +2852,8 @@ export function initCardSystem(ctx = {}) {
                 parentNode.terms[idx] = tmp;
                 renderAll();
             }
-        }));
-        actions.appendChild(iconBtn("↓", () => {
+        }, false, "上移"));
+        actions.appendChild(iconBtn("coo-arrow-down", () => {
             if (idx < parentNode.terms.length - 1) {
                 historyCapture("move_fourier_term_down");
                 const tmp = parentNode.terms[idx + 1];
@@ -2858,8 +2861,8 @@ export function initCardSystem(ctx = {}) {
                 parentNode.terms[idx] = tmp;
                 renderAll();
             }
-        }));
-        actions.appendChild(iconBtn("🗑", () => {
+        }, false, "下移"));
+        actions.appendChild(iconBtn("trash", () => {
             historyCapture("delete_fourier_term");
             const wasFocused = (getFocusedNodeId() === t.id);
             parentNode.terms.splice(idx, 1);
@@ -2868,7 +2871,7 @@ export function initCardSystem(ctx = {}) {
                 setFocusedNode(next, false);
             }
             renderAll();
-        }, true));
+        }, true, "删除"));
 
         head.appendChild(title);
         head.appendChild(actions);
@@ -3039,10 +3042,14 @@ export function initCardSystem(ctx = {}) {
             ? (node.params?.instanceMode === "construct" ? "构造实例" : "静态实例")
             : (node.kind === "effect_ring" ? "组效果" : node.kind);
 
+        let toggleTree: (() => void) | undefined;
         if (!renderCardParamsInline && canContainChildren(node)) {
             const treeCollapsed = node.treeCollapsed === true;
             const treeToggleBtn = iconBtn("", (e) => {
                 e.stopPropagation();
+                toggleTree();
+            });
+            toggleTree = () => {
                 historyCapture("toggle_tree_collapse");
                 node.treeCollapsed = !(node.treeCollapsed === true);
                 const nextCollapsed = node.treeCollapsed === true;
@@ -3053,7 +3060,7 @@ export function initCardSystem(ctx = {}) {
                 treeToggleBtn.dataset.tip = nextCollapsed ? "展开子卡片" : "折叠子卡片";
                 treeToggleBtn.setAttribute("aria-label", treeToggleBtn.dataset.tip);
                 treeToggleBtn.title = treeToggleBtn.dataset.tip;
-            });
+            };
             treeToggleBtn.classList.add("tree-toggle-btn");
             treeToggleBtn.innerHTML = chevronSvg(treeCollapsed);
             treeToggleBtn.setAttribute("aria-expanded", String(!treeCollapsed));
@@ -3111,7 +3118,7 @@ export function initCardSystem(ctx = {}) {
             collapseBtn.title = node.collapsed ? "展开" : "收起";
             actions.appendChild(collapseBtn);
 
-            const addBtn = iconBtn("＋", () => {
+            const addBtn = iconBtn("plus", () => {
                 if (canContainChildren(node)) {
                     const options = node.kind === "apply_bezier_distribution"
                         ? { allowedKinds: ["add_builder", "add_with", "clear_as_mask", "apply_bezier_distribution"] }
@@ -3124,7 +3131,7 @@ export function initCardSystem(ctx = {}) {
             addBtn.title = "在下方新增";
             actions.appendChild(addBtn);
 
-            const toTopBtn = iconBtn("⇡", () => {
+            const toTopBtn = iconBtn("coo-first", () => {
                 if (useFilterSwap) {
                     const target = findVisibleSwapIndex(idx, "top", siblings, scopeId);
                     if (target >= 0 && target !== idx) {
@@ -3144,7 +3151,7 @@ export function initCardSystem(ctx = {}) {
             toTopBtn.title = "置顶";
             actions.appendChild(toTopBtn);
 
-            const upBtn = iconBtn("↑", () => {
+            const upBtn = iconBtn("coo-arrow-up", () => {
                 if (useFilterSwap) {
                     const target = findVisibleSwapIndex(idx, "prev", siblings, scopeId);
                     if (target >= 0 && target !== idx) {
@@ -3165,7 +3172,7 @@ export function initCardSystem(ctx = {}) {
             upBtn.title = "上移";
             actions.appendChild(upBtn);
 
-            const downBtn = iconBtn("↓", () => {
+            const downBtn = iconBtn("coo-arrow-down", () => {
                 if (useFilterSwap) {
                     const target = findVisibleSwapIndex(idx, "next", siblings, scopeId);
                     if (target >= 0 && target !== idx) {
@@ -3186,7 +3193,7 @@ export function initCardSystem(ctx = {}) {
             downBtn.title = "下移";
             actions.appendChild(downBtn);
 
-            const toBottomBtn = iconBtn("⇣", () => {
+            const toBottomBtn = iconBtn("coo-last", () => {
                 if (useFilterSwap) {
                     const target = findVisibleSwapIndex(idx, "bottom", siblings, scopeId);
                     if (target >= 0 && target !== idx) {
@@ -3209,7 +3216,7 @@ export function initCardSystem(ctx = {}) {
             if (node.kind === "add_line" || node.kind === "add_fill_triangle" || node.kind === "points_on_each_offset"
                 || node.kind === "add_bezier_4" || node.kind === "add_bezier_curve" || node.kind === "add_bezier_curve_multi"
                 || node.kind === "apply_bezier_distribution" || node.kind === "add_bezier_circle_preset") {
-                const mirrorBtn = iconBtn("⇋", () => {
+                const mirrorBtn = iconBtn("flip-horizontal", () => {
                     if (selectedNodeIds.size > 1 && selectedNodeIds.has(node.id) && typeof mirrorCopyFocusedCardAction === "function") {
                         if (mirrorCopyFocusedCardAction()) return;
                     }
@@ -3235,7 +3242,7 @@ export function initCardSystem(ctx = {}) {
         }
 
         // ✅ 复制卡片：在当前卡片下方插入一张一模一样的（含子卡片/terms）
-        const copyBtn = iconBtn("⧉", () => {
+        const copyBtn = iconBtn("copy", () => {
             if (selectedNodeIds.size > 1 && selectedNodeIds.has(node.id) && typeof copyFocusedCardAction === "function") {
                 if (copyFocusedCardAction()) return;
             }
@@ -3257,7 +3264,7 @@ export function initCardSystem(ctx = {}) {
         copyBtn.title = "复制";
         actions.appendChild(copyBtn);
 
-        const delBtn = iconBtn("🗑", () => {
+        const delBtn = iconBtn("trash", () => {
             historyCapture("delete_card");
             const remainingSelectionIds = Array.from(selectedNodeIds).filter((id) => id !== node.id);
             siblings.splice(idx, 1);
@@ -3344,11 +3351,7 @@ export function initCardSystem(ctx = {}) {
             if (e.target && e.target.isContentEditable) return;
             if (e.target && e.target.closest && e.target.closest(".card-actions")) return;
             setFocusedNode(node.id);
-            if (canContainChildren(node)) {
-                historyCapture("toggle_tree_collapse");
-                node.treeCollapsed = node.treeCollapsed !== true;
-                renderAll();
-            }
+            toggleTree?.();
         });
         card.addEventListener("focusin", (e) => {
             // ✅ focusin 会冒泡：子卡片获得焦点时，父卡片不应抢走高亮
@@ -3494,7 +3497,7 @@ export function initCardSystem(ctx = {}) {
                 const del = document.createElement("button");
                 del.type = "button";
                 del.className = "iconbtn danger";
-                del.textContent = "x";
+                del.innerHTML = iconMarkup("trash");
                 del.title = "删除节点";
                 del.disabled = fixedCount !== null;
                 del.addEventListener("click", () => {
@@ -3525,7 +3528,7 @@ export function initCardSystem(ctx = {}) {
         const add = document.createElement("button");
         add.type = "button";
         add.className = "btn small primary";
-        add.textContent = "＋ 添加节点";
+        add.innerHTML = `${iconMarkup("plus")} 添加节点`;
         add.disabled = fixedCount !== null && params.nodes.length >= fixedCount;
         add.addEventListener("click", () => {
             if (fixedCount !== null && params.nodes.length >= fixedCount) return;
@@ -3551,7 +3554,7 @@ export function initCardSystem(ctx = {}) {
         const addGroup = document.createElement("button");
         addGroup.type = "button";
         addGroup.className = "btn small primary";
-        addGroup.textContent = "＋ 添加子组";
+        addGroup.innerHTML = `${iconMarkup("plus")} 添加子组`;
         addGroup.addEventListener("click", () => openModal(node.children, node.children.length, "空间贝塞尔分布子组", node.id, {
             allowedKinds: ["add_builder", "add_with", "clear_as_mask", "apply_bezier_distribution"]
         }));
@@ -3592,7 +3595,7 @@ export function initCardSystem(ctx = {}) {
                 };
                 const bindingTips = {
                     registered: "注册式：目标 ID 不存在时注册当前原型，存在时引用已有原型。",
-                    indexed: "索引式：当前卡片使用独立原型，编辑不会同步其他卡片。",
+                    indexed: "索引式：原型修改仅对当前卡片生效。",
                     linked: "联动式：原型改名会同步所有相同 ID 的实例引用。"
                 };
                 const bindingMode = ["registered", "indexed", "linked"].includes(p.instanceBindingMode)

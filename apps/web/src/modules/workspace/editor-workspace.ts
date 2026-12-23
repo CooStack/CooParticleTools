@@ -4,13 +4,12 @@ import type { DockviewApi } from 'dockview-core';
 const root = document.querySelector<HTMLElement>('#app');
 const composition = !!document.querySelector('#compositionInspector');
 const compactComposition = composition && (root?.clientWidth || window.innerWidth) < 760;
-const shader = document.body.dataset.editorKind === 'shader';
 const nestedPoints = document.body.classList.contains('composition-no-kotlin');
-const editor = composition ? (compactComposition ? 'composition-compact' : 'composition') : shader ? 'shader' : nestedPoints ? 'composition-pointsbuilder' : 'pointsbuilder';
+const editor = composition ? (compactComposition ? 'composition-compact' : 'composition') : nestedPoints ? 'composition-pointsbuilder' : 'pointsbuilder';
 const selectors = composition
   ? ['#pageEditor > .panel.left', '#viewerWrap', '#compositionInspector']
   : ['.layout > .panel.left', '.layout > .viewer', '.layout > .panel.right'];
-const titles = shader ? ['模型与管线', '3D 视口', '编辑器与导出'] : ['对象', '3D 视口', '编辑区'];
+const titles = ['对象', '3D 视口', '编辑区'];
 const compositionPanels = [
   { id: 'objects', title: '构建列表', selector: selectors[0] },
   { id: 'preview', title: '3D 视口', selector: selectors[1] },

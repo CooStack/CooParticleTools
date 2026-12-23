@@ -35,6 +35,7 @@ const props = defineProps({
   showAxes: { type: Boolean, default: true },
   pointSize: { type: Number, default: 0.07 },
   interpolationMs: { type: Number, default: 50 },
+  onInterpolate: Function,
   showSkybox: { type: Boolean, default: true },
   bare: { type: Boolean, default: false }
 });
@@ -115,6 +116,7 @@ async function ensureThreePreview() {
     canvas: threeCanvasRef.value,
     host: hostRef.value,
     pointSize: props.pointSize,
+    onInterpolate: props.onInterpolate,
     onFpsChange: (fps) => emit('fps', fps)
   });
   threePreview.value.setGridVisible(props.showGrid);

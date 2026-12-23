@@ -4,7 +4,7 @@
     <section ref="modalRef" class="generator-settings-modal" role="dialog" aria-modal="true" aria-labelledby="generator-settings-title" tabindex="-1">
       <header class="generator-settings-head">
         <h2 id="generator-settings-title">设置</h2>
-        <button class="generator-settings-close" type="button" title="关闭" @click="$emit('close')">×</button>
+        <button class="generator-settings-close" type="button" title="关闭" aria-label="关闭" @click="$emit('close')"><SharedIcon name="x" /></button>
       </header>
 
       <div class="generator-settings-body">
@@ -88,6 +88,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import CustomSelect from './CustomSelect.vue';
 import NumericInput from './NumericInput.vue';
+import SharedIcon from './SharedIcon.vue';
 import { DEFAULT_THEME_ID } from '../modules/theme/options.js';
 import {
   GLASS_SURFACE_LIMITS,

@@ -11,6 +11,206 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  :root[data-motion="full"] {
+    --ui-motion-popover: 195ms;
+    --ui-motion-dialog: 320ms;
+    --ui-motion-fold: 365ms;
+    --ui-motion-fold-close: 305ms;
+    --ui-motion-fold-ease: cubic-bezier(.38, .04, .18, 1);
+    --ui-dialog-offset: 24px;
+    --ui-dialog-scale: .92;
+    --ui-motion-dismiss: 190ms;
+    --ui-motion-spring: cubic-bezier(.2, .85, .24, 1.08);
+
+    /* These editors keep dialogs mounted and toggle display. Hold display until the
+       last exit frame, but release the pointer and keyboard on the first one. */
+    :is(.modal-mask, .preset-save-dialog-mask, .modal, .preset-save-dialog,
+        .wl-popover, .snap-render-popover, .pb-context-menu, .preset-context-menu,
+        [popover], .cp-select-panel) {
+      animation: none;
+      transition: opacity 180ms ease-out, translate var(--ui-motion-dialog) var(--ui-motion-enter),
+        scale var(--ui-motion-dialog) var(--ui-motion-spring),
+        display var(--ui-motion-dialog) allow-discrete, overlay var(--ui-motion-dialog) allow-discrete;
+
+      &:is(.hidden, [hidden], [popover]:not(:popover-open), [data-state="closed"]) {
+        opacity: 0;
+        pointer-events: none;
+        interactivity: inert;
+        transition-duration: var(--ui-motion-dismiss);
+        transition-timing-function: var(--ui-motion-exit);
+      }
+      @starting-style { opacity: 0; }
+    }
+
+    :is(.modal, .preset-save-dialog) {
+      /* Centered with transform:translate(-50%,-50%); scale around that center. */
+      transform-origin: 0 0;
+      &:is(.hidden, [hidden]), .modal-mask.hidden > & {
+        translate: 0 16px;
+        scale: .94;
+      }
+      @starting-style { translate: 0 var(--ui-dialog-offset); scale: var(--ui-dialog-scale); }
+    }
+
+    :is(.wl-popover, .snap-render-popover, .pb-context-menu, .preset-context-menu,
+        [popover], .cp-select-panel) {
+      transform-origin: top center;
+      --ui-popup-y: -9px;
+      &[data-placement="above"] { transform-origin: bottom center; --ui-popup-y: 9px; }
+      &:is(.hidden, [hidden], [popover]:not(:popover-open), [data-state="closed"]) {
+        scale: .96;
+        translate: 0 var(--ui-popup-y);
+        transition-duration: 140ms;
+      }
+      @starting-style { scale: .94; translate: 0 var(--ui-popup-y); }
+    }
+
+    .ui-overlay-leave-active, .ui-overlay-leave-active > :is([aria-modal="true"], .overlay-panel) {
+      transition-duration: var(--ui-motion-dismiss);
+    }
+
+    .coo-docked-content > [role="tabpanel"] {
+      transition: opacity 220ms ease-out, translate 310ms var(--ui-motion-enter);
+      @starting-style { opacity: .15; translate: 0 18px; }
+    }
+    .preset-ring-tool, .ui-expand-enter-active, .ui-expand-leave-active {
+      interpolate-size: allow-keywords;
+      transition: height 260ms var(--ui-motion-fold-ease), opacity 210ms, display 260ms allow-discrete;
+      &:is(.hidden, .ui-expand-enter-from, .ui-expand-leave-to) { height: 0; opacity: 0; interactivity: inert; }
+      @starting-style { height: 0; opacity: 0; }
+    }
+    .ui-expand-enter-active, .ui-expand-leave-active, .preset-ring-tool.hidden { overflow: clip; }
+    :fullscreen:not(iframe) { animation: ui-fullscreen-in 350ms var(--ui-motion-enter); }
+    .ui-overlay-enter-active > :is([aria-modal="true"], .overlay-panel) {
+      transition-timing-function: var(--ui-motion-spring);
+    }
+    .ui-overlay-leave-to > :is([aria-modal="true"], .overlay-panel) {
+      scale: .95;
+      translate: 0 16px;
+    }
+    dialog:not([open]), dialog:not([open])::backdrop { transition-duration: var(--ui-motion-dismiss); }
+
+    .app-titlebar-dropdown { animation: none; transform-origin: top left; }
+    .ui-menu-enter-active, .ui-menu-leave-active {
+      transition: opacity 150ms, scale 230ms var(--ui-motion-enter), translate 230ms var(--ui-motion-enter);
+    }
+    .ui-menu-leave-active { transition-duration: 135ms; pointer-events: none; }
+    .ui-menu-enter-from, .ui-menu-leave-to { opacity: 0; scale: .94; translate: 0 -10px; }
+    .app-titlebar-dropdown--nested:is(.ui-menu-enter-from, .ui-menu-leave-to) { translate: -12px 0; }
+
+    :is(.fold-tracks, .score-grid button[aria-expanded]) .shared-icon {
+      transition: transform 250ms var(--ui-motion-spring);
+    }
+    /* Move the actual drawer edge. Keep the contents readable while they retract,
+       instead of fading the body away before the row has finished moving. */
+    .editor-fold {
+      transition: grid-template-rows var(--ui-motion-fold) var(--ui-motion-fold-ease),
+        opacity 235ms ease-out;
+    }
+    .editor-fold--closed {
+      transition: grid-template-rows var(--ui-motion-fold-close) var(--ui-motion-fold-ease),
+        opacity 240ms ease-in 65ms;
+    }
+    .collapsible-card__body-inner {
+      transition: translate var(--ui-motion-fold) var(--ui-motion-fold-ease);
+    }
+    .editor-fold--closed > .editor-fold__clip > .collapsible-card__body-inner {
+      translate: 0 -24px;
+      transition-duration: var(--ui-motion-fold-close);
+    }
+    .collapsible-card__chevron {
+      transition: transform var(--ui-motion-fold) var(--ui-motion-spring);
+    }
+    .collapsible-card__header { transition: border-color var(--ui-motion-fold); }
+    .particle-workspace:not(.resizing) {
+      transition: grid-template-columns 395ms var(--ui-motion-fold-ease);
+      &.collapsed { transition-duration: 335ms; }
+      .explorer-handle .shared-icon { transition: transform 355ms var(--ui-motion-spring); }
+      .explorer-drawer {
+        transform-origin: right center;
+        transition: opacity 260ms ease-out, scale 395ms var(--ui-motion-fold-ease);
+      }
+      &.collapsed .explorer-drawer {
+        opacity: 0;
+        scale: .94;
+        transition: opacity 260ms ease-in 75ms, scale 335ms var(--ui-motion-fold-ease);
+      }
+    }
+    .ui-track-enter-active, .ui-track-leave-active {
+      display: grid;
+      grid-template-rows: 1fr;
+      overflow: clip;
+      transition: grid-template-rows 240ms var(--ui-motion-fold-ease), opacity 180ms;
+      > .track-row { min-height: 0; }
+    }
+    .ui-track-enter-from, .ui-track-leave-to { opacity: 0; grid-template-rows: 0fr; }
+    details::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      transition: block-size var(--ui-motion-fold) var(--ui-motion-fold-ease),
+        content-visibility var(--ui-motion-fold) allow-discrete, opacity 180ms;
+    }
+    details:not([open])::details-content { block-size: 0; opacity: 0; }
+
+    :is(.collapsible-card__toggle, .modal-head, .modal-foot, .dv-tab, .explorer-header,
+        .app-titlebar-item, [role="menuitem"], .actions, .btn, .curve-btn, .display-tree-icon,
+        .app-titlebar-menu-button, .tick-icon) :is(.shared-icon, .coo-action-icon) {
+      transition: scale 230ms var(--ui-motion-spring), translate 180ms var(--ui-motion-enter), transform 220ms;
+    }
+    :is(button, .dv-tab):is(:hover, :focus-visible):not(:disabled) > :is(.shared-icon, .coo-action-icon) { scale: 1.14; }
+    button:active:not(:disabled) > :is(.shared-icon, .coo-action-icon) { scale: .85; transition-duration: 70ms; }
+    :is([role="menuitem"], .app-titlebar-item):is(:hover, :focus-visible) > .shared-icon { translate: 3px 0; }
+
+    /* Only newly displayed surfaces enter. Switching levels leaves mounted pages in place. */
+    :is(.workbench-header, .plugins-header, .project-section, .plugins-section,
+        .project-row, .plugin-row, .project-type-option, .app-preferences-section,
+        .generator-settings-panel, .empty-state, .error-banner) {
+      transition: opacity 200ms ease-out var(--arrival, 0ms),
+        translate 320ms var(--ui-motion-enter) var(--arrival, 0ms),
+        background-color 150ms, border-color 150ms, box-shadow 150ms;
+      @starting-style {
+        opacity: .25;
+        translate: 0 10px;
+      }
+    }
+
+    :is(.project-section, .plugins-section) { --arrival: 35ms; }
+    :is(.project-row, .plugin-row, .project-type-option, .app-preferences-section, .generator-settings-panel) {
+      --arrival: 95ms;
+      &:first-child { --arrival: 20ms; }
+      &:nth-child(2) { --arrival: 45ms; }
+      &:nth-child(3) { --arrival: 70ms; }
+    }
+
+    /* No moving coordinate system around a canvas, dock, or anchored menu. */
+    :is(.workspace-editor-toolbar, .animation-header, .display-tree-header,
+        .generator-code-page, .dv-content-container > .dv-view, .bezier-editor > .topbar) {
+      transition: opacity 220ms ease-out;
+      @starting-style { opacity: .35; }
+    }
+
+    :is(.workspace-nav a, .workspace-preferences, .workbench-actions button,
+        .dialog-head button, .app-preferences-modal button, .workspace-editor-toolbar button,
+        .animation-header button, .display-tree-tools button, .inspector-categories button,
+        .builder-column-tabs button, .right-tabs button, .cp-select-trigger) {
+      transition: scale 190ms var(--ui-motion-enter), background-color 150ms,
+        border-color 150ms, color 150ms, box-shadow 150ms;
+      &:active:not(:disabled) { scale: .96; transition-duration: 65ms; }
+    }
+
+    :is(.workspace-nav, .workbench-actions, .project-open, .project-type-option) :is(.shared-icon, .project-icon) {
+      transition: translate 220ms var(--ui-motion-enter), scale 220ms var(--ui-motion-enter);
+    }
+    .workspace-nav :is(a, button):is(:hover, :focus-visible, .router-link-active) .shared-icon {
+      translate: 3px 0;
+    }
+    :is(.workbench-actions button, .project-open, .project-type-option):is(:hover, :focus-visible):not(:disabled)
+        :is(.shared-icon, .project-icon) {
+      translate: 0 -2px;
+      scale: 1.1;
+    }
+  }
+
   .editor-fold {
     transition: grid-template-rows var(--ui-motion-fold) var(--ui-motion-fold-ease),
       opacity var(--ui-motion-popover) ease-out;
@@ -71,7 +271,7 @@
   }
 
   /* Runtime-driven masks and the flow editor retain their existing display state. */
-  :is(.modal-mask, .tick-dialog-backdrop) {
+  .modal-mask {
     animation: ui-motion-fade-in var(--ui-motion-popover) ease-out;
   }
 
@@ -104,8 +304,8 @@
   }
 
   :is(.ui-overlay-enter-from, .ui-overlay-leave-to) > :is([aria-modal="true"], .overlay-panel) {
-    translate: 0 5px;
-    scale: .985;
+    translate: 0 var(--ui-dialog-offset, 5px);
+    scale: var(--ui-dialog-scale, .985);
   }
 
   .composition-tree-menu[popover] {
@@ -129,8 +329,8 @@
   }
 
   dialog:not([open]) {
-    translate: 0 5px;
-    scale: .985;
+    translate: 0 var(--ui-dialog-offset, 5px);
+    scale: var(--ui-dialog-scale, .985);
   }
 
   dialog[open] {
@@ -155,8 +355,8 @@
     }
 
     dialog[open] {
-      translate: 0 5px;
-      scale: .985;
+      translate: 0 var(--ui-dialog-offset, 5px);
+      scale: var(--ui-dialog-scale, .985);
     }
   }
 }
@@ -176,10 +376,33 @@
   from { opacity: 0; }
 }
 
+@keyframes ui-fullscreen-in {
+  from { opacity: .55; clip-path: inset(8% 14% round 18px); }
+  to { opacity: 1; clip-path: inset(0); }
+}
+
 @keyframes ui-motion-dropdown-in {
   from { opacity: 0; translate: 0 -4px; }
 }
 
 @keyframes ui-motion-dialog-in {
-  from { opacity: 0; translate: 0 5px; scale: .985; }
+  from { opacity: 0; translate: 0 var(--ui-dialog-offset, 5px); scale: var(--ui-dialog-scale, .985); }
+}
+
+/* Important layer wins over scoped editor and theme transitions, including pseudo-elements. */
+@layer motion-preference {
+  :root[data-motion="none"] {
+    &, & *, & *::before, & *::after, & *::backdrop {
+      animation: none !important;
+      transition: none !important;
+      scroll-behavior: auto !important;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after, *::backdrop {
+      animation: none !important;
+      transition: none !important;
+      scroll-behavior: auto !important;
+    }
+  }
 }

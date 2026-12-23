@@ -48,7 +48,7 @@ const base = process.env.COO_TEST_URL || 'http://127.0.0.1:5175';
     await shot('emitter-settings');
     await page.locator('.generator-settings-close').click();
 
-    for (const route of ['pointsbuilder', 'composition', 'shader-builder']) {
+    for (const route of ['pointsbuilder', 'composition']) {
       await page.goto(`${base}/${route}`);
       await page.waitForFunction(() => document.querySelector('iframe')?.contentDocument?.querySelector('#threeHost canvas'));
       const frame = page.frames().find(frame => frame !== page.mainFrame());
@@ -57,17 +57,11 @@ const base = process.env.COO_TEST_URL || 'http://127.0.0.1:5175';
           await frame.locator(`#${id}`).click();
           await shot(`${route}-${id}`);
         }
-      } else if (route === 'composition') {
+      } else {
         for (const id of ['btnProjectEditorTab', 'btnCardEditorTab', 'btnPageCode', 'btnPageEditor']) {
           await frame.locator(`#${id}`).click();
           await shot(`${route}-${id}`);
         }
-      } else {
-        await frame.locator('#btnPagePost').click();
-        assert.equal(await frame.locator('body').getAttribute('data-workspace-page'), 'post');
-        assert.ok(await frame.locator('.layout').evaluate(el => getComputedStyle(el).gridTemplateColumns.split(' ').length === 1));
-        await shot('shader-post');
-        await frame.locator('#btnPageModel').click();
       }
       await frame.locator(route === 'pointsbuilder' ? '#btnHotkeys' : '#btnSettings').click();
       await frame.locator('#settingsModal').waitFor({ state: 'visible' });
@@ -91,6 +85,6 @@ const base = process.env.COO_TEST_URL || 'http://127.0.0.1:5175';
     await round(page.locator('.app-preferences-modal'));
     await shot('preferences');
     assert.deepEqual(errors, []);
-    console.log('PASS: emitter categories/functions, path contexts, PointsBuilder tabs, Composition project/card/code, Shader post layout, settings dialogs and app preferences in glass theme.');
+    console.log('PASS: emitter categories/functions, path contexts, PointsBuilder tabs, Composition project/card/code, settings dialogs and app preferences in glass theme.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

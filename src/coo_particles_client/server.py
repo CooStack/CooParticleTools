@@ -3,25 +3,27 @@ from __future__ import annotations
 import mimetypes
 import socket
 import threading
+from collections.abc import Callable
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from .catalog import list_templates, list_tools
-from .exporter import build_kotlin_export
 from .http_utils import HttpResult, json_result
+
+ApiDispatch = Callable[[str, str, dict[str, list[str]], object, dict[str, str]], HttpResult]
 
 
 class LocalServer:
-    def __init__(self, runtime):
-        self.runtime = runtime
+    def __init__(self, web_dist_dir: Path, dispatch: ApiDispatch):
+        self.web_dist_dir = web_dist_dir
+        self.dispatch = dispatch
         self.httpd: ThreadingHTTPServer | None = None
         self.thread: threading.Thread | None = None
 
     def start(self, host: str, preferred_port: int) -> tuple[str, int]:
         port = find_free_port(host, preferred_port)
-        handler = make_handler(self.runtime)
+        handler = make_handler(self.web_dist_dir, self.dispatch)
         self.httpd = ThreadingHTTPServer((host, port), handler)
         self.thread = threading.Thread(target=self.httpd.serve_forever, name="coo-particles-client-http", daemon=True)
         self.thread.start()
@@ -49,7 +51,7 @@ def find_free_port(host: str, preferred_port: int) -> int:
         return int(probe.getsockname()[1])
 
 
-def make_handler(runtime):
+def make_handler(web_dist_dir: Path, dispatch: ApiDispatch) -> type[BaseHTTPRequestHandler]:
     class CooToolsRequestHandler(BaseHTTPRequestHandler):
         server_version = "CooParticlesToolsClient/0.1"
 
@@ -84,86 +86,11 @@ def make_handler(runtime):
         def _handle(self, send_body: bool = True):
             parsed = urlparse(self.path)
             if parsed.path == "/api" or parsed.path.startswith("/api/"):
-                self._send_result(self._handle_api(parsed), send_body=send_body)
+                query = parse_qs(parsed.query, keep_blank_values=True)
+                result = dispatch(self.command.upper(), parsed.path, query, self._read_json_body(), dict(self.headers))
+                self._send_result(result, send_body=send_body)
                 return
             self._send_static(parsed.path, send_body=send_body)
-
-        def _handle_api(self, parsed) -> HttpResult:
-            path = parsed.path
-            query = parse_qs(parsed.query, keep_blank_values=True)
-            method = self.command.upper()
-            body = self._read_json_body()
-
-            try:
-                if method == "GET" and path == "/api/health":
-                    return json_result({"ok": True, "service": "coo-particles-client", "mode": "desktop"})
-
-                if method == "GET" and path == "/api/catalog/tools":
-                    return json_result({"items": list_tools()})
-
-                if method == "GET" and path == "/api/catalog/templates":
-                    return json_result({"items": list_templates(_first(query.get("tool")))})
-
-                if method == "GET" and path == "/api/projects":
-                    return json_result({"items": runtime.projects.list_projects({"tool": _first(query.get("tool")), "q": _first(query.get("q"))})})
-
-                if method == "GET" and path == "/api/projects/recent/list":
-                    return json_result({"items": runtime.projects.recent_projects()})
-
-                if method == "POST" and path == "/api/projects/save":
-                    return json_result(runtime.projects.save_project(body if isinstance(body, dict) else {}))
-
-                project_match = _match_project_path(path)
-                if project_match:
-                    tool, project_id = project_match
-                    if method == "GET":
-                        item = runtime.projects.get_project(tool, project_id)
-                        if not item:
-                            return json_result({"message": "Project not found."}, status=404)
-                        return json_result(item)
-                    if method == "DELETE":
-                        return json_result(runtime.projects.delete_project(tool, project_id))
-
-                if method == "POST" and path == "/api/export/kotlin":
-                    return json_result(build_kotlin_export(body if isinstance(body, dict) else {}))
-
-                if method == "GET" and path == "/api/social/bilibili/stat":
-                    return json_result(runtime.social.fetch())
-
-                if method == "GET" and path == "/api/plugins":
-                    return json_result({"items": runtime.plugins.list_plugins()})
-
-                if method == "POST" and path == "/api/plugins/reload":
-                    return json_result({"items": runtime.plugins.reload()})
-
-                plugin_match = _match_plugin_path(path)
-                if plugin_match:
-                    plugin_id, plugin_path = plugin_match
-                    result = runtime.plugins.dispatch(method, plugin_id, plugin_path, query, body, dict(self.headers))
-                    if result:
-                        return result
-                    return json_result({"message": "Plugin route not found."}, status=404)
-
-                if method == "GET" and path == "/api/local/status":
-                    return json_result(
-                        {
-                            "dataDir": str(runtime.config.data_dir),
-                            "webRoot": str(runtime.config.web_root) if runtime.config.web_root else None,
-                            "webDist": str(runtime.config.web_dist_dir),
-                        }
-                    )
-
-                if method == "GET" and path == "/api/optimize/status":
-                    return json_result(runtime.optimizer.status())
-
-                if method == "POST" and path == "/api/optimize/prewarm":
-                    return json_result(runtime.optimizer.prewarm())
-
-                return json_result({"message": "API route not found."}, status=404)
-            except ValueError as exc:
-                return json_result({"message": str(exc)}, status=400)
-            except Exception as exc:
-                return json_result({"message": str(exc)}, status=500)
 
         def _read_json_body(self):
             length = int(self.headers.get("Content-Length") or "0")
@@ -192,7 +119,7 @@ def make_handler(runtime):
                 self.wfile.write(data)
 
         def _send_static(self, request_path: str, send_body: bool = True) -> None:
-            root = runtime.config.web_dist_dir.resolve()
+            root = web_dist_dir.resolve()
             relative = unquote(request_path).lstrip("/")
             target = (root / relative).resolve() if relative else root / "index.html"
 
@@ -234,34 +161,6 @@ def make_handler(runtime):
             self.send_header("Cross-Origin-Opener-Policy", "same-origin-allow-popups")
 
     return CooToolsRequestHandler
-
-
-def _first(values):
-    if not values:
-        return ""
-    return values[0]
-
-
-def _match_project_path(path: str) -> tuple[str, str] | None:
-    prefix = "/api/projects/"
-    if not path.startswith(prefix):
-        return None
-    rest = path[len(prefix) :]
-    if "/" not in rest or rest == "recent/list":
-        return None
-    tool, project_id = rest.split("/", 1)
-    return unquote(tool), unquote(project_id)
-
-
-def _match_plugin_path(path: str) -> tuple[str, str] | None:
-    prefix = "/api/plugins/"
-    if not path.startswith(prefix):
-        return None
-    rest = path[len(prefix) :]
-    if not rest or "/" not in rest:
-        return None
-    plugin_id, plugin_path = rest.split("/", 1)
-    return unquote(plugin_id), "/" + unquote(plugin_path)
 
 
 def _is_inside(path: Path, root: Path) -> bool:

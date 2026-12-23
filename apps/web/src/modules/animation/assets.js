@@ -1,35 +1,7 @@
-import { classifyProjectData, parseProjectText } from '../projects/project-types.js';
-import { modulePackageTrees } from '../projects/particle-project-tree.js';
+import { readAsset } from '../projects/asset-catalog.ts';
 
-export async function assetCatalog(shell, repository, root) {
-  if (!root) return (await repository.list()).filter(p => ['generator','composition','display'].includes(p.tool))
-    .map(p => ({ key: p.id, type: p.tool, name: p.name, record: p.id, filePath: p.filePath }));
-  const workspace = await shell.listParticleWorkspace();
-  if (!workspace.ok || workspace.root !== root) throw new Error(workspace.message || '绑定工作区已切换。');
-  const list = [];
-  function visit(node, modulePath) {
-    if (!node) return;
-    for (const f of node.files) {
-      const type = /\.cpe$/i.test(f.name) ? 'generator' : /\.cpc$/i.test(f.name) ? 'composition' : /\.cpd$/i.test(f.name) ? 'display' : '';
-      list.push({ ...f, type, name: f.name.replace(/\.[^.]+$/, ''), modulePath, packageName: node.packageName,
-        key: f.filePath.replaceAll('\\','/').slice(root.replace(/[\\/]$/, '').length + 1) });
-    }
-    node.folders.forEach(n => visit(n, modulePath));
-  }
-  workspace.modules.forEach(m => modulePackageTrees(m).forEach(tree => visit(tree, m.path)));
-  return list;
-}
+export { assetCatalog, readAsset } from '../projects/asset-catalog.ts';
 
-export async function readAsset(item, shell, repository) {
-  if (item.filePath && shell) {
-    const result = await shell.readTextFile(item.filePath, { addToRecent: false });
-    if (!result.ok) throw new Error(result.message);
-    return parseProjectText(result.text, item.filePath);
-  }
-  const record = await repository.get(item.type, item.record);
-  if (!record) throw new Error(`找不到素材 ${item.name}`);
-  return classifyProjectData(record);
-}
 export async function resolveAssets(project, catalog, shell, repository) {
   const sources = new Map(), errorsById = new Map();
   await Promise.all(project.assets.map(async asset => {

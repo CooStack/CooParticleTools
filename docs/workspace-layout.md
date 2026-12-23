@@ -47,7 +47,7 @@ application toolbar, without reparenting editor DOM or recreating renderers.
 - `public/legacy/assets/shared/js/workspace-layout.js`: window registration,
   pointer/keyboard input, layering, accessible resize chrome and workspace menu.
 - `public/legacy/assets/shared/js/workspace-legacy.js`: panel registrations for
-  Composition, PointsBuilder, embedded Composition PointsBuilder and Shader.
+  Composition, PointsBuilder and embedded Composition PointsBuilder.
 - `src/components/WorkspaceLayoutControls.vue`: the Emitter registration adapter.
 
 Each editor registers stable `objects`, `preview` and `inspector` IDs. Vue and

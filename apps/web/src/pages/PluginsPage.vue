@@ -7,14 +7,14 @@
         <h1>插件</h1>
         <p>{{ plugins.length }} 个插件</p>
       </div>
-      <button type="button" :disabled="loading" @click="loadPlugins(true)">{{ loading ? '加载中...' : '重新加载' }}</button>
+      <button type="button" :disabled="loading" @click="loadPlugins(true)"><SharedIcon name="rotate-cw" />{{ loading ? '加载中...' : '重新加载' }}</button>
     </header>
 
     <main class="plugins-main">
       <section class="plugins-section">
         <div v-if="loading" class="empty-state">加载中...</div>
         <div v-else-if="error" class="empty-state error">{{ error }}</div>
-        <div v-else-if="!plugins.length" class="empty-state">暂无插件。</div>
+        <div v-else-if="!plugins.length" class="empty-state"><SharedIcon name="coo-plugin" /> 暂无插件。</div>
 
         <div v-else class="plugin-list">
           <article v-for="plugin in plugins" :key="plugin.id" class="plugin-row">
@@ -24,6 +24,7 @@
                 <small>{{ plugin.id }} · {{ plugin.version || '0.0.0' }}</small>
               </div>
               <span :class="['plugin-status', plugin.enabled ? 'enabled' : 'disabled']">
+                <SharedIcon :name="plugin.enabled ? 'coo-check' : 'minus'" />
                 {{ plugin.enabled ? '已启用' : '已停用' }}
               </span>
             </div>
@@ -45,6 +46,7 @@
 import { onMounted, ref } from 'vue';
 import { http } from '../services/api/http.js';
 import WorkspaceNav from '../components/WorkspaceNav.vue';
+import SharedIcon from '../components/SharedIcon.vue';
 
 const plugins = ref([]);
 const loading = ref(false);
@@ -119,6 +121,13 @@ onMounted(() => loadPlugins());
 
 .back-link:hover {
   color: var(--text);
+}
+
+.plugins-header button, .plugin-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
 }
 
 .plugins-header button {

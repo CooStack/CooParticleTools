@@ -1,15 +1,8 @@
-import { parseProjectText } from '../../modules/projects/project-types.js';
-import { modulePackageTrees } from '../../modules/projects/particle-project-tree.js';
+import { parseProjectText } from '../../modules/projects/project-format.ts';
+import { assetCatalog } from '../../modules/projects/asset-catalog.ts';
 import { workspaceEmitterKotlin } from './workspace-kotlin.js';
 
-export function workspaceProjectFiles(modules, target) {
-  function filesOf(tree) {
-    const inside = !target || tree.packageName === target.packageName || tree.packageName.startsWith(`${target.packageName}.`);
-    if (!inside && !target.packageName.startsWith(`${tree.packageName}.`)) return [];
-    return [...(inside ? tree.files : []), ...tree.folders.flatMap(filesOf)];
-  }
-  return modules.flatMap((module) => !target || module.path === target.modulePath ? modulePackageTrees(module).flatMap(filesOf) : []);
-}
+export { workspaceProjectFiles } from '../../modules/projects/workspace-files.ts';
 
 async function generateKotlin(type, payload, target, shell, root) {
   switch (type) {
@@ -18,7 +11,7 @@ async function generateKotlin(type, payload, target, shell, root) {
       return generateDisplayKotlin({ ...payload, projectName: target.name, packageName: target.packageName });
     }
     case 'animation': {
-      const { assetCatalog, resolveAssets } = await import('../../modules/animation/assets.js');
+      const { resolveAssets } = await import('../../modules/animation/assets.js');
       const { animationKotlin } = await import('../../modules/animation/kotlin.js');
       const catalog = await assetCatalog(shell, null, root);
       const { sources, errors } = await resolveAssets(payload, catalog, shell, null);

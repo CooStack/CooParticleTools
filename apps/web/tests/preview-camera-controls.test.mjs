@@ -23,10 +23,6 @@ const sharedConsumerSources = [
   '../src/components/CompositionPreviewWorkspace.vue',
   '../src/components/CompositionPreviewPanel.vue'
 ].map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'));
-const shaderPreviewSource = readFileSync(
-  new URL('../src/components/ShaderPreviewPanel.vue', import.meta.url),
-  'utf8'
-);
 const GRID_TEST_FOV = 55;
 const GRID_TEST_VIEWPORT_HEIGHT = 240;
 const GRID_TEST_PIXEL_SPACING = 48;
@@ -241,7 +237,7 @@ test('generator exposes an explicit align camera action', () => {
   assert.match(canvasSource, /function alignCameraToPoints\(\)/);
   assert.match(canvasSource, /threePreview\.value\?\.alignCameraToPoints\(\)/);
   assert.match(canvasSource, /defineExpose\(\{ resetCamera, alignCameraToPoints, toggleFullscreen \}\)/);
-  assert.match(generatorSource, /aria-label="对齐画面"[^>]*@click="previewCanvasRef\?\.alignCameraToPoints\(\)"[^>]*><SharedIcon name="circle-dot" \/><\/button>/);
+  assert.match(generatorSource, /aria-label="对齐画面"[^>]*@click="previewCanvasRef\?\.alignCameraToPoints\(\)"[^>]*><SharedIcon name="coo-focus" \/><\/button>/);
 });
 
 test('shared preview consumers retain an explicit align camera action', () => {
@@ -249,6 +245,4 @@ test('shared preview consumers retain an explicit align camera action', () => {
     assert.match(source, />对齐画面<\/button>/);
     assert.match(source, /\.alignCameraToPoints(?:\?\.)?\(/);
   });
-  assert.match(shaderPreviewSource, /function alignCameraToPoints\(\)/);
-  assert.match(shaderPreviewSource, /defineExpose\(\{ resetCamera, alignCameraToPoints, toggleFullscreen \}\)/);
 });

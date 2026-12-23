@@ -6,7 +6,7 @@
         <div>
           <h2 id="app-preferences-title">首选项</h2>
         </div>
-        <button class="btn secondary" type="button" @click="$emit('close')">关闭</button>
+        <button class="btn secondary" type="button" @click="$emit('close')"><SharedIcon name="x" />关闭</button>
       </header>
 
       <div class="app-preferences-body">
@@ -30,10 +30,10 @@
               @commit="$emit('normalize-auto-save-intervals')"
             />
             <span>分钟</span>
-            <button class="btn secondary small" type="button" :disabled="autoSaveIntervals.length <= 1" @click="$emit('remove-auto-save-interval', index)">删除</button>
+            <button class="btn secondary small" type="button" :disabled="autoSaveIntervals.length <= 1" @click="$emit('remove-auto-save-interval', index)"><SharedIcon name="trash" />删除</button>
           </div>
         </div>
-        <button class="btn secondary small" type="button" :disabled="autoSaveIntervals.length >= 32" @click="$emit('add-auto-save-interval')">添加时间槽</button>
+        <button class="btn secondary small" type="button" :disabled="autoSaveIntervals.length >= 32" @click="$emit('add-auto-save-interval')"><SharedIcon name="plus" />添加时间槽</button>
       </section>
       </div>
     </section>
@@ -43,6 +43,7 @@
 
 <script setup>
 import NumericInput from './NumericInput.vue';
+import SharedIcon from './SharedIcon.vue';
 import AppearancePreferences from './AppearancePreferences.vue';
 import { ref, toRef } from 'vue';
 import { useModalFocus } from '../composables/useModalFocus.js';

@@ -5,10 +5,12 @@ import { mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { animationKotlin } from '../src/modules/animation/kotlin.js';
-import { newClip, vector } from '../src/modules/animation/score.js';
+import { compileScore, newClip, vector } from '../src/modules/animation/score.js';
+import { createPlayback } from '../src/modules/animation/playback.js';
 import { createProjectPayload } from '../src/modules/projects/project-types.js';
 import { createAction, createDisplayProject, createNode } from '../src/modules/display/scene.ts';
 import { generateDisplayKotlin } from '../src/modules/display/kotlin.ts';
+import { prepareExternalItem } from '../src/modules/minecraft/import-item.ts';
 import { generateEmitterKotlin } from '../src/modules/generator/codegen.js';
 
 function example(mapping = 'mojmap') {
@@ -63,6 +65,34 @@ test('局部覆盖和中途脱离只写入当前实例的展示帧', () => {
   assert.deepEqual(source, original);
 });
 
+test('Emitter 的局部环绕叠加移动挂点，预览、Kotlin 和只取一次的坐标一致', () => {
+  const { project, source, parent, follower } = example();
+  const emitter = createProjectPayload('generator', 'Sparks', { packageName: 'test.fx', mapping: project.mapping });
+  project.assets.push({ id: 'sparks', type: 'generator', name: 'Sparks' });
+  const sources = new Map([['asset', source], ['sparks', emitter]]);
+  parent.start = 0;
+  follower.asset = 'sparks';
+  follower.end = 5;
+  follower.pathEnd = 4;
+  follower.orbit = { axis: vector(0, 1), radius: 2, startAngle: 0, endAngle: 360, facing: 'fixed' };
+  for (const sample of [false, true]) {
+    follower.bindings[0].sample = sample;
+    const player = createPlayback(project, compileScore(project, sources));
+    const code = animationKotlin(project, sources);
+    assert.match(code, /effect\.teleportTo\(pos\)/);
+    const table = code.match(/positions0Page0\(\) = arrayOf<Vec3\?>\(([\s\S]*?)\n    \)/)[1];
+    const baked = [...table.matchAll(/Vec3\(([^)]+)\)/g)].map(m => m[1].split(',').map(Number));
+    const center = sample ? 3 : 4;
+    const expected = [[5, 1, 0], [center, 1, 2], [1, 1, 0], [center, 1, -2], [5, 1, 0]];
+    assert.equal(baked.length, expected.length);
+    expected.forEach((point, tick) => {
+      const { x, y, z } = player.seek(tick).instances.find(instance => instance.id === follower.id).position;
+      assert.deepEqual(baked[tick], [x, y, z]);
+      point.forEach((coord, i) => assert.ok(Math.abs(baked[tick][i] - coord) < 1e-8));
+    });
+  }
+});
+
 test('错误指出不可导出的实例与组合', () => {
   const { code, project, parent, follower } = example();
   project.mapping = 'yarn';
@@ -109,6 +139,10 @@ for (const [mapping, cpEnv] of Object.entries({ mojmap: 'COO_DISPLAY_CP_FILE', y
     block.state = { axis: 'x' };
     block.facing = 'billboard';
     source.nodes.push(block);
+    const image = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64');
+    const imported = await prepareExternalItem('', new Map([['图案.png', image]]), '图案.png');
+    source.externalItems = { [imported.id]: imported.item };
+    source.nodes.push({ ...createNode('item'), resource: imported.id, glint: true });
     await writeFile(path.join(dir,'Prop.kt'), generateDisplayKotlin(source));
     await writeFile(path.join(dir,'Show.kt'), code());
     project.playSide = 'client';

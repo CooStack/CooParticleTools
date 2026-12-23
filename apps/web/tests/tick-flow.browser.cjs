@@ -7,20 +7,12 @@ const runtimeRequire = createRequire(join(process.env.COO_BROWSER_MODULES
 const { chromium } = runtimeRequire('playwright');
 const base = process.env.COO_TEST_URL || 'http://127.0.0.1:5175';
 
-async function select(page, field, text) {
-  await field.locator('.cp-select-trigger').click();
-  await page.getByRole('option', { name: text, exact: true }).click();
-}
-
-async function connectPorts(page, source, target) {
-  await source.scrollIntoViewIfNeeded();
-  const a = await source.boundingBox();
-  const b = await target.boundingBox();
-  assert.ok(a && b, 'ports are drawn');
-  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 10 });
-  await page.mouse.up();
+const button = (scope, name) => scope.getByRole('button', { name, exact: true });
+const palette = (scope, name) => button(scope.locator('.block-catalog'), name);
+const piece = (scope, kind) => scope.locator(`[data-tick-kind="${kind}"]`);
+async function insert(scope, owner, arm) {
+  const id = await owner.getAttribute('data-tick-id');
+  await scope.locator(`.tick-snap[data-owner="${id}"][data-port="${arm}"][data-index="0"]`).click();
 }
 
 (async () => {
@@ -36,27 +28,27 @@ async function connectPorts(page, source, target) {
     const editor = page.locator('#compositionBehaviorSection .tick-actions');
     await editor.waitFor();
     assert.equal(await editor.getByText('根组合显示行为', { exact: true }).count(), 1);
-    await editor.getByRole('button', { name: '展开流程图' }).click();
+    await button(editor, '展开积木').click();
     const workspace = page.getByRole('dialog', { name: '根组合显示行为' });
-    const nodeKind = workspace.locator('.tick-toolbar');
-    const add = workspace.getByRole('button', { name: '添加节点', exact: true });
-    await add.click();
-    await select(page, nodeKind, '绕组合轴旋转');
-    await add.click();
+    const entry = piece(workspace, 'entry');
+    const branch = piece(workspace, 'branch');
+    const rotation = piece(workspace, 'composeRotate');
+    await palette(workspace, '条件判断').click();
+    await insert(workspace, entry, 'next');
+    await palette(workspace, '绕组合轴旋转').click();
+    await insert(workspace, branch, 'otherwise');
     const angle = workspace.getByRole('spinbutton', { name: '弧度 (rad)', exact: true });
     await angle.fill(String(Math.PI / 2));
     await angle.press('Enter');
-    const entry = workspace.locator('[data-tick-kind="entry"]');
-    const branch = workspace.locator('[data-tick-kind="branch"]');
-    const rotation = workspace.locator('[data-tick-kind="composeRotate"]');
-    await workspace.getByRole('button', { name: '适应流程图' }).click();
-    assert.equal(await workspace.locator('.vue-flow__edge').count(), 3);
-    await branch.locator('.flow-node-label').click();
-    const trueField = workspace.locator('.tick-inspector label').filter({ has: page.getByText('是', { exact: true }) });
-    await select(page, trueField, '未连接');
-    await page.waitForFunction(() => document.querySelectorAll('.vue-flow__edge').length === 2);
-    await connectPorts(page, branch.locator('[data-handleid="next"]'), rotation.locator('[data-handleid="exec"]'));
-    await page.waitForFunction(() => document.querySelectorAll('.vue-flow__edge').length === 3);
+    const rotationId = await rotation.getAttribute('data-tick-id');
+    assert.equal(await page.evaluate(() => globalThis.__compositionBuilderApp.state.tickActions
+      .find(node => node.kind === 'branch').otherwise), rotationId);
+    await button(rotation, '移动绕组合轴旋转').click();
+    await insert(workspace, branch, 'next');
+    const branchId = await branch.getAttribute('data-tick-id');
+    const armRotation = arm => branch.locator(`g[data-owner="${branchId}"][data-arm="${arm}"][data-tick-kind="composeRotate"]`);
+    assert.equal(await armRotation('next').getAttribute('data-tick-id'), rotationId);
+    assert.equal(await armRotation('otherwise').count(), 0);
     const result = await page.evaluate(() => {
       const app = globalThis.__compositionBuilderApp;
       const { tickActions } = app.state;
@@ -65,29 +57,36 @@ async function connectPorts(page, source, target) {
       app.generateCodeAndRender(true);
       return { tickActions, savedFlow: JSON.parse(localStorage.getItem('cb_state_v1')).tickActions, quaternion: vars.__tickFlowQuaternion, kotlin: app.dom.kotlinOut.textContent };
     });
-    assert.equal(result.tickActions.find(node => node.kind === 'branch').next, result.tickActions.find(node => node.kind === 'composeRotate').id);
+    assert.equal(result.tickActions.find(node => node.kind === 'branch').next, rotationId);
+    const endpoint = result.tickActions.find(node => node.kind === 'end').id;
+    assert.equal(result.tickActions.find(node => node.kind === 'branch').otherwise, endpoint);
+    assert.equal(result.tickActions.find(node => node.id === rotationId).next, endpoint);
     assert.deepEqual(result.savedFlow, result.tickActions);
     assert.ok(Math.abs(result.quaternion[1] - Math.SQRT1_2) < 1e-12);
     assert.match(result.kotlin, /if \(visualTickIndex >= 0\)/);
     assert.match(result.kotlin, /rotateAsAxis\(1\.5707963267948966\)/);
     assert.doesNotMatch(result.kotlin, /visualFlowNode|Math\.toRadians/);
     assert.equal(await entry.count(), 1);
-    await workspace.locator('.tick-flow').screenshot({ path: join(tmpdir(), 'coo-composition-tick-flow.png') });
-    await select(page, nodeKind, '角度转弧度');
-    await add.click();
-    await workspace.locator('[data-tick-kind="mathDegToRad"]').getByRole('combobox', { name: '角度 (°)', exact: true }).waitFor();
+    await workspace.locator('.block-workbench').screenshot({ path: join(tmpdir(), 'coo-composition-tick-blocks.png') });
+    await palette(workspace, '角度转弧度').click();
+    await button(rotation, '放入弧度 (rad)').click();
+    const degrees = scope => piece(piece(scope, 'composeRotate'), 'mathDegToRad').getByRole('combobox', { name: '角度 (°)', exact: true });
+    await degrees(workspace).fill('90.0');
+    await degrees(workspace).press('Enter');
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('cb_state_v1')).tickActions
+      .some(node => node.kind === 'mathDegToRad' && node.expressions?.['slot-1'] === '90.0'));
     await page.reload();
     await page.waitForFunction(() => document.documentElement.dataset.editorReady === 'true');
     await page.locator('.dv-tab').getByText('根组合行为', { exact: true }).click();
-    await editor.locator('.vue-flow__edge').nth(1).waitFor({ state: 'attached' });
-    assert.equal(await editor.locator('.vue-flow__edge').count(), 3);
+    assert.equal(await degrees(editor).inputValue(), '90.0');
+    assert.equal(await piece(editor, 'composeRotate').getAttribute('data-tick-id'), rotationId);
     await page.evaluate(async () => {
       const app = globalThis.__compositionBuilderApp;
       const { normalizeCompositionDisplayAction } = await import('/src/modules/composition/editor/model.ts');
       app.state.displayActions = [normalizeCompositionDisplayAction({ type: 'rotateAsAxis', angleValue: 30, angleUnit: 'deg' })];
       app.syncProjectInspector();
     });
-    await editor.getByRole('button', { name: '转换为流程块', exact: true }).click();
+    await button(editor, '转换为积木').click();
     const migrated = await page.evaluate(() => {
       const { displayActions, tickActions } = globalThis.__compositionBuilderApp.state;
       return { displayActions, head: tickActions.find(node => node.id === tickActions[0].next) };
@@ -170,31 +169,33 @@ async function connectPorts(page, source, target) {
     assert.deepEqual(lifecycle.visible, [0, 0, 2, 4, 4]);
 
     await page.goto(`${base}/generator`);
-    await page.locator('.dv-tab').getByText('每 Tick', { exact: true }).click();
-    const emitterFlow = page.locator('.tick-actions:visible');
-    await emitterFlow.getByRole('button', { name: '添加节点', exact: true }).click();
-    assert.equal(await emitterFlow.locator('.vue-flow__edge').count(), 2);
+    await page.getByRole('button', { name: '每 Tick 行为', exact: true }).click();
+    const emitter = page.locator('.tick-actions:visible');
+    await palette(emitter, '条件判断').click();
+    await insert(emitter, piece(emitter, 'entry'), 'next');
+    assert.equal(await piece(emitter, 'branch').count(), 1);
     assert.match(await page.locator('.kotlin-output').textContent(), /if \(this\.tick >= 0\)/);
-    const expand = emitterFlow.getByRole('button', { name: '展开流程图', exact: true });
-    await expand.click();
+    await button(emitter, '展开积木').click();
     const expanded = page.getByRole('dialog', { name: 'Tick 流程' });
     const bounds = await expanded.boundingBox();
     assert.ok(bounds.width < 1536 && bounds.height < 980 && bounds.x > 0 && bounds.y > 0);
     assert.equal(await page.evaluate(() => document.fullscreenElement), null);
-    await expanded.locator('.tick-flow').click({ button: 'right', position: { x: 230, y: 85 } });
-    const menu = page.getByRole('dialog', { name: '添加流程块' });
-    await menu.getByRole('searchbox').fill('pos');
-    await menu.getByRole('button', { name: '设置变量', exact: true }).click();
+    const search = expanded.getByRole('searchbox', { name: '搜索积木' });
+    await search.fill('pos');
+    await palette(expanded, 'pos').waitFor();
+    await search.fill('设置变量');
+    await palette(expanded, '设置变量').click();
+    await insert(expanded, piece(expanded, 'branch'), 'next');
     assert.equal(await expanded.locator('[data-tick-kind="set"] select').inputValue(), 'pos');
-    await expanded.getByText('流程修改 pos 后，发射源路径预览将暂停。', { exact: true }).waitFor();
-    assert.equal(await expanded.locator('.vue-flow__node').count(), 4);
+    await expanded.getByText('积木修改 pos 后，发射源路径预览将暂停。', { exact: true }).waitFor();
+    assert.equal(await expanded.locator('.block-scene [data-tick-kind]').count(), 4);
     await expanded.getByRole('button', { name: '变量与常量', exact: true }).click();
     await expanded.getByRole('button', { name: '增加变量', exact: true }).click();
     await expanded.getByRole('button', { name: '增加常量', exact: true }).click();
     await page.keyboard.press('Escape');
     assert.equal(await expanded.isVisible(), false);
     assert.deepEqual(errors, []);
-    console.log('PASS Composition and Emitter flow: wiring, legacy migration, static CPU/GPU playback, timed reveal, persistence and Kotlin export');
+    console.log('PASS Composition and Emitter blocks: branch move, legacy migration, static CPU/GPU playback, timed reveal, persistence and Kotlin export');
   } finally {
     await browser.close();
   }

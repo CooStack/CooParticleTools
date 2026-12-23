@@ -9,6 +9,14 @@
         </optgroup>
       </select>
     </label>
+    <label class="appearance-row">
+      <span>动效程度</span>
+      <select ref="motionSelect" :value="motion" aria-label="动效程度" data-custom-select @change="writeMotion($event.target.value)">
+        <option value="full">完全动效</option>
+        <option value="low">低动效</option>
+        <option value="none">无动效</option>
+      </select>
+    </label>
     <template v-if="isGlassTheme(theme)">
       <label class="appearance-row">
         <span>玻璃模糊度</span>
@@ -44,13 +52,18 @@
 </template>
 
 <script setup>
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { refreshCustomSelect } from '../modules/controls/custom-select.ts';
 import { groupThemeOptions, isGlassTheme } from '../modules/theme/options.js';
+import { motion, writeMotion } from '../modules/theme/motion.ts';
 import { onAppThemeChange, readAppTheme, watchAppTheme, writeAppTheme } from '../modules/theme/app-theme.js';
 import { GLASS_SURFACE_LIMITS, onGlassSurfaceChange, readGlassSurface, writeGlassSurface } from '../modules/theme/glass-surface.js';
 import { onPreviewColorsChange, readPreviewColors, writePreviewColors } from '../modules/theme/preview-colors.js';
 
 const themeGroups = groupThemeOptions();
+const motionSelect = ref(null);
+// Cross-window changes update the select property without firing a change event.
+watch(motion, () => refreshCustomSelect(motionSelect.value), { flush: 'post' });
 const limits = GLASS_SURFACE_LIMITS;
 const theme = ref(readAppTheme());
 const glass = ref(readGlassSurface());

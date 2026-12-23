@@ -1,5 +1,5 @@
 import { THEME_IDS, normalizeThemeId } from './options.js';
-import { getElectronShell } from '../../services/shell/electron-shell.js';
+import { getElectronShell } from '../../services/shell/bridge.js';
 
 const STORAGE_KEY = 'coo-particles:preview-colors';
 const PREFERENCE_KEY = 'previewColors';

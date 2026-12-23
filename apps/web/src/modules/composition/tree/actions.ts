@@ -1,4 +1,4 @@
-import { reorderTreeSiblings, type TreeReorderHost } from '../editor/tree-reorder.ts';
+import { reorderTreeSiblings, type TreeReorderHost } from './reorder.ts';
 import { createTreeModel, treeAddressKey, type TreeAddress, type TreeCardSource, type TreeModel, type TreeNodeSource } from './model.ts';
 
 export type TreeAction =
@@ -63,7 +63,7 @@ export function createTreeController(
             const key = treeAddressKey(action.address);
             if (host.treeCollapsed.has(key)) host.treeCollapsed.delete(key);
             else host.treeCollapsed.add(key);
-            host.renderCards();
+            sync();
             return;
         }
         if (action.type === 'select') {

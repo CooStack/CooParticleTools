@@ -4,11 +4,12 @@ import NumericInput from '../NumericInput.vue';
 import VectorInput from '../VectorInput.vue';
 import CustomSelect from '../CustomSelect.vue';
 import CollapsibleCard from '../CollapsibleCard.vue';
+import SharedIcon from '../SharedIcon.vue';
 import { formatGeneratorVectorValue, parseGeneratorVectorValue } from '../../modules/generator/parameter-values';
 import { arrayPoints, staggerOffsets, type DisplayArray, type StaggerOrder } from '../../modules/display/scene';
 import { readArrayBuilder, validatedArrayPoints, workspacePointSets, type ArrayBuilder } from '../../modules/display/array-edit';
 import { getProjectRepository } from '../../services/repositories/project-repository.js';
-import { getElectronShell } from '../../services/shell/electron-shell.js';
+import { getElectronShell } from '../../services/shell/bridge.js';
 
 const props = defineProps<{
   array: DisplayArray;
@@ -119,11 +120,12 @@ function moveOverride(index: number) {
 <template>
   <CollapsibleCard title="排列 · PointsBuilder">
     <div class="row array-actions">
-      <button type="button" @click="emit('edit')">编辑点集</button>
+      <button type="button" @click="emit('edit')"><SharedIcon name="coo-pointsbuilder" />编辑点集</button>
       <button type="button" :disabled="importing" @click="input?.click()">从文件导入…</button>
       <button type="button" :disabled="importing" :aria-expanded="browse" @click="toggleWorkspace">{{ workspaceRoot ? '从工作区选择点集' : '从项目库选择点集' }}</button>
       <input ref="input" type="file" accept=".cpb,.json,.cp" aria-label="导入 PointsBuilder 点集" hidden @change="readFile" />
     </div>
+    <Transition name="ui-expand" @before-leave="el => el.setAttribute('inert', '')">
     <div v-if="browse" class="row">
       <small v-if="importing" role="status">正在读取点集…</small>
       <template v-else-if="entries.length">
@@ -135,13 +137,14 @@ function moveOverride(index: number) {
       </template>
       <small v-else-if="!importError">这里还没有 PointsBuilder 点集。</small>
     </div>
+    </Transition>
     <small v-if="importError" class="array-error" role="alert">{{ importError }}</small>
     <small :title="array.builder.name" class="array-summary">{{ array.builder.name }} · {{ points.length }} 个生成点 · {{ activeCount }} 个成员</small>
     <label v-if="activeCount">成员序号<NumericInput aria-label="成员序号" :model-value="active === null ? '' : active + 1" :placeholder="`1 – ${points.length}`" integer :step="1" @commit="pickMember(Number($event))" /></label>
     <small v-else>暂无可选成员，可编辑点集以添加构造。</small>
     <div class="row">
       <button type="button" :aria-pressed="active === null" @click="emit('pick', null, false)">共享配置</button>
-      <button v-if="active !== null" type="button" @click="emit('detach', active)">独立出来</button>
+      <button v-if="active !== null" type="button" @click="emit('detach', active)"><SharedIcon name="coo-detach" />独立出来</button>
     </div>
     <small v-if="invalidIndices.length" class="array-error" role="status" :title="invalidIndices.map(i => i + 1).join('、')">
       {{ invalidIndices.length }} 个已配置序号越界（{{ invalidIndices.slice(0, 8).map(i => i + 1).join('、') }}{{ invalidIndices.length > 8 ? '…' : '' }}），扩大点集后会恢复。

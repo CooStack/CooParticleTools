@@ -25,6 +25,21 @@ try {
   const command = name => menu.getByRole('menuitem', {name});
   const fold = timeline.getByRole('button', { name: '关键帧属性', exact: true });
   const list = timeline.locator('.track-list');
+  async function toggleInspector(method, axis) {
+    const start = (await list.boundingBox())[axis];
+    if (method === 'click') await fold.click();
+    else await fold.press('Enter');
+    const mid = await list.evaluate(async (tracks, axis) => {
+      const animations = tracks.parentElement.getAnimations({ subtree: true }).filter(a =>
+        ['grid-template-rows', 'margin-right', 'margin-inline-end', 'visibility', 'clip-path'].includes(a.transitionProperty));
+      for (const a of animations) a.currentTime = a.effect.getTiming().duration / 2;
+      const size = tracks.getBoundingClientRect()[axis];
+      await Promise.all(animations.map(a => a.finished));
+      return size;
+    }, axis);
+    const end = (await list.boundingBox())[axis];
+    assert.ok(Math.min(start, end) < mid && mid < Math.max(start, end), JSON.stringify({ axis, start, mid, end }));
+  }
   const rotation = at => button(`旋转 · ${at} tick`);
   const tick = async () => Number(await field('播放头').inputValue());
   const press = combo => page.keyboard.press(combo);
@@ -86,6 +101,10 @@ try {
   assert.ok((await preview.boundingBox()).height > originalHeight + 120, 'the dock gives its space back to the viewport');
   await button('时间线').press('Enter');
   await timeline.waitFor();
+  await timeline.evaluate(async () => {
+    await new Promise(requestAnimationFrame);
+    await Promise.all(document.getAnimations().filter(a => a.id === 'coo-dock-reveal').map(a => a.finished));
+  });
   assert.deepEqual(await geometry(), initial, 'restoring the timeline preserves the dock height');
   await button('添加位置关键帧').click();
   await key(0).waitFor();
@@ -142,18 +161,19 @@ try {
   assert.equal(await key(9).count(), 0);
 
   // Real pointer positions: frame selection, edit menu and scroll coordinates share one ruler.
-  await fold.click();
+  await toggleInspector('click', 'width');
   assert.equal(await fold.getAttribute('aria-expanded'), 'false');
   assert.ok((await lane.boundingBox()).width > laneBounds.width + 200);
   await key(16).click();
   assert.equal(await field('关键帧 X').isVisible(), false);
-  await fold.press('Enter');
+  await toggleInspector('key', 'width');
   assert.deepEqual(await geometry(), initial);
   await key(16).click({modifiers:['Control']});
   assert.equal(await chosen.count(), 0);
   await press('Delete');
   assert.equal(await diamonds.count(), 2, 'a toggled-off frame is not a delete target');
   await button('收起空轨').click();
+  await timeline.locator('.ui-track-leave-active').first().waitFor({ state: 'detached' });
   assert.equal(await timeline.locator('.track').count(), 1);
   await button('展开空轨').click();
   const rotationLane = field('旋转轨道');
@@ -334,7 +354,7 @@ try {
   await key(20).click();
   assert.equal(await field('关键帧 Y').inputValue(), '-3');
   const openHeight = (await list.boundingBox()).height;
-  await fold.click();
+  await toggleInspector('click', 'height');
   assert.ok((await list.boundingBox()).height > openHeight + 65);
   await key(20).click({button:'right'});
   const edge = await menu.boundingBox();

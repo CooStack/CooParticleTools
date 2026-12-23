@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128" fill="none">
+  <title>CooParticlesAPI Tools</title>
+  <defs>
+    <linearGradient id="tile" x1="24" y1="0" x2="104" y2="128" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#20345b"/>
+      <stop offset=".55" stop-color="#101d3c"/>
+      <stop offset="1" stop-color="#10142e"/>
+    </linearGradient>
+    <linearGradient id="arc" x1="71" y1="19" x2="37" y2="98" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#81ffdf"/>
+      <stop offset=".46" stop-color="#28d2fa"/>
+      <stop offset="1" stop-color="#3454ed"/>
+    </linearGradient>
+    <linearGradient id="trail" x1="30" y1="93" x2="110" y2="73" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#527aff"/>
+      <stop offset=".53" stop-color="#86a6ff"/>
+      <stop offset="1" stop-color="#b8f5ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="30" fill="url(#tile)"/>
+  <rect x="1" y="1" width="126" height="126" rx="29" stroke="#94c9ff" stroke-opacity=".18" stroke-width="2"/>
+  <path fill="url(#arc)" d="M79 20.73A46 46 0 0 0 35.96 101.2L73 98L69 88.27A25 25 0 1 1 66 39.18Z"/>
+  <path fill="url(#trail)" d="M18.88 77C34 96 74 92 109 64A46 46 0 0 1 18.88 77Z"/>
+  <path fill="#e1fffa" d="M61 49Q64 61 76 63Q78 64 76 65Q64 68 61 80Q60 82 59 80Q56 68 44 65Q42 64 44 63Q56 61 59 49Q60 47 61 49Z"/>
+  <rect x="77" y="36" width="16" height="16" rx="4" transform="rotate(30 85 44)" fill="#69ffdf"/>
+  <rect x="97" y="19" width="10" height="10" rx="2.5" transform="rotate(30 102 24)" fill="#61bdff"/>
+  <circle cx="105" cy="49" r="5" fill="#91a9ff"/>
+</svg>

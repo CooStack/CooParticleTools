@@ -28,6 +28,9 @@ function frame(nodes: EvaluatedNode[], position: Vec3) {
     if (drawable && !/^(?:[a-z0-9_.-]+:)?[a-z0-9_./-]+$/.test(resource)) {
       throw new Error(`${node.name} 的资源标识无效：${resource}`);
     }
+    if (drawable && resource.startsWith('cpd_external:') && (kind !== 'item' || !node.externalItem)) {
+      throw new Error(`${node.name} 的外部物品引用无效，请在资源面板重新选择：${resource}`);
+    }
     const world = relativeMatrix(node.worldMatrix, position);
     const model = drawable && node.modelMatrix.some((v, i) => v !== node.worldMatrix[i])
       ? relativeMatrix(node.modelMatrix, position) : null;
@@ -78,7 +81,7 @@ const displayTargets = {
     light: 'net.minecraft.client.renderer.LightTexture', buffer: 'net.minecraft.client.renderer.MultiBufferSource',
     overlay: 'net.minecraft.client.renderer.texture.OverlayTexture', components: 'net.minecraft.core.component.DataComponents',
     registries: 'net.minecraft.core.registries.BuiltInRegistries', resource: 'net.minecraft.resources.ResourceLocation',
-    context: 'net.minecraft.world.item.ItemDisplayContext', item: 'net.minecraft.world.item.ItemStack',
+    context: 'net.minecraft.world.item.ItemDisplayContext', item: 'net.minecraft.world.item.ItemStack', items: 'net.minecraft.world.item.Items',
     state: 'net.minecraft.world.level.block.state.BlockState', property: 'net.minecraft.world.level.block.state.properties.Property',
     cameraPosition: 'position', push: 'pushPose', pop: 'popPose', mul: 'mulPose',
     renderBlock: 'blockRenderer.renderSingleBlock', renderItem: 'renderStatic', fullBright: 'FULL_BRIGHT', overlayUv: 'NO_OVERLAY',
@@ -90,7 +93,7 @@ const displayTargets = {
     light: 'net.minecraft.client.render.LightmapTextureManager', buffer: 'net.minecraft.client.render.VertexConsumerProvider',
     overlay: 'net.minecraft.client.render.OverlayTexture', components: 'net.minecraft.component.DataComponentTypes',
     registries: 'net.minecraft.registry.Registries', resource: 'net.minecraft.util.Identifier',
-    context: 'net.minecraft.client.render.model.json.ModelTransformationMode', item: 'net.minecraft.item.ItemStack',
+    context: 'net.minecraft.client.render.model.json.ModelTransformationMode', item: 'net.minecraft.item.ItemStack', items: 'net.minecraft.item.Items',
     state: 'net.minecraft.block.BlockState', property: 'net.minecraft.state.property.Property',
     cameraPosition: 'pos', push: 'push', pop: 'pop', mul: 'multiplyPositionMatrix',
     renderBlock: 'blockRenderManager.renderBlockAsEntity', renderItem: 'renderItem', fullBright: 'MAX_LIGHT_COORDINATE', overlayUv: 'DEFAULT_UV',
@@ -103,9 +106,24 @@ export function generateDisplayKotlin(input: DisplayProject): string {
   const project = normalizeDisplayProject(input);
   const { label, vec3Type: vec, vec3Import, worldType, worldImport } = kotlinMapping(project.mapping);
   const names = displayTargets[label];
-  const typePaths = [names.stack, names.camera, names.client, names.light, names.buffer, names.overlay,
+  const typePaths: string[] = [names.stack, names.camera, names.client, names.light, names.buffer, names.overlay,
     names.components, names.registries, names.resource, names.context, names.item, worldImport, names.state, names.property, vec3Import];
   const simple = (path: string) => path.slice(path.lastIndexOf('.') + 1);
+  const external = Object.entries(project.externalItems ?? {});
+  const lookupItem = `${simple(names.registries)}.ITEM.${names.lookup}(${simple(names.resource)}.${names.parseId}(resource)).orElseThrow()`;
+  let itemStack = `val type = ${lookupItem}
+            ItemStack(type)`;
+  if (external.length) {
+    typePaths.push(names.items);
+    const branches = external.map(([id, item]) => {
+      const label = item.name.replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ');
+      return `                // TODO：${label}，将纸替换为实际物品，可在此设置模型数据。\n                "${id}" -> ItemStack(Items.PAPER)`;
+    });
+    itemStack = `when (resource) {
+${branches.join('\n')}
+                else -> ItemStack(${lookupItem})
+            }`;
+  }
   const contextType = simple(names.context);
   const light = `${simple(names.light)}.${names.fullBright}`;
   const overlay = `OverlayTexture.${names.overlayUv}`;
@@ -267,8 +285,7 @@ class ${name}(pos: ${vec}, world: ${worldType}?) : AutoDisplayEntity(pos, world)
         private val resource = row[6].asString
         val context by lazy { ${contextType}.valueOf(row[8].asString) }
         val item by lazy {
-            val type = ${simple(names.registries)}.ITEM.${names.lookup}(${simple(names.resource)}.${names.parseId}(resource)).orElseThrow()
-            ItemStack(type).apply { if (row[9].asBoolean) set(${simple(names.components)}.ENCHANTMENT_GLINT_OVERRIDE, true) }
+            ${itemStack}.apply { if (row[9].asBoolean) set(${simple(names.components)}.ENCHANTMENT_GLINT_OVERRIDE, true) }
         }
         val block by lazy {
             val type = ${simple(names.registries)}.BLOCK.${names.lookup}(${simple(names.resource)}.${names.parseId}(resource)).orElseThrow()

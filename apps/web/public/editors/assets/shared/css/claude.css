@@ -1,0 +1,200 @@
+/* Warm paper and charcoal. Keep scene colors literal for Three.js. */
+:root:has(> body[data-theme="claude-light"]),
+[data-theme="claude-light"] {
+  color-scheme: light;
+  --bg: #faf9f5;
+  --solid: #fffefa;
+  --panel2: #f5f4ed;
+  --card2: #eeede6;
+  --input-bg: #ffffff;
+  --line: #dedcd3;
+  --line2: #c8c5ba;
+  --control-border: #8d887c;
+  --text: #282621;
+  --muted: #615e56;
+  --muted2: #6a675f;
+  --accent: #ad4f2e;
+  --accent-hover: #964124;
+  --accent-ink: #ffffff;
+  --accent-text: #913b1d;
+  --selection-fill: #f8e6da;
+  --hover-veil: #f0eee6;
+  --ok: #346548;
+  --warning: #805211;
+  --danger: #aa3337;
+  --danger-ink: #ffffff;
+  --scrim: rgb(40 36 30 / 36%);
+  --glass-shadow-2: 0 1px 2px rgb(63 48 29 / 5%);
+  --glass-shadow-modal: 0 12px 36px rgb(50 40 25 / 14%), 0 2px 6px rgb(50 40 25 / 7%);
+  --wb-preview-scene: #f2f0e8;
+  --grid-color: #837f72;
+  --point-sync: #396973;
+  --code-fn: #325c79;
+  --code-type: #704d83;
+}
+
+:root:has(> body[data-theme="claude-dark"]),
+[data-theme="claude-dark"] {
+  color-scheme: dark;
+  --bg: #262624;
+  --solid: #30302e;
+  --panel2: #2b2b29;
+  --card2: #393936;
+  --input-bg: #272725;
+  --line: #474642;
+  --line2: #5e5c55;
+  --control-border: #868377;
+  --text: #f5f4ed;
+  --muted: #ccc9bf;
+  --muted2: #b2afa5;
+  --accent: #ee9975;
+  --accent-hover: #f7af8f;
+  --accent-ink: #2a1e17;
+  --accent-text: #ffb090;
+  --selection-fill: #50392e;
+  --hover-veil: #3e3e3a;
+  --ok: #9fcea9;
+  --warning: #f2c374;
+  --danger: #ff9790;
+  --danger-ink: #301a19;
+  --scrim: rgb(10 10 9 / 64%);
+  --glass-shadow-2: 0 1px 3px rgb(0 0 0 / 13%);
+  --glass-shadow-modal: 0 12px 36px rgb(0 0 0 / 30%), 0 2px 6px rgb(0 0 0 / 12%);
+  --wb-preview-scene: #242422;
+  --grid-color: #969385;
+  --point-sync: #9ed2d9;
+  --code-fn: #9bc8e5;
+  --code-type: #d3b4e6;
+}
+
+/* Parchment: cream leaves, umber ink and burnt sienna. */
+:root:has(> body[data-theme="claude-parchment-light"]),
+[data-theme="claude-parchment-light"] {
+  color-scheme: light;
+  --bg: #f4ead5;
+  --solid: #fbf3e2;
+  --panel2: #ede0c5;
+  --card2: #e9dbc0;
+  --input-bg: #fff9ec;
+  --line: #deccaa;
+  --line2: #c9b38c;
+  --control-border: #927b59;
+  --text: #35291e;
+  --muted: #62513a;
+  --muted2: #6d5940;
+  --accent: #9f4625;
+  --accent-hover: #85361b;
+  --accent-ink: #fffaf0;
+  --accent-text: #803316;
+  --selection-fill: #f0d4b4;
+  --hover-veil: #efdfc3;
+  --ok: #406039;
+  --warning: #78490c;
+  --danger: #a03032;
+  --danger-ink: #fffaf0;
+  --scrim: rgb(49 34 19 / 38%);
+  --glass-shadow-2: 0 1px 3px rgb(90 57 19 / 7%);
+  --glass-shadow-modal: 0 12px 36px rgb(65 43 18 / 17%), 0 2px 6px rgb(65 43 18 / 8%);
+  --wb-preview-scene: #f1e6cf;
+  --grid-color: #897457;
+  --point-sync: #296566;
+  --code-fn: #355c6d;
+  --code-type: #754665;
+}
+
+:root:has(> body[data-theme="claude-parchment-dark"]),
+[data-theme="claude-parchment-dark"] {
+  color-scheme: dark;
+  --bg: #28221c;
+  --solid: #352d24;
+  --panel2: #2e271f;
+  --card2: #40362a;
+  --input-bg: #241e18;
+  --line: #514332;
+  --line2: #6d5b43;
+  --control-border: #9e8665;
+  --text: #f5e8cd;
+  --muted: #d6c2a3;
+  --muted2: #c1ac8c;
+  --accent: #eea36c;
+  --accent-hover: #ffc18b;
+  --accent-ink: #301e11;
+  --accent-text: #ffc08a;
+  --selection-fill: #593922;
+  --hover-veil: #493b2b;
+  --ok: #b3d197;
+  --warning: #f6c36a;
+  --danger: #ff9b88;
+  --danger-ink: #321715;
+  --scrim: rgb(18 12 6 / 66%);
+  --glass-shadow-2: 0 1px 3px rgb(13 8 4 / 19%);
+  --glass-shadow-modal: 0 12px 36px rgb(13 8 4 / 38%), 0 2px 6px rgb(13 8 4 / 16%);
+  --wb-preview-scene: #251f19;
+  --grid-color: #ac9371;
+  --point-sync: #93d1c5;
+  --code-fn: #a6ccd7;
+  --code-type: #e7b4cc;
+}
+
+:root:has(> body[data-theme^="claude-"]),
+[data-theme^="claude-"] {
+  --font-sans: Inter, "Segoe UI Variable", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-display: Georgia, "Noto Serif SC", "Songti SC", "Source Han Serif SC", SimSun, serif;
+  --radius: 14px;
+  --radius2: 10px;
+  --radius3: 7px;
+  --radius-menu-item: 6px;
+  --focus-color: var(--accent);
+  --glass-border: var(--line);
+  --glass-flyout-border: var(--line2);
+  --glass-shadow: var(--glass-shadow-2);
+  --glass-shadow-hover: 0 2px 8px color-mix(in srgb, var(--text) 8%, transparent);
+  --glass-bold-shadow: var(--glass-shadow-2);
+  --glass-bold-hover: var(--glass-shadow-hover);
+  --wb-preview-border: var(--line);
+  --wb-preview-frame: var(--solid);
+  --wb-preview-surface: var(--wb-preview-scene);
+  --wb-preview-shadow: none;
+  --point-color: var(--text);
+  --point-focus: var(--accent);
+  --point-offset: var(--danger);
+  --code-kw: var(--accent);
+  --code-str: var(--ok);
+  --code-num: var(--warning);
+}
+
+[data-theme^="claude-"] :is(.workspace-brand span, .workbench-header h1, .plugins-header h1,
+    .dialog-head h2, .app-preferences-modal h2, .generator-settings-modal h2) {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -.015em;
+}
+
+[data-theme^="claude-"] :is(.workbench-page .workspace-nav, .plugins-workspace .workspace-nav) {
+  background: var(--panel2);
+  box-shadow: none;
+}
+
+[data-theme^="claude-"] :is(.workspace-nav nav a.router-link-active, .cp-select-option.selected,
+    .cp-select-option.active:not(.disabled), .coo-editor-islands .composition-tree-row.selected) {
+  color: var(--accent-text);
+  background: var(--selection-fill);
+}
+
+[data-theme^="claude-"] :is(.workspace-brand small, .workbench-page .project-type-mark,
+    .workbench-page .empty-state > .shared-icon) {
+  color: var(--accent);
+}
+
+[data-theme^="claude-"] :is(.cp-select-trigger, input.input, textarea):focus-visible {
+  border-color: var(--focus-color);
+  box-shadow: none;
+}
+
+@media (forced-colors: active) {
+  [data-theme^="claude-"] {
+    --control-border: CanvasText;
+    --glass-border: CanvasText;
+    --focus-color: Highlight;
+  }
+}

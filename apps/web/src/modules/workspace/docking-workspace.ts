@@ -1,6 +1,9 @@
 import { createDockview, type DockviewApi, type DockviewGroupPanel, type DockviewIDisposable,
   type IDockviewGroupPanel, type IDockviewPanel, type SerializedDockview } from 'dockview-core';
 import { installCustomSelects, refreshCustomSelects } from '../controls/custom-select.ts';
+import { installCaretMotion } from '../controls/caret-motion.ts';
+import { iconUrl } from '../controls/icon.ts';
+import { installDockingMotion } from './docking-motion.ts';
 import { dockingStorageKey, getWorkspaceShell, migrateEmitterDockingLayout, persistDockingLayout } from './docking-persistence.ts';
 import 'dockview-core/dist/styles/dockview.css';
 import './docking-workspace.css';
@@ -38,7 +41,7 @@ export class DockingWorkspace {
   declare readonly source: HTMLElement | null;
   declare readonly api: DockviewApi;
   declare readonly floatingPointerDown: (event: PointerEvent) => void;
-  declare readonly dragSubscriptions: DockviewIDisposable[];
+  declare readonly dockSubscriptions: DockviewIDisposable[];
   declare readonly reset: () => void;
   declare readonly beforeUnload: () => void;
   declare readonly subscription: DockviewIDisposable;
@@ -76,10 +79,7 @@ export class DockingWorkspace {
     if (!this.source || this.entries.length !== panels.length) return;
     this.source.after(this.host);
     this.source.classList.add('coo-dock-source');
-    this.root.classList.add('coo-dock-enabled');
-    if (editor !== 'shader') {
-      this.root.classList.add('coo-editor-islands');
-    }
+    this.root.classList.add('coo-dock-enabled', 'coo-editor-islands');
     this.api = createDockview(this.host, {
       theme: { name: 'coo', className: 'coo-dock-theme', gap: 8 },
       defaultRenderer: 'always',
@@ -91,7 +91,7 @@ export class DockingWorkspace {
           const node = document.createElement('button');
           node.type = 'button';
           node.className = 'coo-dock-action';
-          node.style.setProperty('--dock-icon', `url("${import.meta.env.BASE_URL}editors/assets/shared/icons/lucide/${icon}.svg")`);
+          node.style.setProperty('--dock-icon', `url("${iconUrl(icon)}")`);
           node.title = label;
           node.setAttribute('aria-label', label);
           node.addEventListener('click', action);
@@ -99,11 +99,11 @@ export class DockingWorkspace {
           return node;
         };
         let group: IDockviewGroupPanel;
-        const floating = button('浮动面板', 'panels-top-left', () => {
+        const floating = button('浮动面板', 'coo-popout', () => {
           if (group.activePanel) void this.openPopout(group.activePanel);
         });
         floating.title = '浮动面板（独立窗口）';
-        const dock = button('停靠回主窗口', 'panels-top-left', () => {
+        const dock = button('停靠回主窗口', 'coo-dock', () => {
           const location = group.api.location;
           if (location.type === 'popout') location.getWindow()?.close();
         });
@@ -147,7 +147,7 @@ export class DockingWorkspace {
       this.startFloatingDrag(event);
     };
     this.host.addEventListener('pointerdown', this.floatingPointerDown, true);
-    this.dragSubscriptions = [
+    this.dockSubscriptions = [
       this.api.onWillDragPanel(event => this.startDrag(event.nativeEvent, event.panel)),
       this.api.onWillDragGroup(event => this.startDrag(event.nativeEvent, event.group)),
       this.api.onWillShowOverlay(event => {
@@ -218,6 +218,7 @@ export class DockingWorkspace {
       }
     } catch { this.reset(); }
     this.restoring = restorePopouts.length > 0;
+    this.dockSubscriptions.push(installDockingMotion(this.api));
     this.subscription = this.api.onDidLayoutChange(() => {
       if (this.restoring || this.leaving || this.disposed) return;
       clearTimeout(this.saveTimer!);
@@ -371,6 +372,7 @@ export class DockingWorkspace {
       doc.title = `${('title' in panel && panel.title) || panel.id} - CooParticlesAPI Tools`;
     };
     syncTheme();
+    const stopCaret = installCaretMotion(doc);
     const theme = new MutationObserver(syncTheme);
     for (const target of [document.documentElement, document.body, this.root]) theme.observe(target, { attributes: true });
     const controls = new MutationObserver(() => {
@@ -382,6 +384,7 @@ export class DockingWorkspace {
     const resize = () => window.dispatchEvent(new Event('coo-workspace-resize'));
     external.addEventListener('resize', resize);
     this.popouts.set(external, () => {
+      stopCaret();
       theme.disconnect();
       controls.disconnect();
       external.removeEventListener('resize', resize);
@@ -448,7 +451,7 @@ export class DockingWorkspace {
     this.finishFloatingDrag?.();
     this.host.removeEventListener('pointerdown', this.floatingPointerDown, true);
     this.finishDrag?.();
-    this.dragSubscriptions?.forEach(subscription => subscription.dispose());
+    this.dockSubscriptions?.forEach(subscription => subscription.dispose());
     for (const cleanup of this.popouts.values()) cleanup();
     this.popouts.clear();
     cancelAnimationFrame(this.layoutFrame);

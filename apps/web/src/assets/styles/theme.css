@@ -2,7 +2,7 @@
  * Single source of truth for the app's design tokens.
  *
  * These values intentionally mirror the token set already used by every legacy
- * builder (points_builder / composition_builder / shader_builder /
+ * builder (points_builder / composition_builder /
  * emitter_generator style.css) and by shared/css/workbench-theme.css, so the Vue
  * shell and the builder iframes render as one product.
  */

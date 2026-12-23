@@ -79,7 +79,7 @@ export function installTargetPresetMethods(CompositionBuilderApp, deps = {}) {
         if (target === "size" || target === "particleSize") return `${target} (粒子大小)`;
         if (target === "particleAlpha" || target === "alpha") return `${target} (透明度)`;
         if (target === "currentAge" || target === "age") return `${target} (年龄)`;
-        if (target === "textureSheet") return "textureSheet (代码生成, 不影响预览)";
+        if (target === "textureSheet") return "textureSheet (仅用于生成代码)";
         if (target === "color" || target === "particleColor") return `${target} (颜色 Vector3f)`;
         if (target === "alphaCurve") return "alphaCurve (GPU 生命周期透明度曲线)";
         if (target === "scaleCurve") return "scaleCurve (GPU 生命周期大小曲线)";
@@ -257,4 +257,3 @@ export function installTargetPresetMethods(CompositionBuilderApp, deps = {}) {
         CompositionBuilderApp.prototype[key] = TargetPresetMixin.prototype[key];
     }
 }
-

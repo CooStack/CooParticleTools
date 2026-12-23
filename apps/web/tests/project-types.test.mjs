@@ -7,6 +7,7 @@ import {
   getLegacyProjectDefinition,
   getProjectDefinition,
   getProjectRoute,
+  normalizeProjectType,
   parseProjectText,
   projectNameForTypeChange
 } from '../src/modules/projects/project-types.js';
@@ -19,8 +20,7 @@ test('exposes one project definition interface for every project type', () => {
       { type: 'display', route: 'display', defaultName: 'NewDisplay' },
       { type: 'generator', route: 'generator', defaultName: 'EmitterGenerator' },
       { type: 'composition', route: 'composition', defaultName: 'NewComposition' },
-      { type: 'pointsbuilder', route: 'pointsbuilder', defaultName: 'PointsBuilderProject' },
-      { type: 'shader-builder', route: 'shader-builder', defaultName: 'shader-workbench' }
+      { type: 'pointsbuilder', route: 'pointsbuilder', defaultName: 'PointsBuilderProject' }
     ]
   );
 
@@ -92,27 +92,43 @@ test('legacy adapters preserve active draft, storage, and file payload contracts
     projectName: 'Saved Points'
   });
 
-  const shader = getLegacyProjectDefinition('shader_builder.html');
-  const shaderState = { projectName: 'Glow', model: {}, post: { nodes: [] } };
-  assert.equal(shader.type, 'shader-builder');
-  assert.equal(shader.legacy.storageKey, 'sb_project_v1');
-  assert.deepEqual(shader.legacy.toDraft(shaderState), shaderState);
-  assert.deepEqual(shader.legacy.fromDraft(shaderState), shaderState);
-  assert.deepEqual(shader.legacy.toFile(shaderState, 'Saved Shader'), {
-    ...shaderState,
-    tool: 'shader-builder',
-    schema: 'shader_builder_project_v1',
-    projectName: 'Saved Shader'
-  });
-
   assert.equal(getLegacyProjectDefinition('bezier.html'), null);
 });
 
 test('maps project types to their editor routes', () => {
+  assert.equal(getProjectRoute('animation'), 'animation');
+  assert.equal(getProjectRoute('display'), 'display');
   assert.equal(getProjectRoute('generator'), 'generator');
   assert.equal(getProjectRoute('composition'), 'composition');
   assert.equal(getProjectRoute('pointsbuilder'), 'pointsbuilder');
-  assert.equal(getProjectRoute('shader-builder'), 'shader-builder');
+});
+
+test('archived project IDs have no definition, draft adapter, route or creation path', () => {
+  assert.equal(getLegacyProjectDefinition('shader_builder.html'), null);
+  for (const type of ['shader-builder', 'shader', 'shaderbuilder']) {
+    assert.equal(normalizeProjectType(type), '');
+    assert.equal(getProjectDefinition(type), null);
+    assert.equal(getProjectRoute(type), '');
+    assert.throws(() => createProjectPayload(type, 'Glow'), /请选择项目类型/);
+  }
+});
+
+test('archived files report the retirement before matching active tools or extensions', () => {
+  const signature = { model: { shader: {} }, post: { nodes: [] } };
+  for (const raw of [
+    { tool: 'shader-builder' },
+    { projectType: 'ShaderBuilder', payload: { root: { children: [] } } },
+    { payload: { tool: 'shader', emitters: [], commandQueues: [] } },
+    { schema: 'shader_builder_project_v1', model: {}, post: {} },
+    { schema: 'shader_builder_project_v1', state: { root: { children: [] } } },
+    { tool: 'composition', payload: { schema: 'shader_builder_project_v1', cards: [] } },
+    signature,
+    { ...signature, payload: { tool: 'generator' } },
+    { state: { ...signature, root: { children: [] } } }
+  ]) {
+    assert.throws(() => classifyProjectData(raw), /Shader Builder 已归档/);
+    assert.throws(() => parseProjectText(JSON.stringify(raw), 'Glow.composition.json'), /Shader Builder 已归档/);
+  }
 });
 
 test('uses explicit project type when an empty payload has no structural signature', () => {
@@ -121,10 +137,6 @@ test('uses explicit project type when an empty payload has no structural signatu
 });
 
 test('detects legacy project formats', () => {
-  assert.equal(
-    classifyProjectData({ schema: 'shader_builder_project_v1', model: {}, post: {} }).type,
-    'shader-builder'
-  );
   assert.equal(
     classifyProjectData({ projectName: 'Meteorite', compositionType: 'particle', cards: [] }).type,
     'composition'
@@ -187,7 +199,7 @@ test('rejects invalid, unknown, and conflicting project files', () => {
 });
 
 test('creates payloads that reopen as their selected project type', () => {
-  for (const type of ['generator', 'composition', 'pointsbuilder', 'shader-builder']) {
+  for (const { type } of PROJECT_DEFINITIONS) {
     const payload = createProjectPayload(type, `Route ${type}`);
     assert.equal(classifyProjectData({ tool: type, payload }).type, type);
   }

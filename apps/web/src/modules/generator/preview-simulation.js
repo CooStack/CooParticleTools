@@ -1254,7 +1254,7 @@ function collectCParticlePreviewForceWarnings(project) {
   if (hasFluidFlow) {
     warnings.push({
       key: 'cparticle-force-preview:FluidFlow',
-      message: 'FluidFlow 需要客户端注册三维资源绑定；Web 预览不会用二维纹理伪造流场。'
+      message: 'Web 预览跳过 FluidFlow。请在客户端注册三维资源绑定后查看流场。'
     });
   }
   return warnings;

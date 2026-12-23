@@ -1,6 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three';
 import { evaluateScene, localMatrix as nodeMatrix, type DisplayProject, type EvaluatedNode, type Properties, type Vec3 } from '../display/scene.ts';
-import { progressAt } from './keyframes.js';
+import { progressAt } from '../bezier/keyframe.ts';
 
 export interface SpaceBinding {
   tick: number;
@@ -47,13 +47,21 @@ export interface SpaceEntry {
   life: number;
   path?: Path;
 }
-export interface SpacePose { position: Vec3; matrix: number[]; nodes?: EvaluatedNode[] }
+type SpaceNode = EvaluatedNode & { independentMotion?: boolean };
+export interface SpacePose { position: Vec3; matrix: number[]; nodes?: SpaceNode[] }
 const vec = (p: Vec3) => new Vector3(p.x, p.y, p.z);
 const plain = ({x, y, z}: Vector3): Vec3 => ({ x, y, z });
 const position = (m: Matrix4) => new Vector3().setFromMatrixPosition(m);
 const translation = (p: Vec3) => new Matrix4().makeTranslation(p.x, p.y, p.z);
-const latest = <T extends { tick: number }>(keys: T[] | undefined, age: number) =>
+export const latest = <T extends { tick: number }>(keys: T[] | undefined, age: number) =>
   keys?.reduce<T | undefined>((best, next) => next.tick <= age && (!best || next.tick > best.tick) ? next : best, undefined);
+
+// 只有共享局部空间的素材才生成 Transformable 发射器。单卡 GPU 和旧片段标记都不能改变基类。
+export function emitterSpace({ asset, source, clip }: SpaceEntry) {
+  const generator = source as { sharedGpuSpace?: { enabled: boolean } } | undefined;
+  if (asset.type !== 'generator' || generator?.sharedGpuSpace?.enabled !== true) return;
+  return clip.followParticles === true ? 'LOCAL' : 'WORLD';
+}
 
 export function actionAt(clip: ClipMotion, age: number) {
   const action = latest(clip.actions, age);
@@ -230,7 +238,7 @@ export function sampleSpaces(entries: SpaceEntry[], tick: number, enabled: (entr
     return parent.clone().multiply(start.invert()).multiply(previous).multiply(localMatrix(e, switched).invert()).multiply(local);
   }
   function membersAt(e: SpaceEntry, age: number, root: Matrix4) {
-    const nodes = sceneAt(e, age, root);
+    const nodes: SpaceNode[] = sceneAt(e, age, root);
     if (!e.clip.members) return nodes;
     const changes = new Map<string, Matrix4>();
     const hidden = new Set<string>();
@@ -247,6 +255,7 @@ export function sampleSpaces(entries: SpaceEntry[], tick: number, enabled: (entr
       if (hidden.has(node.id)) node.visible = false;
       if (change) {
         changes.set(node.id, change);
+        node.independentMotion = true;
         const moved = original.premultiply(change);
         node.worldMatrix = moved.toArray();
         node.worldPosition = plain(position(moved));

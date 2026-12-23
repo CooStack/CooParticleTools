@@ -9,9 +9,9 @@
   >
     <header class="generator-topbar workspace-editor-toolbar">
       <div class="generator-brand workspace-editor-identity">
-        <RouterLink v-if="!managedWorkspace" class="btn small icon-tool" :to="{ name: 'workbench' }" aria-label="返回项目" title="返回项目"><SharedIcon name="folder-open" /></RouterLink>
+        <RouterLink v-if="!managedWorkspace" class="btn small icon-tool" :to="{ name: 'workbench' }" aria-label="返回项目" title="返回项目"><SharedIcon name="coo-back" /></RouterLink>
         <div>
-          <span v-if="!managedWorkspace" class="generator-context-label">发射器工作台</span>
+          <span v-if="!managedWorkspace" class="generator-context-label"><SharedIcon class="project-icon" name="coo-generator" /> 发射器工作台</span>
           <h1 class="workspace-editor-title" :title="project.name">{{ managedWorkspace ? '发射器' : project.name }}</h1>
         </div>
       </div>
@@ -20,8 +20,8 @@
         <button type="button" class="btn small" :class="{ primary: project.pageMode === 'code' }" :aria-pressed="project.pageMode === 'code'" @click="project.pageMode = 'code'"><SharedIcon name="file-code" />Kotlin</button>
       </nav>
       <div class="generator-actions workspace-editor-actions">
-        <button type="button" class="btn small icon-tool" aria-label="撤销" title="撤销" @click="undoProject"><SharedIcon name="rotate-ccw" /></button>
-        <button type="button" class="btn small icon-tool" aria-label="重做" title="重做" @click="redoProject"><SharedIcon name="rotate-cw" /></button>
+        <button type="button" class="btn small icon-tool" aria-label="撤销" title="撤销" @click="undoProject"><SharedIcon name="coo-undo" /></button>
+        <button type="button" class="btn small icon-tool" aria-label="重做" title="重做" @click="redoProject"><SharedIcon name="coo-redo" /></button>
         <button
           type="button" class="btn small icon-tool" aria-label="设置" :aria-expanded="settingsOpen"
           :class="{ primary: settingsOpen }"
@@ -67,7 +67,7 @@
               @click="selectPathEmitter(card.id)"
             >
               <div class="card-main">
-                <button type="button" class="icon-btn emitter-toggle" :aria-label="`启用 ${card.name}`" :title="card.enabled ? '停用发射器' : '启用发射器'" :aria-pressed="card.enabled" @click.stop="card.enabled = !card.enabled"><SharedIcon :name="card.enabled ? 'circle-dot' : 'square'" /></button>
+                <button type="button" class="icon-btn emitter-toggle" :aria-label="`启用 ${card.name}`" :title="card.enabled ? '停用发射器' : '启用发射器'" :aria-pressed="card.enabled" @click.stop="card.enabled = !card.enabled"><SharedIcon name="coo-power" /></button>
                 <div>
                   <input v-model="card.name" class="plain-input" aria-label="发射器名称" :title="card.name" @focus="card.id !== project.selectedEmitterId && selectPathEmitter(card.id)" @click.stop />
                   <div class="sub emitter-card-meta">
@@ -78,14 +78,18 @@
                   </div>
                 </div>
                 <button class="icon-btn emitter-solo" :class="{ primary: soloEmitterId === card.id }" :aria-pressed="soloEmitterId === card.id"
-                  :aria-label="`仅预览此发射器：${card.name}`" title="仅预览此发射器" @click.stop="soloEmitter(card)"><SharedIcon name="circle-dot" /></button>
+                  :aria-label="`仅预览此发射器：${card.name}`" title="仅预览此发射器" @click.stop="soloEmitter(card)"><SharedIcon name="coo-eye" /></button>
               </div>
-              <div v-if="!pathWorkspace && card.id === project.selectedEmitterId" class="row-actions">
-                <button class="icon-btn emitter-move-up" aria-label="上移" title="上移" :disabled="index === 0" @click.stop="moveEmitter(index, -1)"><SharedIcon name="chevron-right" /></button>
-                <button class="icon-btn emitter-move-down" aria-label="下移" title="下移" :disabled="index === project.emitters.length - 1" @click.stop="moveEmitter(index, 1)"><SharedIcon name="chevron-right" /></button>
-                <button class="icon-btn" aria-label="复制发射器" title="复制发射器" @click.stop="cloneEmitter(card)"><SharedIcon name="copy" /></button>
-                <button class="icon-btn" aria-label="删除发射器" title="删除发射器" :disabled="project.emitters.length <= 1" @click.stop="removeEmitter(card.id)"><SharedIcon name="trash" /></button>
-              </div>
+              <Transition name="emitter-tools" @before-leave="el => el.inert = true">
+                <div v-if="!pathWorkspace && card.id === project.selectedEmitterId" class="emitter-tools">
+                  <div class="row-actions">
+                    <button class="icon-btn emitter-move-up" aria-label="上移" title="上移" :disabled="index === 0" @click.stop="moveEmitter(index, -1)"><SharedIcon name="coo-arrow-up" /></button>
+                    <button class="icon-btn emitter-move-down" aria-label="下移" title="下移" :disabled="index === project.emitters.length - 1" @click.stop="moveEmitter(index, 1)"><SharedIcon name="coo-arrow-down" /></button>
+                    <button class="icon-btn" aria-label="复制发射器" title="复制发射器" @click.stop="cloneEmitter(card)"><SharedIcon name="copy" /></button>
+                    <button class="icon-btn" aria-label="删除发射器" title="删除发射器" :disabled="project.emitters.length <= 1" @click.stop="removeEmitter(card.id)"><SharedIcon name="trash" /></button>
+                  </div>
+                </div>
+              </Transition>
             </article>
             <section v-if="pathWorkspace && selectedEmitter" class="path-tree" tabindex="0" aria-label="路径锚点" @keydown="anchorShortcut">
               <header class="anchor-list-header">
@@ -199,10 +203,10 @@
           <div class="preview-chips">
             <button class="btn small icon-tool" title="重播" aria-label="重播" @click="restartPreview"><SharedIcon name="repeat" /></button>
             <label class="preview-rate"><span>Tick/秒</span><NumericInput v-model="project.ticksPerSecond" :min="1" :max="200" :step="1" integer aria-label="预览 Tick/秒" /></label>
-            <button class="btn small icon-tool" title="重置镜头" aria-label="重置镜头" @click="previewCanvasRef?.resetCamera()"><SharedIcon name="rotate-cw" /></button>
-            <button v-if="pathWorkspace" class="btn small icon-tool" title="聚焦路径" aria-label="聚焦路径" @click="pathViewport?.focus()"><SharedIcon name="circle-dot" /></button>
-            <button v-else class="btn small icon-tool" title="对齐画面" aria-label="对齐画面" @click="previewCanvasRef?.alignCameraToPoints()"><SharedIcon name="circle-dot" /></button>
-            <button class="btn small icon-tool" title="清理粒子（C）" aria-label="清理粒子" @click="clearPreviewParticles"><SharedIcon name="x" /></button>
+            <button class="btn small icon-tool" title="重置镜头" aria-label="重置镜头" @click="previewCanvasRef?.resetCamera()"><SharedIcon name="coo-reset-camera" /></button>
+            <button v-if="pathWorkspace" class="btn small icon-tool" title="聚焦路径" aria-label="聚焦路径" @click="pathViewport?.focus()"><SharedIcon name="coo-focus" /></button>
+            <button v-else class="btn small icon-tool" title="对齐画面" aria-label="对齐画面" @click="previewCanvasRef?.alignCameraToPoints()"><SharedIcon name="coo-focus" /></button>
+            <button class="btn small icon-tool" title="清理粒子（C）" aria-label="清理粒子" @click="clearPreviewParticles"><SharedIcon name="coo-clear" /></button>
             <button class="btn small icon-tool" title="全屏" aria-label="全屏" @click="previewCanvasRef?.toggleFullscreen()"><SharedIcon name="maximize" /></button>
           </div>
         </div>
@@ -277,7 +281,7 @@
         </section>
         <template v-else>
         <p v-if="selectedEmitter?.path.enabled && ['queues', 'force_commands'].includes(project.leftTab)" class="compatibility-note" role="status">{{ selectedPathTargetsAll ? '路径作用于所有粒子，原处理力配置已保留。' : '路径仅停用目标 Sign 的冲突命令，其他粒子的处理力仍可编辑。' }}</p>
-        <div class="emitter-inspector-stack" :inert="selectedPathTargetsAll && ['queues', 'force_commands'].includes(project.leftTab)" :class="{ 'path-commands-disabled': selectedPathTargetsAll && ['queues', 'force_commands'].includes(project.leftTab) }">
+        <div v-inspector-reveal="`${activeWorkspace}:${selectedQueue?.id}:${activeForceCommandId}`" class="emitter-inspector-stack" :inert="selectedPathTargetsAll && ['queues', 'force_commands'].includes(project.leftTab)" :class="{ 'path-commands-disabled': selectedPathTargetsAll && ['queues', 'force_commands'].includes(project.leftTab) }">
         <template v-if="project.leftTab === 'queues' && selectedQueue">
           <div class="panel-title-row">
             <strong>CPU 粒子处理力</strong>
@@ -297,8 +301,8 @@
             <article v-for="(command, index) in selectedQueue.commands" :key="command.id" class="command-card">
               <div class="panel-title-row compact">
                 <label class="check-row"><input v-model="command.enabled" type="checkbox" :disabled="!command.enabled && isPathCommandLocked(command.id)" />全局启用</label>
-                <small v-if="scopedPathCommands(command.id).length">路径作用范围：{{ scopedPathCommands(command.id).map(c => c.name).join('、') }}。已确认停用的范围不会因全局启用而恢复。</small>
-                <button class="icon-btn" @click="removeQueueCommand(selectedQueue, command.id)">×</button>
+                <small v-if="scopedPathCommands(command.id).length">路径作用范围：{{ scopedPathCommands(command.id).map(c => c.name).join('、') }}。全局启用后仍保留局部停用设置。</small>
+                <button class="icon-btn" title="删除队列命令" aria-label="删除队列命令" @click="removeQueueCommand(selectedQueue, command.id)"><SharedIcon name="trash" /></button>
               </div>
               <div class="grid3">
                 <label class="field"><span>名称</span><input v-model="command.label" class="input" type="text" /></label>
@@ -378,7 +382,7 @@
           </CollapsibleCard>
         </template>
         <template v-else-if="project.leftTab === 'tick'">
-          <TickActionEditor v-model="project.doTick.actions" :variables="project.parameters.variables" :constants="project.parameters.constants"
+          <TickActionEditor :model-value="project.doTick.actions" @update:model-value="setTickActions" :variables="project.parameters.variables" :constants="project.parameters.constants"
             :allow-transform="project.sharedGpuSpace.enabled" :has-emitter-path="project.emitters.some(card => card.previewMotion?.enabled)" emitter>
             <template #symbols>
           <section class="editor-section">
@@ -467,7 +471,7 @@
               :aria-pressed="emitterPanel === tab.id" @click="emitterPanel = tab.id">{{ tab.label }}</button>
           </nav>
           </section>
-          <div class="emitter-dock-tab emitter-inspector-stack">
+          <div v-inspector-reveal="`${selectedEmitter.id}:${emitterPanel}:${selectedEmitter.emitter.type}`" class="emitter-dock-tab emitter-inspector-stack">
           <section v-if="['shape', 'emission', 'advanced'].includes(emitterPanel)" class="editor-section">
             <template v-if="emitterPanel === 'emission'">
               <label class="field"><span>发射内容</span><CustomSelect class="input" :model-value="selectedEmitter.displayEmission.enabled ? 'display' : 'particle'" @update:model-value="selectedEmitter.displayEmission.enabled = $event === 'display'">
@@ -691,6 +695,7 @@
 
 <script setup>
 import { RouterLink } from 'vue-router';
+import { vInspectorReveal } from '../modules/generator/inspector-motion.ts';
 import '../assets/styles/managed-workspace-editor.css';
 import CollapsibleCard from '../components/CollapsibleCard.vue';
 import VectorInput from '../components/VectorInput.vue';
@@ -772,7 +777,7 @@ import {
 } from '../services/shell/electron-shell.js';
 import { tryExportWorkspaceKotlin, workspaceEmitterKotlin } from '../services/shell/workspace-kotlin.js';
 import { readAutoSaveIntervals, readCurrentBackupEnabled } from '../modules/preferences/auto-save.js';
-import { classifyProjectData, parseProjectText } from '../modules/projects/project-types.js';
+import { classifyProjectData, parseProjectText } from '../modules/projects/project-format.ts';
 import { getProjectRepository } from '../services/repositories/project-repository.js';
 import { evaluatePointsProject } from '../modules/pointsbuilder/evaluator.js';
 import {
@@ -1169,7 +1174,7 @@ const leftTabGroups = [
     id: 'emitters',
     label: '发射器',
     tabs: [
-      { id: 'emitters', label: '发射器列表', icon: 'circle-dot' },
+      { id: 'emitters', label: '发射器列表', icon: 'coo-generator' },
       { id: 'paths', label: '路径与运动', icon: 'spline' },
     ]
   },
@@ -1177,8 +1182,8 @@ const leftTabGroups = [
     id: 'simulation',
     label: '模拟',
     tabs: [
-      { id: 'queues', label: 'CPU 粒子处理力', icon: 'waypoints' },
-      { id: 'force_commands', label: 'GPU 粒子处理力', icon: 'waypoints' },
+      { id: 'queues', label: 'CPU 粒子处理力', icon: 'coo-cpu' },
+      { id: 'force_commands', label: 'GPU 粒子处理力', icon: 'coo-gpu' },
       { id: 'death', label: '死亡与重生', icon: 'repeat' }
     ]
   },
@@ -1186,10 +1191,10 @@ const leftTabGroups = [
     id: 'project',
     label: '项目',
     tabs: [
-      { id: 'project', label: '项目与变量', icon: 'settings-2' },
+      { id: 'project', label: '项目与变量', icon: 'coo-variable' },
       { id: 'tick', label: '每 Tick 行为', icon: 'file-code' },
       { id: 'resources', label: 'Force 资源', icon: 'folder' },
-      { id: 'cparticle_masks', label: 'CParticle 标记与掩码', icon: 'square' }
+      { id: 'cparticle_masks', label: 'CParticle 标记与掩码', icon: 'coo-tag' }
     ]
   },
 ];
@@ -3584,6 +3589,12 @@ function pushHistorySnapshot() {
   redoStack.length = 0;
 }
 
+function setTickActions(actions) {
+  // 连续拼接的两次放置可能短于通用输入防抖时间，每次提交前保留独立撤销点。
+  pushHistorySnapshot();
+  project.value.doTick.actions = actions;
+}
+
 function scheduleHistorySnapshot() {
   if (historyApplying || pathTransaction || activeNumericScrubs.size) return;
   window.clearTimeout(historyTimer);
@@ -4166,7 +4177,7 @@ function normalizeVector(vector) {
   box-sizing: border-box;
 }
 
-.generator-page:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) {
+.generator-page:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) {
   --bg-panel: var(--panel);
   --bg-panel-strong: var(--panel2);
   --bg-soft: var(--card2);
@@ -5758,8 +5769,9 @@ function normalizeVector(vector) {
 .generator-left .emitter-list-card { grid-template-columns: minmax(0, 1fr); }
 .emitter-list-card .card-main { gap: var(--control-gap, 8px); }
 .emitter-list-card .card-main > div { flex: 1; }
+.emitter-tools { grid-area: 2 / 1; display: grid; grid-template-rows: 1fr; }
 .generator-left .emitter-list-card .row-actions {
-  grid-area: 2 / 1;
+  grid-area: 1 / 1;
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 6px;
@@ -5767,11 +5779,56 @@ function normalizeVector(vector) {
   border-top: 1px solid var(--line);
 }
 .emitter-list-card .icon-btn { display: inline-grid; place-items: center; flex: 0 0 26px; width: 26px; height: 26px; padding: 0; }
-.emitter-move-up .shared-icon { transform: rotate(-90deg); }
-.emitter-move-down .shared-icon { transform: rotate(90deg); }
 .emitter-detail-heading .panel-title-row { flex-wrap: nowrap; }
 .coo-dock-content.generator-preview { min-height: 0; height: 100%; }
 .coo-dock-content.generator-preview :deep(.generator-canvas) { height: 100%; min-height: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-motion="full"] .generator-browser-item {
+    transition: background-color 160ms, color 160ms, box-shadow 180ms, scale 160ms var(--ui-motion-enter);
+  }
+  html[data-motion="full"] .generator-browser-item .shared-icon {
+    transition: translate 220ms var(--ui-motion-enter), color 160ms;
+  }
+  html[data-motion="full"] .generator-browser-item[aria-current] .shared-icon { translate: 3px 0; }
+  html[data-motion="full"] .generator-browser-item:active { scale: .97; }
+  html[data-motion="full"] .generator-browser-context,
+  html[data-motion="full"] .path-inspector,
+  html[data-motion="full"] .path-inspector :deep(> .collapsible-card),
+  html[data-motion="full"] .path-inspector :deep(> .anchor-editor),
+  html[data-motion="full"] .emitter-list-card,
+  html[data-motion="full"] .command-card,
+  html[data-motion="full"] .parameter-editor,
+  html[data-motion="full"] .variable-automation-body,
+  html[data-motion="full"] .gpu-parameter-options,
+  html[data-motion="full"] .command-param-grid {
+    transition: opacity 190ms, translate 260ms var(--ui-motion-enter), background-color 150ms,
+      border-color 150ms, box-shadow 150ms, row-gap 180ms;
+    @starting-style { opacity: .35; translate: 0 8px; }
+  }
+  html[data-motion="full"] .emitter-list-card:not(.selected) { row-gap: 0; }
+  html[data-motion="full"] .emitter-tools:is(.emitter-tools-enter-active, .emitter-tools-leave-active) {
+    transition: grid-template-rows 210ms var(--ui-motion-fold-ease), opacity 160ms;
+    overflow: clip;
+  }
+  html[data-motion="full"] :is(.emitter-tools-enter-active, .emitter-tools-leave-active) .row-actions {
+    min-height: 0;
+    align-self: start;
+    overflow: clip;
+  }
+  html[data-motion="full"] .emitter-tools:is(.emitter-tools-enter-from, .emitter-tools-leave-to) {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+  html[data-motion="full"] .variable-automation::details-content {
+    interpolate-size: allow-keywords;
+    overflow: clip;
+    block-size: 0;
+    opacity: 0;
+    transition: block-size 220ms var(--ui-motion-fold-ease), opacity 160ms, content-visibility 220ms allow-discrete;
+  }
+  html[data-motion="full"] .variable-automation[open]::details-content { block-size: auto; opacity: 1; }
+}
 
 @media (max-width: 560px) {
   .generator-page { padding: 6px; gap: 6px; }

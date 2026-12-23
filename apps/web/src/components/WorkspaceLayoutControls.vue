@@ -18,7 +18,7 @@ const compact = ref(false);
 const compactPanel = ref('objects');
 const compactPanels = [
   { id: 'objects', title: '浏览', label: '浏览', icon: 'panels-top-left', selector: '.generator-left .dock-window' },
-  { id: 'preview', title: '3D 视口', label: '预览', icon: 'circle-dot', selector: '.generator-preview .dock-window' },
+  { id: 'preview', title: '3D 视口', label: '预览', icon: 'coo-eye', selector: '.generator-preview .dock-window' },
   { id: 'inspector', title: '发射器检查器', label: '检查器', icon: 'settings-2', selector: '.generator-right .dock-window' }
 ];
 let workspace;

@@ -1,12 +1,9 @@
-import { normalizeProjectType } from './project-types.js';
+import { getProjectFormat, normalizeProjectType } from './project-format.ts';
 
 export const PROJECT_TYPE_FILTERS = Object.freeze([
   Object.freeze({ value: '', label: '全部类型' }),
-  Object.freeze({ value: 'animation', label: 'Animation' }),
-  Object.freeze({ value: 'display', label: 'DisplayEntity' }),
-  Object.freeze({ value: 'composition', label: 'Composition' }),
-  Object.freeze({ value: 'generator', label: 'Emitter' }),
-  Object.freeze({ value: 'pointsbuilder', label: 'PointsBuilder' })
+  ...['animation', 'display', 'composition', 'generator', 'pointsbuilder'].map(value =>
+    Object.freeze({ value, label: getProjectFormat(value).workspaceLabel }))
 ]);
 
 export function normalizeProjectFilePath(rawPath) {

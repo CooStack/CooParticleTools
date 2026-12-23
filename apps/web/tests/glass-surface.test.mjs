@@ -16,16 +16,14 @@ const LEGACY_PAGES = [
   'composition_builder.html',
   'composition_pointsbuilder.html',
   'generator.html',
-  'pointsbuilder.html',
-  'shader_builder.html'
+  'pointsbuilder.html'
 ];
 
 const PAGE_ENTRIES = [
   'composition/editor/composition.entry.ts',
   'pointsbuilder/editor/composition.entry.ts',
   'generator/editor/generator.entry.ts',
-  'pointsbuilder/editor/pointsbuilder.entry.ts',
-  'shaderbuilder/editor/shader.entry.ts'
+  'pointsbuilder/editor/pointsbuilder.entry.ts'
 ];
 
 /**
@@ -188,16 +186,13 @@ test('the Vue shell does not blur every button either', async () => {
 
 test('no tool keeps its own theme id list', async () => {
   /*
-   * points_builder/main.js, shader_builder/constants.js and
-   * emitter_generator/settings.js each kept a private THEMES array. They are what
+   * PointsBuilder and Emitter each kept a private THEMES array. They are what
    * let the retired ids survive: the local lists treated dark-2 as valid, so a
    * builder would write it into the shared key and every other tool would read it
    * back as dark-1. One list, in the shared module.
    */
   for (const file of [
     '../src/modules/pointsbuilder/editor/main.ts',
-    '../src/modules/shaderbuilder/editor/constants.ts',
-    '../src/modules/shaderbuilder/editor/settings.ts',
     '../src/modules/generator/editor/settings.ts'
   ]) {
     const source = await read(file);

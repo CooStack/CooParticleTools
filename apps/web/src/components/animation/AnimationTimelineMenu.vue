@@ -1,6 +1,7 @@
 <script setup>
 import { nextTick,onMounted,ref } from 'vue';
 import SharedIcon from '../SharedIcon.vue';
+import { interpolationModes } from '../display/icons';
 import { branchColors } from '../../modules/animation/branch-colors.js';
 const props=defineProps({menu:Object});
 const emit=defineEmits(['action','close']);
@@ -40,45 +41,49 @@ onMounted(place);
     <div ref="panel" role="menu" :aria-label="menu.member?'成员操作':menu.asset?'素材操作':menu.clip?'实例操作':menu.keyMenu?'关键帧操作':'分支操作'" class="timeline-menu" :style="position" @keydown.stop="key" @contextmenu.prevent
       @pointerover="($event.target.closest('button')&&!$event.target.closest('[data-colors]'))&&sub(false)">
       <template v-if="menu.member">
-        <button role="menuitem" :disabled="menu.disabled" @click="emit('action','detach')">从此时脱离</button>
+        <button role="menuitem" :disabled="menu.disabled" @click="emit('action','detach')"><SharedIcon name="coo-detach"/>从此时脱离</button>
       </template>
       <template v-else-if="menu.asset">
         <button role="menuitem" @click="emit('action','delete')"><SharedIcon name="trash"/>删除素材引用</button>
       </template>
       <template v-else-if="menu.clip">
         <small>{{ menu.ids.length>1?`已选 ${menu.ids.length} 个实例`:menu.clip.name }}</small>
-        <button role="menuitem" @click="emit('action','cut')">剪切</button>
+        <button role="menuitem" @click="emit('action','cut')"><SharedIcon name="coo-cut"/>剪切</button>
         <button role="menuitem" @click="emit('action','copy')"><SharedIcon name="copy"/>复制</button>
-        <button role="menuitem" :disabled="!menu.canPaste" @click="emit('action','paste')">粘贴到播放头</button>
+        <button role="menuitem" :disabled="!menu.canPaste" @click="emit('action','paste')"><SharedIcon name="coo-paste"/>粘贴到播放头</button>
         <template v-if="menu.ids.length===1">
           <button role="menuitem" @click="emit('action','local')"><SharedIcon name="waypoints"/>{{ menu.clip.localPath?'编辑临时路径':'创建临时路径' }}</button>
           <button role="menuitem" @click="emit('action','public')"><SharedIcon name="plus"/>创建公共路径</button>
-          <button role="menuitem" @click="emit('action','variable')"><SharedIcon name="plus"/>创建变量</button>
-          <button role="menuitem" @click="emit('action','bindings')">编辑实例变量</button>
+          <button role="menuitem" @click="emit('action','variable')"><SharedIcon name="coo-variable"/>创建变量</button>
+          <button role="menuitem" @click="emit('action','bindings')"><SharedIcon name="settings-2"/>编辑实例变量</button>
         </template>
         <button role="menuitem" @click="emit('action','delete')"><SharedIcon name="trash"/>{{ menu.ids.length>1?'删除所选实例':'删除实例' }}</button>
       </template>
       <template v-else-if="menu.keyMenu">
-        <button role="menuitem" @click="emit('action','add-key')">在此添加关键帧</button>
+        <button role="menuitem" @click="emit('action','add-key')"><SharedIcon name="coo-keyframe-add"/>在此添加关键帧</button>
         <template v-if="menu.hasSelection">
-          <template v-if="menu.curves"><button v-for="[mode,name] in [['hold','保持'],['linear','线性'],['bezier','贝塞尔']]" :key="mode" role="menuitem" @click="emit('action','interpolate',mode)">{{ name }}</button></template>
-          <button role="menuitem" @click="emit('action','delete-keys')">删除选中关键帧</button>
+          <template v-if="menu.curves">
+            <button v-for="(item,mode) in interpolationModes" :key="mode" role="menuitem" @click="emit('action','interpolate',mode)">
+              <SharedIcon :name="item.icon"/>{{ item.label }}
+            </button>
+          </template>
+          <button role="menuitem" @click="emit('action','delete-keys')"><SharedIcon name="coo-keyframe-remove"/>删除选中关键帧</button>
         </template>
       </template>
       <template v-else>
         <small>{{ menu.branch.name }} · {{ menu.tick }} t</small>
-        <button role="menuitem" :disabled="!menu.canPaste" @click="emit('action','paste')">粘贴到此处</button>
-        <button role="menuitem" @click="emit('action','child')"><SharedIcon name="plus"/>新建子分支</button>
+        <button role="menuitem" :disabled="!menu.canPaste" @click="emit('action','paste')"><SharedIcon name="coo-paste"/>粘贴到此处</button>
+        <button role="menuitem" @click="emit('action','child')"><SharedIcon name="coo-branch"/>新建子分支</button>
         <template v-if="menu.branch.parent">
           <button role="menuitem" @click="emit('action','sibling')"><SharedIcon name="plus"/>新建同级分支</button>
-          <button ref="colors" role="menuitem" aria-haspopup="menu" :aria-expanded="palette" data-colors="true" @pointerenter="sub(true)" @click="sub(true,true)"><i :style="{background:menu.color}"></i>颜色 ›</button>
+          <button ref="colors" role="menuitem" aria-haspopup="menu" :aria-expanded="palette" data-colors="true" @pointerenter="sub(true)" @click="sub(true,true)"><i :style="{background:menu.color}"></i>颜色<SharedIcon name="chevron-right" class="chosen"/></button>
           <button role="menuitem" @click="emit('action','delete-branch')"><SharedIcon name="trash"/>删除分支</button>
         </template>
       </template>
     </div>
     <div v-if="palette" ref="swatches" role="menu" aria-label="颜色" class="timeline-menu" :style="subPosition" @keydown.stop="key" @contextmenu.prevent>
       <button v-for="[name,hex] in branchColors" :key="hex" role="menuitemradio" :aria-checked="menu.color===hex" @click="emit('action','color',hex)">
-        <i :style="{background:hex}"></i>{{ name }}<span v-if="menu.color===hex" class="chosen" aria-hidden="true">✓</span>
+        <i :style="{background:hex}"></i>{{ name }}<SharedIcon v-if="menu.color===hex" name="coo-check" class="chosen"/>
       </button>
     </div>
   </div>

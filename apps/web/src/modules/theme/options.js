@@ -23,7 +23,11 @@ export const THEME_OPTIONS = Object.freeze([
   { id: 'macos-vibrancy-light', label: 'macOS 亮色', group: 'macOS 毛玻璃' },
   { id: 'macos-vibrancy-dark', label: 'macOS 暗色', group: 'macOS 毛玻璃' },
   { id: 'japanese-fresh-light', label: '日系亮色', group: '日系清新风' },
-  { id: 'japanese-fresh-dark', label: '日系暗色', group: '日系清新风' }
+  { id: 'japanese-fresh-dark', label: '日系暗色', group: '日系清新风' },
+  { id: 'claude-light', label: 'Claude Light', group: 'Claude Theme' },
+  { id: 'claude-dark', label: 'Claude Dark', group: 'Claude Theme' },
+  { id: 'claude-parchment-light', label: 'Claude 羊皮纸亮色', group: 'Claude 羊皮纸' },
+  { id: 'claude-parchment-dark', label: 'Claude 羊皮纸暗色', group: 'Claude 羊皮纸' }
 ]);
 export const THEME_IDS = Object.freeze(THEME_OPTIONS.map(({ id }) => id));
 

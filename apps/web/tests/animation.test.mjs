@@ -252,6 +252,22 @@ test('parallel stage barrier and overlapping/invalid writes identify the affecte
   for(const word of ['Trail','gain','只读','重叠','removed','缺失'])assert.ok(errors.includes(word));
   assert.throws(()=>animationKotlin(p,sources));
 });
+test('only a transformable emitter can export LOCAL particle space, including old animation clips',()=>{
+  const {p,c,sources,src}=fixture();
+  src.emitters[0].useGPU=true;
+  c.followParticles=true;
+  c.orbit={axis:{x:0,y:1,z:0},radius:1,startAngle:0,endAngle:90,facing:'center'};
+  const standard=animationKotlin(p,sources);
+  assert.match(standard,/effect\.teleportTo\(pos\)/);
+  assert.doesNotMatch(standard,/CParticleEmitterSpace|effect\.space/);
+  assert.equal(c.followParticles,true);
+  src.sharedGpuSpace.enabled=true;
+  assert.throws(()=>animationKotlin(p,sources),/仅支持整体平移/);
+  c.orbit.facing='fixed';
+  assert.match(animationKotlin(p,sources),/effect\.space = CParticleEmitterSpace\.LOCAL/);
+  c.followParticles=false;
+  assert.match(animationKotlin(p,sources),/effect\.space = CParticleEmitterSpace\.WORLD/);
+});
 test('moving a shared GPU emitter detaches births without changing its source settings',()=>{
   const {p,c,sources,src}=fixture();
   src.sharedGpuSpace={ enabled:true };

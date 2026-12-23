@@ -1,8 +1,8 @@
 import { normalizePointsBuilderProject } from '../pointsbuilder/defaults.js';
 import { POINTS_NODE_KINDS } from '../pointsbuilder/kinds.js';
-import { particleProjectPathKey } from '../projects/particle-project-tree.js';
-import { projectTypeFromFileName } from '../projects/project-types.js';
-import { arrayPoints, createArray, type DisplayArray, type DisplayNode, type DisplayProject } from './scene';
+import { particleProjectPathKey, workspacePackages, type WorkspaceModule } from '../projects/workspace-files.ts';
+import { projectTypeFromFileName } from '../projects/project-format.ts';
+import { arrayPoints, createArray, type DisplayArray, type DisplayNode, type DisplayProject } from './scene.ts';
 
 export type ArrayBuilder = DisplayArray['builder'];
 
@@ -72,20 +72,13 @@ export function arrayReferences(project: DisplayProject, node: DisplayNode) {
   return { tracks, targets };
 }
 
-export function workspacePointSets(workspace: { root: string; modules: { path: string; tree?: WorkspacePackage; additionalTrees?: WorkspacePackage[] }[] }, root: string) {
+export function workspacePointSets(workspace: { root: string; modules: WorkspaceModule[] }, root: string) {
   if (particleProjectPathKey(workspace.root) !== particleProjectPathKey(root)) throw new Error('绑定工作区已切换，请先重新打开 Display 项目。');
-  function files(branch: WorkspacePackage): { filePath: string; name: string; label: string }[] {
-    return [...branch.files.filter(file => projectTypeFromFileName(file.name) === 'pointsbuilder')
-      .map(file => ({ ...file, label: `${branch.packageName} / ${file.name}` })), ...branch.folders.flatMap(files)];
-  }
-  const entries = workspace.modules.flatMap(module => (module.tree ? [module.tree, ...(module.additionalTrees ?? [])] : [])
-    .flatMap(files).map(file => ({ ...file, label: module.path ? `${module.path} / ${file.label}` : file.label })));
+  const entries = workspacePackages(workspace.modules).flatMap(({ modulePath, packageName, files }) => {
+    const prefix = modulePath ? `${modulePath} / ${packageName}` : packageName;
+    return files.filter(file => projectTypeFromFileName(file.name) === 'pointsbuilder')
+      .map(file => ({ ...file, label: `${prefix} / ${file.name}` }));
+  });
   return [...new Map(entries.map(file => [particleProjectPathKey(file.filePath), file])).values()]
     .sort((a, b) => a.label.localeCompare(b.label));
-}
-
-interface WorkspacePackage {
-  packageName: string;
-  files: { name: string; filePath: string }[];
-  folders: WorkspacePackage[];
 }

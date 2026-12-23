@@ -380,6 +380,8 @@
       .iconBtn:hover {
         border-color: color-mix(in srgb, var(--accent) 35%, var(--line2));
       }
+      .cmdBtnFold[aria-expanded="true"] .coo-action-icon { transform: rotate(90deg); }
+      .chipX .coo-action-icon { width: 13px; height: 13px; }
       .main {
         flex: 1;
         display: flex;

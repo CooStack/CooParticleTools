@@ -442,7 +442,7 @@ const COMMAND_TIPS = {
         circulationStrength: "翻卷转向力度，负数表示反向翻卷。",
         outwardStrength: "向外撑开的附加偏转；仅在翻卷带内生效。",
         upwardStrength: "沿主轴向上抬升的附加偏转；仅在翻卷带内生效。",
-        followStrength: "带外回带/导向力度；更像把速度导回卷动区，而不是持续硬拉。",
+        followStrength: "控制带外粒子的速度转向翻卷带的力度。",
         maxStep: "单 tick 最大速度修正量；<=0 表示不限制。",
         useLifeCurve: "按生命周期逐渐减弱。",
     },
@@ -580,7 +580,6 @@ export function normalizeCommand(raw) {
     }, { allowReason: false });
     return base;
 }
-
 
 
 

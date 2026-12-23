@@ -1,6 +1,7 @@
 import { WorkspaceStore, WorkspaceWindow, WORKSPACE_KEY } from './workspace-model.ts';
 import { constrainDockBounds, resizeDockBounds } from './workspace-geometry.ts';
 import { installCustomSelects, refreshCustomSelect } from '../controls/custom-select.ts';
+import { iconUrl } from '../controls/icon.ts';
 
 const edges = { n: '上边', s: '下边', e: '右边', w: '左边', nw: '左上角', ne: '右上角', sw: '左下角', se: '右下角' };
 const copy = value => JSON.parse(JSON.stringify(value));
@@ -12,7 +13,7 @@ const element = (tag, className, text) => {
 };
 function icon(name) {
   const node = element('span', 'wl-icon');
-  node.style.setProperty('--wl-icon', `url("${import.meta.env.BASE_URL}editors/assets/shared/icons/lucide/${name}.svg")`);
+  node.style.setProperty('--wl-icon', `url("${iconUrl(name)}")`);
   node.setAttribute('aria-hidden', 'true');
   return node;
 }
@@ -340,7 +341,7 @@ export class WorkspaceLayout {
     this.windowButtons = this.descriptors.map(descriptor => {
       const show = element('button', 'btn small', descriptor.title);
       show.type = 'button';
-      show.prepend(icon('square'));
+      show.prepend(icon('coo-eye'));
       show.setAttribute('aria-label', `显示${descriptor.title}窗口`);
       show.addEventListener('click', () => {
         const entry = this.windows.get(descriptor.id);
@@ -360,7 +361,7 @@ export class WorkspaceLayout {
     this.name.setAttribute('aria-label', '工作区名称');
     const save = element('button', 'btn small', '另存为');
     save.type = 'button';
-    save.prepend(icon('save'));
+    save.prepend(icon('coo-save-as'));
     save.addEventListener('click', () => this.run(() => this.store.save(this.name.value)));
     this.overwrite = button('保存当前工作区', 'save', () => this.run(() => {
       const active = this.store.data.presets.find(p => p.id === this.store.data.active);

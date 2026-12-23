@@ -1,3 +1,5 @@
+import { allowsUiMotion } from './ui-motion.ts';
+
 const svg = 'http://www.w3.org/2000/svg';
 const tabGroup = '.dv-tabs-container, .inspector-categories, .path-workspace-switch, .right-tabs, .builder-column-tabs';
 const tab = '.dv-tab, button';
@@ -44,14 +46,13 @@ export function installLiquidOptics(root: HTMLElement) {
   </defs>`;
   root.prepend(defs);
 
-  const reducedMotion = view.matchMedia('(prefers-reduced-motion: reduce)');
   const reducedTransparency = view.matchMedia('(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)');
   let frame = 0;
   let clear = () => {};
 
   function onClick(event: Event) {
     const target = event.target as Element | null;
-    if (!target?.closest('[data-theme^="glass-"]') || reducedMotion.matches || reducedTransparency.matches) return;
+    if (!target?.closest('[data-theme^="glass-"]') || reducedTransparency.matches) return;
     const next = target.closest<HTMLElement>(tab);
     const group = next?.parentElement;
     if (!next || !group?.matches(tabGroup) || next.matches(active)) return;
@@ -59,7 +60,7 @@ export function installLiquidOptics(root: HTMLElement) {
     if (!previous) return;
     view.cancelAnimationFrame(frame);
     frame = view.requestAnimationFrame(() => {
-      if (!next.isConnected || !next.matches(active)) return;
+      if (!next.isConnected || !next.matches(active) || !allowsUiMotion(next)) return;
       const a = previous.getBoundingClientRect();
       const b = next.getBoundingClientRect();
       const dx = b.x + b.width / 2 - a.x - a.width / 2;

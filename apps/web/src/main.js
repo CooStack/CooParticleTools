@@ -4,6 +4,8 @@ import router from './router/index.js';
 import { installElectronShellBridge } from './services/shell/electron-shell.js';
 import { applyAppTheme, hydrateAppTheme, watchAppTheme } from './modules/theme/app-theme.js';
 import { hydratePreviewColors } from './modules/theme/preview-colors.js';
+import { hydrateMotion, installMotion } from './modules/theme/motion.ts';
+import { installCaretMotion } from './modules/controls/caret-motion.ts';
 import {
   applyGlassSurface,
   hydrateGlassSurface,
@@ -20,6 +22,8 @@ import './assets/styles/layout.css';
 // then reconcile with the durable copy from the desktop shell. The reconcile has
 // to happen because the renderer's origin changes every launch (random backend
 // port), which empties localStorage.
+installMotion();
+installCaretMotion(document);
 applyAppTheme();
 watchAppTheme(applyAppTheme);
 const appThemeReady = hydrateAppTheme();
@@ -37,7 +41,7 @@ watchGlassSurface();
 installElectronShellBridge(router);
 
 async function mountApp() {
-  await Promise.all([appThemeReady, hydratePreviewColors(), hydrateDockingWorkspaces()]);
+  await Promise.all([appThemeReady, hydrateMotion(), hydratePreviewColors(), hydrateDockingWorkspaces()]);
   createApp(App).use(router).mount('#app');
   // The observer keeps newly-rendered tab/editor fields in the same theme.
   installShellCustomSelects();

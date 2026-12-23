@@ -8,6 +8,7 @@ import {
     normalizePresetName,
     normalizePresetTreePath
 } from "./preset_store.ts";
+import { iconMarkup } from "../../controls/icon.ts";
 
 export function installCompositionPresetMethods(CompositionBuilderApp, deps = {}) {
     const {
@@ -402,8 +403,8 @@ export function installCompositionPresetMethods(CompositionBuilderApp, deps = {}
                            maxlength="${editor.type === "name" ? "80" : "240"}"
                            aria-label="${editor.type === "name" ? "预设名称" : "预设描述"}"
                            placeholder="${editor.type === "name" ? "预设名称" : "预设描述"}" autocomplete="off"/>
-                    <button class="btn icon" type="button" data-preset-action="confirm-edit" title="确认修改" aria-label="确认修改">✓</button>
-                    <button class="btn icon" type="button" data-preset-action="cancel-edit" title="取消修改" aria-label="取消修改">×</button>
+                    <button class="btn icon" type="button" data-preset-action="confirm-edit" title="确认修改" aria-label="确认修改">${iconMarkup("coo-check")}</button>
+                    <button class="btn icon" type="button" data-preset-action="cancel-edit" title="取消修改" aria-label="取消修改">${iconMarkup("x")}</button>
                 </div>` : "";
             return `
                 <div class="preset-list-row ${selected ? "selected" : ""}" role="option" aria-selected="${selected}"

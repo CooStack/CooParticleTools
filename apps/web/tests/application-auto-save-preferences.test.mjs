@@ -20,7 +20,7 @@ test('application preferences own every auto-save interval control', async () =>
   assert.match(modal, /default: \(\) => \[1, 5, 30, 60\]/);
   assert.match(modal, /overflow-y: auto/);
   assert.match(modal, /scrollbar-gutter: stable/);
-  assert.match(workbench, /@click="openAppPreferences">首选项<\/button>/);
+  assert.match(workbench, /@click="openAppPreferences"><SharedIcon name="settings-2" \/>首选项<\/button>/);
   assert.match(workbench, /detail: \{ type: 'open-preferences' \}/);
 });
 

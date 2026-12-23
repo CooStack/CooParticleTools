@@ -153,6 +153,75 @@ test('an emitter with an absent target does not catch up a missed burst', () => 
   assert.ok(createPlayback(project, compile()).seek(0).points.length > 0);
 });
 
+test('ordinary CPU and GPU emitters move only new births, even with a stale particle-follow flag', () => {
+  const { a, b, tip, project, sources, compile } = scene();
+  const emitter = createProjectPayload('generator', 'Trail');
+  const card = emitter.emitters[0];
+  Object.assign(card.particle, { countMin: 1, countMax: 1, lifeMin: 20, lifeMax: 20,
+    velocity: vector(1, 0, 0), velocityRandom: vector(), speedMin: .25, speedMax: .25 });
+  project.assets.push({ id: 'trail', type: 'generator', name: 'Trail' });
+  sources.set('trail', emitter);
+  b.asset = 'trail';
+  b.bindings = [{ tick: 0, target: a.id, nodeId: tip.id, keepWorld: true }];
+  for (const gpu of [false, true]) {
+    card.useGPU = gpu;
+    for (const stale of [false, true]) {
+      if (stale) b.followParticles = true;
+      else delete b.followParticles;
+      const player = createPlayback(project, compile());
+      const frame = player.seek(5);
+      near(frame.instances.find(i => i.id === b.id).position.y, 5);
+      assert.equal(frame.points.length, 6);
+      for (const p of frame.points) {
+        const birth = 6 - p.age;
+        near(p.y, birth); near(p.prevY, birth);
+        near(p.x, .25 * p.age); near(p.prevX, .25 * (p.age - 1));
+      }
+      assert.deepEqual(player.seek(2), createPlayback(project, compile()).seek(2));
+      assert.equal(b.followParticles, stale ? true : undefined);
+    }
+  }
+});
+
+test('emitter interpolation stays in world space throughout follow, seek, detach and particle release', () => {
+  const { a, b, project, sources, compile } = scene();
+  const emitter = createProjectPayload('generator', 'Ring');
+  emitter.sharedGpuSpace.enabled = true;
+  emitter.rootLifecycle.mode = 'once';
+  const card = emitter.emitters[0];
+  card.emitter.offset = vector(1, 2, 3);
+  Object.assign(card.particle, { countMin: 1, countMax: 1, lifeMin: 40, lifeMax: 40,
+    velocity: vector(0, 1, 0), velocityRandom: vector(), speedMin: .25, speedMax: .25 });
+  project.assets.push({ id: 'ring', type: 'generator', name: 'Ring' });
+  sources.set('ring', emitter);
+  a.localPath = { anchors: [
+    { point: vector(), incoming: vector(), outgoing: vector(4, 0, -2) },
+    { point: vector(12, 0, -6), incoming: vector(-4, 0, 2), outgoing: vector() }
+  ] };
+  a.pathEnd = 12;
+  Object.assign(b, { asset: 'ring', followParticles: true, end: 14, position: vector(3, 1, 2),
+    bindings: [{ tick: 0, target: a.id, keepWorld: true }, { tick: 9, target: '', keepWorld: true }] });
+  const score = compile();
+  assert.deepEqual(score.errors, []);
+  const player = createPlayback(project, score);
+  const point = tick => player.seek(tick).points[0];
+  const first = point(0);
+  assert.deepEqual([first.prevX, first.prevY, first.prevZ], [4, 3, 5]);
+  for (let tick = 1; tick <= 16; tick++) {
+    const prev = point(tick - 1), next = point(tick);
+    near(next.prevX, prev.x); near(next.prevY, prev.y); near(next.prevZ, prev.z);
+    near(next.x, 4 + Math.min(9, tick));
+    near(next.y - prev.y, .25);
+    near(next.z, 5 - .5 * Math.min(9, tick));
+  }
+  const direct = createPlayback(project, score);
+  assert.deepEqual(direct.seek(11), player.seek(11));
+  assert.deepEqual(direct.seek(6), player.seek(6));
+  b.followParticles = false;
+  const free = createPlayback(project, compile()).seek(6).points[0];
+  near(free.prevX, first.x); near(free.x, first.x);
+});
+
 test('composition root follows an animated tip and an unbound display can follow that composition', () => {
   const { a, b, tip, project, sources, compile } = scene();
   project.assets.push({ id: 'glow', type: 'composition', name: 'Glow' });

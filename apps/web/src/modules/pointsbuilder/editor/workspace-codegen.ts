@@ -1,5 +1,5 @@
 import { installUtilsGlobal } from "../../editor-host/utils-global.ts";
-import { pointsWorkspaceKotlin } from "../../../services/shell/workspace-kotlin.js";
+import { pointsWorkspaceKotlin } from "../workspace-kotlin.ts";
 import { createBuilderTools } from "./builder.ts";
 import { createKindDefs } from "./kinds.ts";
 import { applyPointsBuilderInstanceOverrides, normalizePointsBuilderState, normalizePointsBuilderVariables } from "./model.ts";

@@ -23,10 +23,9 @@ const near = (a, b, message) => assert.ok(Math.abs(a - b) < 3, `${message}: ${a}
     };
     for (const [editor, url] of [
       ['generator', '/generator'],
-      ['composition', '/legacy/composition_builder.html'],
-      ['pointsbuilder', '/legacy/pointsbuilder.html'],
-      ['composition-pointsbuilder', '/legacy/composition_pointsbuilder.html'],
-      ['shader', '/legacy/shader_builder.html'],
+      ['composition', '/editors/composition_builder.html'],
+      ['pointsbuilder', '/editors/pointsbuilder.html'],
+      ['composition-pointsbuilder', '/editors/composition_pointsbuilder.html'],
     ]) {
       await page.goto(`${base}${url}`);
       const windows = page.locator('[data-workspace-window]');
@@ -93,6 +92,6 @@ const near = (a, b, message) => assert.ok(Math.abs(a - b) < 3, `${message}: ${a}
       await page.getByRole('button', { name: '恢复当前编辑器默认布局' }).click();
     }
     assert.deepEqual(errors, []);
-    console.log('PASS: five editors, default/canvas layouts, resize, move, Escape, save/export/import, reload and mobile bounds.');
+    console.log('PASS: four editors, default/canvas layouts, resize, move, Escape, save/export/import, reload and mobile bounds.');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

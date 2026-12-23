@@ -34,6 +34,7 @@ export function renderEditorShell(key: string, base: string): string {
   return `<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${escapeAttribute(definition.title)}</title>
+<link rel="icon" type="image/svg+xml" href="${asset('coo-particles.svg')}">
 ${themed ? `<script>${startupThemeScript(key === 'compositionBezier')}</script>` : ''}
 ${styles}
 ${scripts}
@@ -71,7 +72,7 @@ export function editorDocumentsPlugin(): Plugin {
       if (source === 'virtual:coo-editor-preloads') return preloadsId;
       const owner = importer?.replaceAll('\\', '/') || '';
       if ((source === 'three' || source.startsWith('three/'))
-        && (/\/src\/modules\/(?:composition\/editor|pointsbuilder\/editor|generator\/editor|shaderbuilder\/editor|preview\/editor|preview\/particles|preview\/distance-tool|code-tip)\//.test(owner)
+        && (/\/src\/modules\/(?:composition\/editor|pointsbuilder\/editor|generator\/editor|preview\/editor|preview\/particles|preview\/distance-tool|code-tip)\//.test(owner)
           || owner.includes('/three@0.182.0/') || owner.includes('/three-editor/'))) {
         return this.resolve(source.replace(/^three/, 'three-editor'), importer, { skipSelf: true });
       }
@@ -87,9 +88,11 @@ export function editorDocumentsPlugin(): Plugin {
       const references = preloadEntries.map(entry => this.emitFile({ type: 'chunk', id: path.join(rootDirectory, entry) }));
       return `export default [${references.map(reference => `import.meta.ROLLUP_FILE_URL_${reference}`).join(',')}]`;
     },
-    async config(config) {
+    async config(config, env) {
       const root = path.resolve(config.root || process.cwd());
-      const base = config.base || '/';
+      // Vite resolves HTML module and public asset paths from the source root,
+      // then prefixes them with the deployment base in the production output.
+      const base = env?.command === 'build' ? '/' : config.base || '/';
       const input: Record<string, string> = { app: path.join(root, 'index.html') };
       for (const [key, definition] of Object.entries(editorDocuments)) {
         const filename = path.join(root, definition.path);
@@ -98,7 +101,7 @@ export function editorDocumentsPlugin(): Plugin {
         input[key] = filename;
       }
       const index = path.join(root, 'editors/index.html');
-      await writeFile(index, `<!doctype html><html><head><meta charset="utf-8"><title>CooParticlesAPI Tools</title></head><body><script type="module" src="${base}src/modules/editor-host/redirect.ts"></script></body></html>`, 'utf8');
+      await writeFile(index, `<!doctype html><html><head><meta charset="utf-8"><title>CooParticlesAPI Tools</title><link rel="icon" type="image/svg+xml" href="${escapeAttribute(base)}coo-particles.svg"></head><body><script type="module" src="${base}src/modules/editor-host/redirect.ts"></script></body></html>`, 'utf8');
       input.editorIndex = index;
       return {
         build: { target: 'esnext', rollupOptions: { input } },

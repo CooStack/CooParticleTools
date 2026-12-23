@@ -73,7 +73,9 @@ pnpm --dir apps/electron dist:win
 
 ## 项目工作区
 
-在桌面端打开一个 Java / Kotlin 项目根目录，再绑定模块和根包名。如果工作区根目录已有 `src/main/kotlin` 或 `src/main/java`，可直接选择「绑定主模块」，无需再次选择模块目录；Kotlin 仍导出到根目录的 `src/main/kotlin`。每次只打开一个工作区；通过「文件 → 打开工作区」可以换到另一个项目根目录，「文件 → 独立项目」保留原有入口，Shader 仅在独立模式下创建。
+在桌面端打开一个 Java / Kotlin 项目根目录，再绑定模块和根包名。如果工作区根目录已有 `src/main/kotlin` 或 `src/main/java`，可直接选择「绑定主模块」，无需再次选择模块目录。Kotlin 仍导出到根目录的 `src/main/kotlin`。每次只打开一个工作区，通过「文件 → 打开工作区」可以换到另一个项目根目录，「文件 → 独立项目」保留原有入口。
+
+[Shader Builder（RenderEntity 模型与后处理链）](legacy/shader-builder/README.md) 已归档，不再维护或发布。旧项目与草稿不会被自动迁移、覆盖或删除。如需编辑，请使用归档前的版本。DisplayEntity 不受影响。
 
 项目树按模块、`src/main/kotlin` 和包层级显示。右键包可以创建子包、Emitter (`.cpe`)、Composition (`.cpc`)、Animation (`.cpa`) 或 PointsBuilder (`.cpb`)。拖动树右侧的分隔线可调整宽度，宽度会在下次启动时恢复。
 

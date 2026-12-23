@@ -264,7 +264,7 @@ watch([() => props.action?.id, () => props.target], () => { clipboard.value = []
     <div class="timeline-tools">
       <button v-if="action && compact" type="button" class="settings-trigger" :popovertarget="settingsId">动作设置</button>
       <div :id="settingsId" class="row action-tools" :popover="action && compact ? 'auto' : undefined" @keydown.esc="compact && $event.stopPropagation()">
-        <button type="button" @click="emit('add')">＋ 新建动作</button>
+        <button type="button" aria-label="＋ 新建动作" @click="emit('add')"><SharedIcon name="plus" />新建动作</button>
         <template v-if="action">
           <input class="input action-name" aria-label="动作名称" v-model="action.name" />
           <label class="time-input">单动作
@@ -360,11 +360,10 @@ watch([() => props.action?.id, () => props.target], () => { clipboard.value = []
 .time-input :deep(.numeric-input) { width: 74px; }
 .timeline-workspace {
   flex: 1; min-height: 82px; display: grid; column-gap: 10px;
-  grid-template-columns: minmax(0, 1fr) 354px; grid-template-rows: 28px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 28px minmax(0, 1fr);
 }
-.timeline-workspace.folded { grid-template-columns: minmax(0, 1fr) auto; }
-.track-list { grid-area: 2 / 1; border-top: 1px solid var(--line); }
-.folded .track-list { grid-column: 1 / -1; }
+.track-list { grid-area: 2 / 1 / 3 / -1; border-top: 1px solid var(--line); margin-inline-end: 364px; }
+.folded .track-list { margin-inline-end: 0; }
 .target-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .target-row > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .target-row strong { flex: 1; }
@@ -374,10 +373,23 @@ watch([() => props.action?.id, () => props.target], () => { clipboard.value = []
 .timeline-workspace :deep(.collapsible-card__header) { grid-area: 1 / 2; padding: 0 6px; border: 0; justify-content: flex-end; }
 .timeline-workspace :deep(.collapsible-card__toggle) { padding: 3px; font-size: 12px; }
 .timeline-workspace :deep(.collapsible-card__toggle:hover) { color: var(--accent); }
-.timeline-workspace :deep(.editor-fold) { grid-area: 2 / 2; min-height: 0; border-top: 1px solid var(--line); border-inline-start: 1px solid var(--line); }
-.timeline-workspace :deep(.editor-fold--closed) { display: none; }
+.timeline-workspace :deep(.editor-fold) { grid-area: 2 / 1 / 3 / -1; width: 354px; justify-self: end; min-height: 0; border-top: 1px solid var(--line); border-inline-start: 1px solid var(--line); }
+.timeline-workspace :deep(.editor-fold--closed) { visibility: hidden; clip-path: inset(0 0 0 100%); }
 .timeline-workspace :deep(.editor-fold__clip) { overflow: auto; scrollbar-gutter: stable; }
 .timeline-workspace :deep(.collapsible-card__body-inner) { padding: 7px 0 4px 10px; }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-motion="full"] .timeline-workspace {
+    --drawer-time: var(--ui-motion-fold);
+    transition: grid-template-rows var(--drawer-time) var(--ui-motion-fold-ease), min-height var(--drawer-time);
+  }
+  html[data-motion="full"] .timeline-workspace.folded { --drawer-time: var(--ui-motion-fold-close); }
+  html[data-motion="full"] .track-list { transition: margin-inline-end var(--drawer-time) var(--ui-motion-fold-ease); }
+  html[data-motion="full"] .timeline-workspace :deep(.editor-fold) {
+    grid-template-rows: 1fr; overflow: clip;
+    transition: clip-path var(--drawer-time) var(--ui-motion-fold-ease), opacity var(--drawer-time), visibility var(--drawer-time);
+  }
+  html[data-motion="full"] .timeline-workspace:not(.folded) :deep(.editor-fold) { clip-path: inset(0); }
+}
 .frame-inspector { min-width: 0; }
 .batch-fields, .frame-hints { display: grid; gap: 8px; }
 .batch-fields strong { margin-inline-end: auto; }
@@ -387,9 +399,10 @@ watch([() => props.action?.id, () => props.target], () => { clipboard.value = []
   .target-row .compact-range { display: inline; }
 }
 @container display-timeline (max-width: 680px) {
-  .timeline-workspace:not(.folded) { grid-template-columns: minmax(0,1fr) auto; grid-template-rows: 28px minmax(54px,1fr) minmax(84px,46%); min-height: 166px; }
-  .timeline-workspace .track-list { grid-column: 1 / -1; }
-  .timeline-workspace :deep(.editor-fold) { grid-area: 3 / 1 / 4 / -1; border-inline-start: 0; }
+  .timeline-workspace { grid-template-rows: 28px minmax(54px,1fr) minmax(84px,46%); min-height: 166px; }
+  .timeline-workspace.folded { grid-template-rows: 28px minmax(54px,1fr) minmax(0px,0%); min-height: 82px; }
+  .timeline-workspace .track-list { margin-inline-end: 0; }
+  .timeline-workspace :deep(.editor-fold) { grid-area: 3 / 1 / 4 / -1; width: 100%; border-inline-start: 0; clip-path: inset(0); }
   .timeline-workspace :deep(.collapsible-card__body-inner) { padding: 4px 0; }
   .target-row { gap: 5px; }
   .target-row strong { font-size: 12px; }

@@ -1,10 +1,10 @@
 import { encodeDisplayFrame } from '../display/kotlin.ts';
-import { sampleSpaces, type SpaceEntry } from './space.ts';
-import type { Vec3 } from '../display/scene.ts';
+import { emitterSpace, sampleSpaces, type SpaceEntry } from './space.ts';
+import type { Vec3 } from '../display/project.ts';
 
 type Entry = SpaceEntry & {
   clip: { branch: string };
-  source: { sharedGpuSpace?: { enabled: boolean }; emitters?: { enabled?: boolean; displayEmission?: { enabled?: boolean } }[] };
+  source: { emitters?: { enabled?: boolean; displayEmission?: { enabled?: boolean } }[] };
 };
 
 interface Track {
@@ -47,9 +47,6 @@ export function exportMotion(entries: Entry[], lineage: Map<string, {id: string}
       if (server) fail(entry, '服务端无法回收客户端已发射的展示实体，请切换到客户端播放');
       if (!Number.isFinite(entry.life)) fail(entry, '发射展示实体需要指定停止时间，以便中断时回收');
     }
-    if (clip.followParticles && asset.type === 'generator' && !entry.source.sharedGpuSpace?.enabled) {
-      fail(entry, '已发射粒子跟随需要启用共享 GPU 空间');
-    }
     if (!display && !clip.bindings?.length && !clip.orbit) continue;
     if (!Number.isFinite(entry.life)) fail(entry, '导出展示或空间动画需要指定结束时间，请启用自动停止或设置寿命');
     const bindings = [...(clip.bindings ?? []), ...Object.values(clip.members ?? {}).flatMap(member => member.bindings ?? [])];
@@ -78,7 +75,7 @@ export function exportMotion(entries: Entry[], lineage: Map<string, {id: string}
       if (age + 1 < entry.life) next = tick + 1;
       const space = spaces.get(entry.clip.id);
       if (space && !Object.values(space.position).every(Number.isFinite)) fail(entry, `第 ${tick} tick 的位置无效`);
-      if (space && (entry.asset.type === 'composition' || entry.clip.followParticles)) {
+      if (space && (entry.asset.type === 'composition' || emitterSpace(entry) === 'LOCAL')) {
         const rotated = space.matrix.slice(0, 12).some((value, i) => Math.abs(value - (i % 5 === 0 ? 1 : 0)) > 1e-7);
         if (rotated) fail(entry, '当前粒子接口仅支持整体平移，请关闭旋转、缩放继承和环绕朝向');
       }

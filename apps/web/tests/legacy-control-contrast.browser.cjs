@@ -25,12 +25,10 @@ const contrast = (a, b) => {
   const report = [];
   try {
     const page = await browser.newPage({ viewport: { width: 1200, height: 900 }, deviceScaleFactor: 1 });
-    // Exercise real markup and the complete CSS cascade without starting editor
-    // simulations or reading/writing a user's projects.
-    await page.route('**/*', (route) => route.request().resourceType() === 'script'
-      ? route.abort() : route.continue());
-    for (const file of ['composition_builder', 'pointsbuilder', 'composition_pointsbuilder', 'shader_builder']) {
-      await page.goto(`${base}/legacy/${file}.html`, { waitUntil: 'networkidle' });
+    // The settings markup is mounted by Vue in this isolated browser context.
+    for (const file of ['composition_builder', 'pointsbuilder', 'composition_pointsbuilder']) {
+      await page.goto(`${base}/editors/${file}.html`, { waitUntil: 'domcontentloaded' });
+      await page.locator('html[data-editor-ready="true"]').waitFor({ state: 'attached' });
       await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
       await page.evaluate(() => {
         document.querySelectorAll('#settingsMask, #settingsModal').forEach((node) => node.classList.remove('hidden'));

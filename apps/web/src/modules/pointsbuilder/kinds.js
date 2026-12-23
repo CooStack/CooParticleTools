@@ -1,5 +1,5 @@
-import { Vector3 } from 'three';
-import { readAffineMatrix, affineKotlin } from './editor/affine-transform.ts';
+import { Matrix4, Vector3 } from 'three';
+import { affineElements, affineKotlin } from './affine-transform.ts';
 import {
   v,
   num,
@@ -207,10 +207,10 @@ export const POINTS_NODE_KINDS = {
     title: '三维变换',
     group: '变换',
     description: '平移、旋转与非均匀缩放。',
-    defaultParams: { matrix: readAffineMatrix().toArray() },
+    defaultParams: { matrix: affineElements() },
     fields: [],
     apply(ctx, node) {
-      const matrix = readAffineMatrix(node.params.matrix);
+      const matrix = new Matrix4().fromArray(affineElements(node.params.matrix));
       mapPointSets(ctx, (point) => {
         const next = new Vector3(point.x, point.y, point.z).applyMatrix4(matrix);
         return { ...point, x: next.x, y: next.y, z: next.z };

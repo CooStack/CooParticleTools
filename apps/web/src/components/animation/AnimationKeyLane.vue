@@ -82,7 +82,7 @@ onBeforeUnmount(release);
 function stylePoint(xx,yy){return {left:`clamp(6px, ${xx}%, calc(100% - 6px))`,top:`clamp(6px, ${yy}%, calc(100% - 6px))`};}
 </script>
 <template>
-  <div ref="plot" class="key-plot" :data-axis="axis" @dblclick.self="emit('add',at($event))"
+  <div ref="plot" class="key-plot" :data-axis="axis" title="双击空白处添加关键帧 · 拖动菱形调整 · 右键查看更多" @dblclick.self="emit('add',at($event))"
     @pointerdown.self="emit('marquee',$event)" @contextmenu.prevent.stop="emit('menu',$event,null,at($event))">
     <svg v-if="numeric" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none">
       <path v-for="g in graph" :key="g.b.id" :d="g.d"/><path v-for="line in flat" :key="line" :d="line"/>
@@ -107,6 +107,10 @@ function stylePoint(xx,yy){return {left:`clamp(6px, ${xx}%, calc(100% - 6px))`,t
 .key-plot path{vector-effect:non-scaling-stroke}.tangent{stroke:var(--muted);stroke-dasharray:3 2}
 .animation-editor .key-plot :is(.key-point,.curve-handle){display:block;position:absolute;transform:translate(-50%,-50%) rotate(45deg);width:10px;height:10px;min-height:0;padding:0;border-radius:0;border:1px solid var(--curve,var(--accent));background:var(--panel);cursor:move}
 .animation-editor .key-plot .key-point[aria-pressed=true]{background:var(--curve,var(--accent))}
+@media(prefers-reduced-motion:no-preference){
+  .key-point[aria-pressed=true]{animation:key-selected var(--ui-motion-fold,220ms) ease-out}
+  @keyframes key-selected{from{box-shadow:0 0 0 5px color-mix(in srgb,var(--curve,var(--accent)) 35%,transparent)}}
+}
 .animation-editor .key-plot .curve-handle{transform:translate(-50%,-50%);border-radius:50%;background:var(--text);width:8px;height:8px}
 .percent{position:absolute;pointer-events:none;left:4px;transform:translateY(-50%);font:10px/1 monospace;color:var(--muted)}
 </style>

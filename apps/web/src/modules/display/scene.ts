@@ -1,84 +1,17 @@
 import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
-import { progressAt } from '../animation/keyframes.js';
+import { progressAt } from '../bezier/keyframe.ts';
 import { createPointsBuilderProject } from '../pointsbuilder/defaults.js';
 import { evaluatePointsProject } from '../pointsbuilder/evaluator.js';
 import { mulberry32, withPreviewRandom } from '../preview/random-context.js';
 import { evaluateGeneratorExpressionDetailed } from '../generator/typed-expression.js';
-export { createDisplayProject } from './project.ts';
+import { validateExternalItems, type ExternalItem } from '../minecraft/external-item.ts';
+import type { DisplayAction, DisplayArray, DisplayKey, DisplayNode, DisplayProject, DisplayTrack, Properties, Stagger, Vec3 } from './project.ts';
 
-export type Vec3 = { x: number; y: number; z: number };
-export type NodeKind = 'group' | 'item' | 'block' | 'anchor';
-export type Facing = 'fixed' | 'inherit' | 'movement' | 'lookAt' | 'billboard';
-export interface Properties {
-  position: Vec3;
-  rotation: Vec3;
-  scale: Vec3;
-  pivot: Vec3;
-  modelRotation: Vec3;
-  visible: boolean;
-  resource: string;
-  state: Record<string, string>;
-}
-export type Property = keyof Properties;
-export type StaggerOrder = 'together' | 'forward' | 'reverse' | 'centerOut' | 'outsideIn' | 'near' | 'far' | 'random';
-export interface Stagger {
-  order: StaggerOrder;
-  mode: 'interval' | 'total';
-  interval: number;
-  total: number;
-  center: Vec3;
-  seed: number;
-  indices?: number[];
-  phase?: boolean;
-}
-export interface DisplayArray {
-  builder: ReturnType<typeof createPointsBuilderProject>;
-  overrides: Record<number, Partial<Properties>>;
-  excluded: number[];
-  stagger: Stagger;
-}
-export interface DisplayNode extends Properties {
-  id: string;
-  parentId: string | null;
-  kind: NodeKind;
-  name: string;
-  facing: Facing;
-  itemContext?: string;
-  glint?: boolean;
-  targetId?: string;
-  array?: DisplayArray;
-}
-export interface DisplayKey {
-  tick: number;
-  value: Properties[Property];
-  interpolation: 'hold' | 'linear' | 'bezier';
-  handles?: number[];
-}
-export interface DisplayTrack {
-  nodeId: string;
-  property: Property;
-  keys: DisplayKey[];
-  shortest?: boolean;
-  expressions?: Partial<Record<keyof Vec3, string>>;
-}
-export interface DisplayAction {
-  id: string;
-  name: string;
-  duration: number;
-  loop: boolean;
-  tracks: DisplayTrack[];
-}
-export interface DisplayProject {
-  tool: 'display';
-  schemaVersion: 1;
-  projectName: string;
-  packageName: string;
-  mapping: string;
-  nodes: DisplayNode[];
-  actions: DisplayAction[];
-  variables: Record<string, number>;
-}
+export { createDisplayProject, createNode, createAction } from './project.ts';
+export type * from './project.ts';
+
 export interface EvaluatedNode extends DisplayNode {
+  externalItem?: ExternalItem;
   sourceId: string;
   index: number | null;
   worldPosition: Vec3;
@@ -93,17 +26,6 @@ export interface SceneOptions {
 }
 
 const zero = (): Vec3 => ({ x: 0, y: 0, z: 0 });
-export function createNode(kind: NodeKind, name: string = kind, parentId: string | null = null): DisplayNode {
-  return {
-    id: crypto.randomUUID(), name, parentId, kind, position: zero(), rotation: zero(),
-    pivot: zero(), modelRotation: zero(), scale: { x: 1, y: 1, z: 1 }, visible: true,
-    resource: kind === 'block' ? 'minecraft:stone' : kind === 'item' ? 'minecraft:diamond_sword' : '',
-    state: {}, facing: 'inherit'
-  };
-}
-export function createAction(name = 'idle', duration = 20): DisplayAction {
-  return { id: crypto.randomUUID(), name, duration, loop: false, tracks: [] };
-}
 export function createArray(builder = createPointsBuilderProject()): DisplayArray {
   return {
     builder, overrides: {}, excluded: [],
@@ -400,8 +322,11 @@ export function evaluateScene(project: DisplayProject, tick: number, actionId?: 
     }
     const world = basis.clone().multiply(localMatrix(node, rotation));
     const model = world.clone().multiply(new Matrix4().makeRotationFromQuaternion(quaternion(node.modelRotation)));
+    const externalItem = node.kind === 'item' && node.resource.startsWith('cpd_external:')
+      ? project.externalItems?.[node.resource] : undefined;
     const value = {
       ...node, sourceId: member.source.id, index: member.index, visible: node.visible && (parent?.visible ?? true),
+      externalItem,
       worldPosition: plain(new Vector3().setFromMatrixPosition(world)), worldMatrix: world.toArray(), modelMatrix: model.toArray()
     };
     results.set(id, value);
@@ -450,6 +375,7 @@ export function normalizeDisplayProject(input: unknown): DisplayProject {
   project.variables ??= {};
   project.packageName ??= '';
   project.mapping ??= 'mojmap';
+  if (project.externalItems !== undefined) validateExternalItems(project.externalItems);
   if (!Object.values(project.variables).every(Number.isFinite)) throw new Error('展示变量必须为有限数值');
   const ids = new Set<string>();
   for (const node of project.nodes) {

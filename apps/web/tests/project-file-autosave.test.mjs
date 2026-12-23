@@ -6,10 +6,11 @@ import { createLocalProjectRepository } from '../src/services/repositories/local
 const readSource = (relativePath) => readFile(new URL(relativePath, import.meta.url), 'utf8');
 
 test('desktop project creation requires a user-selected file location', async () => {
-  const [workbench, preload, electronMain] = await Promise.all([
+  const [workbench, preload, electronMain, workspaceService] = await Promise.all([
     readSource('../src/pages/WorkbenchPage.vue'),
     readSource('../../electron/src/preload.js'),
     readSource('../../electron/src/main.js'),
+    readSource('../../electron/src/workspace-service.js'),
   ]);
 
   assert.match(workbench, /<span>项目位置<\/span>/);
@@ -21,7 +22,8 @@ test('desktop project creation requires a user-selected file location', async ()
   assert.match(electronMain, /ipcMain\.handle\('shell:chooseProjectFile'/);
   assert.match(preload, /autoSaveProjectFile: \(payload\) => ipcRenderer\.invoke\('shell:autoSaveProjectFile'/);
   assert.match(electronMain, /ipcMain\.handle\('shell:autoSaveProjectFile'/);
-  assert.match(electronMain, /writableFilePath: getProjectRecoveryPath\(filePath\)/);
+  assert.match(electronMain, /workspaceService\.readProject\(filePath, options\)/);
+  assert.match(workspaceService, /writableFilePath: getProjectRecoveryPath\(filePath\)/);
   assert.match(electronMain, /writeProjectAutoSave/);
 });
 

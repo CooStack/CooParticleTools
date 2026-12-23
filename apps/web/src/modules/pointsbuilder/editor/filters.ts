@@ -1,3 +1,5 @@
+import { iconMarkup } from "../../controls/icon.ts";
+
 export function initFilterSystem(ctx) {
     const {
         KIND,
@@ -729,7 +731,7 @@ export function initFilterSystem(ctx) {
             title.textContent = idx ? `${kindTitle} #${idx}` : kindTitle;
             const remove = document.createElement("button");
             remove.className = "iconbtn";
-            remove.textContent = "✕";
+            remove.innerHTML = iconMarkup("x");
             remove.title = "移除";
             remove.addEventListener("click", () => removeSyncTarget(n.id));
             item.appendChild(title);

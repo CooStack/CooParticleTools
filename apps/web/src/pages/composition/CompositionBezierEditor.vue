@@ -75,6 +75,7 @@ defineExpose(api);
             <span id="status" class="chip" role="status">{{ status }}</span>
         </div>
     </div>
+    <Transition name="ui-overlay" @before-leave="el => el.setAttribute('inert', '')">
     <div v-if="dialog.target" class="cb-y-dialog-backdrop" @pointerdown.self="closeDialog">
         <div ref="dialogPanel" class="cb-y-dialog" role="dialog" aria-modal="true" :aria-label="dialogTitle"
             tabindex="-1" @keydown.esc.prevent="closeDialog" @keydown.enter.prevent="confirmDialog" @keydown="trapDialogFocus">
@@ -88,6 +89,7 @@ defineExpose(api);
             </div>
         </div>
     </div>
+    </Transition>
 </div>
 </template>
 

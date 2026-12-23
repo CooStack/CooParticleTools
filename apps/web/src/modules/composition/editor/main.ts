@@ -7,6 +7,7 @@ import { installUtilsGlobal } from "../../editor-host/utils-global.ts";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { installCompositionTreeMethods } from "./composition_tree_mixin.ts";
 import { renderVectorInput } from "../../controls/vector-input.ts";
+import { iconMarkup, iconUrl } from "../../controls/icon.ts";
 import { translatedBuilderExpression, translationOf } from "./translation.ts";
 import { createKindDefs } from "../../pointsbuilder/editor/kinds.ts";
 import { createBuilderTools } from "../../pointsbuilder/editor/builder.ts";
@@ -1056,13 +1057,13 @@ class CompositionBuilderApp {
         d.btnCollapseAllCardSections?.addEventListener("click", () => {
             this.setAllCardsFolded(true);
             this.setAllCardsSectionsCollapsed(true);
-            this.renderCards();
+            this.syncCardSectionFolds();
             this.scheduleSave();
         });
         d.btnExpandAllCardSections?.addEventListener("click", () => {
             this.setAllCardsFolded(false);
             this.setAllCardsSectionsCollapsed(false);
-            this.renderCards();
+            this.syncCardSectionFolds();
             this.scheduleSave();
         });
         d.btnSettings.addEventListener("click", () => this.showSettings());
@@ -4036,8 +4037,7 @@ class CompositionBuilderApp {
 
     isAngleOffsetStructureField(rawField) {
         const field = normalizeAngleOffsetFieldName(rawField);
-        return field === "angleOffsetEnabled"
-            || field === "angleOffsetEase"
+        return field === "angleOffsetEase"
             || field === "angleOffsetAngleMode"
             || field === "angleOffsetAnglePreset";
     }
@@ -6872,7 +6872,7 @@ class CompositionBuilderApp {
                 ? `<input class="input vector-color pinit-color" type="color" data-card-id="${cardId}" data-tree-path="${tp}" data-tree-node-pinit-color-idx="${pIdx}" value="${esc(colorHex)}" title="打开调色板"/>`
                 : "";
             const fieldPrefix = "data-tree-node-pinit-field";
-            const codegenNote = codegenOnly ? '<div class="mini-note">仅代码生成，不影响预览</div>' : "";
+            const codegenNote = codegenOnly ? '<div class="mini-note">仅用于生成代码</div>' : "";
             return `
                 <div class="kv-row grid-pinit">
                     <select class="input" data-card-id="${cardId}" data-tree-path="${tp}" data-tree-node-pinit-idx="${pIdx}" data-tree-node-pinit-field="target">${targetOptions}</select>
@@ -6918,9 +6918,9 @@ class CompositionBuilderApp {
                     <div class="child-row-actions">
                         <button class="btn small primary child-action child-enter" data-act="shape-tree-drill-into" data-card-id="${cardId}" data-child-idx="${idx}" title="进入子节点">进入</button>
                         <button class="btn small child-action child-preset" data-act="open-node-preset" data-card-id="${cardId}" data-tree-path="${esc(JSON.stringify(childPath))}">预设</button>
-                        <button class="iconbtn child-action" data-act="shape-tree-move-child-up" data-card-id="${cardId}" data-tree-path="${tp}" data-child-idx="${idx}" title="上移" aria-label="上移">↑</button>
-                        <button class="iconbtn child-action" data-act="shape-tree-move-child-down" data-card-id="${cardId}" data-tree-path="${tp}" data-child-idx="${idx}" title="下移" aria-label="下移">↓</button>
-                        <button class="iconbtn child-action child-action-danger" data-act="shape-tree-remove-child" data-card-id="${cardId}" data-tree-path="${tp}" data-child-idx="${idx}" title="删除" aria-label="删除">×</button>
+                        <button class="iconbtn child-action" data-act="shape-tree-move-child-up" data-card-id="${cardId}" data-tree-path="${tp}" data-child-idx="${idx}" title="上移" aria-label="上移">${iconMarkup("coo-arrow-up")}</button>
+                        <button class="iconbtn child-action" data-act="shape-tree-move-child-down" data-card-id="${cardId}" data-tree-path="${tp}" data-child-idx="${idx}" title="下移" aria-label="下移">${iconMarkup("coo-arrow-down")}</button>
+                        <button class="iconbtn child-action child-action-danger" data-act="shape-tree-remove-child" data-card-id="${cardId}" data-tree-path="${tp}" data-child-idx="${idx}" title="删除" aria-label="删除">${iconMarkup("trash")}</button>
                     </div>
                 </div>`;
         }).join("");
@@ -7042,7 +7042,7 @@ class CompositionBuilderApp {
                     <span>消散时回缩</span>
                 </label>
             </div>
-            ${isProjectScope && runMode === "manual" ? '<div class="mini-note">手动模式下不会自动调用缩放，请在项目 display 表达式中使用 scaleHelper.doScale() / scaleHelper.doScaleReversed()。</div>' : ""}
+            ${isProjectScope && runMode === "manual" ? '<div class="mini-note">手动模式下，请在项目 display 表达式中调用 scaleHelper.doScale() 或 scaleHelper.doScaleReversed()。</div>' : ""}
             <div class="grid3">
                 <label class="field">
                     <span>起始缩放</span>
@@ -7120,7 +7120,7 @@ class CompositionBuilderApp {
                     </label>
                 </div>
                 ${runMode === "manual"
-                    ? '<div class="mini-note">手动模式下不会自动调用透明度助手，仅项目 display 表达式可使用 alphaHelper.increaseAlpha() / alphaHelper.decreaseAlpha() 等方法。</div>'
+                    ? '<div class="mini-note">手动模式下，仅可在项目 display 表达式中调用 alphaHelper.increaseAlpha()、alphaHelper.decreaseAlpha() 等方法。</div>'
                     : `<div class="mini-note">自动模式会在启用时 increaseAlpha()，${alpha.decreaseOnDisable ? "消散时 decreaseAlpha()" : "消散时保持当前透明度"}。</div>`}
                 <div class="grid3">
                     <label class="field">
@@ -7574,7 +7574,7 @@ class CompositionBuilderApp {
             const colorPicker = (manualVisible && isVectorTarget)
                 ? `<input class="input vector-color pinit-color" type="color" data-card-id="${card.id}" data-pinit-color-idx="${pIdx}" value="${esc(colorHex)}" title="打开调色板"/>`
                 : "";
-            const codegenNote = codegenOnly ? '<div class="mini-note">仅代码生成，不影响预览</div>' : "";
+            const codegenNote = codegenOnly ? '<div class="mini-note">仅用于生成代码</div>' : "";
             return `
                 <div class="kv-row grid-pinit">
                     <select class="input" data-card-id="${card.id}" data-pinit-idx="${pIdx}" data-pinit-field="target">${targetOptions}</select>
@@ -7591,12 +7591,11 @@ class CompositionBuilderApp {
     }
 
     unmountShapeTickFlow() {
-        this.shapeTickFlowApp?.unmount();
-        this.shapeTickFlowApp = null;
+        this.shapeTickFlow?.app.unmount();
+        this.shapeTickFlow = null;
     }
 
     renderCards() {
-        this.unmountShapeTickFlow();
         this.ensureSelectionValid();
         const activeCard = this.getFocusedCard() || this.state.cards[0] || null;
         const activeIdx = activeCard ? this.getCardIndexById(activeCard.id) : -1;
@@ -7612,25 +7611,35 @@ class CompositionBuilderApp {
             </section>
         `;
         this.decorateCardSubgroups();
-        if (activeCard) this.mountShapeTickFlow(activeCard);
+        this.syncShapeTickFlow(activeCard);
         this.refreshCodeEditors();
         this.updateSelectionStatus();
         this.syncCompositionMove();
     }
 
-    mountShapeTickFlow(card) {
+    syncShapeTickFlow(card) {
         const element = this.dom.cardsRoot.querySelector("[data-shape-tick-flow]");
-        if (!element) return;
+        if (!element) return this.unmountShapeTickFlow();
         const path = this.parseBezierToolTreePath(element.dataset.treePath);
+        const cardId = card.id;
         const resolveTarget = () => {
-            const activeCard = this.getCardById(card.id);
+            const activeCard = this.getCardById(cardId);
             return path.length ? this.getShapeNodeByPath(activeCard, path) : activeCard;
         };
         const target = resolveTarget();
-        if (!target || !isCompositionShapeType(path.length ? target.type : target.dataType)) return;
+        if (!target || !isCompositionShapeType(path.length ? target.type : target.dataType)) return this.unmountShapeTickFlow();
         const field = path.length ? "tickActions" : "shapeTickActions";
         const legacyField = path.length ? "displayActions" : "shapeDisplayActions";
-        const flowState = shallowRef({ actions: target[field] as TickAction[], legacy: target[legacyField] });
+        const state = { actions: target[field] as TickAction[], legacy: target[legacyField] };
+        // 属性面板会重建 HTML；同一节点复用 Vue 挂载点，并读取规范化或撤销后的最新动作。
+        const key = JSON.stringify([cardId, path, target.id]);
+        if (this.shapeTickFlow?.key === key) {
+            element.replaceWith(this.shapeTickFlow.element);
+            this.shapeTickFlow.state.value = state;
+            return;
+        }
+        this.unmountShapeTickFlow();
+        const flowState = shallowRef(state);
         const update = (next: TickAction[], migrate = false) => {
             const current = resolveTarget();
             if (!current) return;
@@ -7646,9 +7655,9 @@ class CompositionBuilderApp {
             this.afterValueMutate({ forceImmediate: true, rebuildPreview: true });
             this.saveStateNow();
         };
-        this.shapeTickFlowApp = createApp({
+        const app = createApp({
             render: () => {
-                const activeCard = this.getCardById(card.id);
+                const activeCard = this.getCardById(cardId);
                 const scope = this.getShapeScopeInfoByRuntimeLevel(activeCard, path.length, path);
                 const variables = shapeTickVariables(projectModel.value || this.state, scope);
                 const migrated = migrateShapeDisplayActions(flowState.value.legacy, variables);
@@ -7670,8 +7679,9 @@ class CompositionBuilderApp {
                 } : undefined);
             }
         });
-        this.shapeTickFlowApp.config.idPrefix = "shape-tick-flow";
-        this.shapeTickFlowApp.mount(element);
+        app.config.idPrefix = "shape-tick-flow";
+        this.shapeTickFlow = { app, key, element, state: flowState };
+        app.mount(element);
     }
 
     renderCompositionLayersHtml() {
@@ -7718,10 +7728,10 @@ class CompositionBuilderApp {
                     </label>
                 </div>
                 <div class="layer-actions">
-                    <button class="iconbtn" data-act="move-card-up" data-card-id="${card.id}" title="上移">↑</button>
-                    <button class="iconbtn" data-act="move-card-down" data-card-id="${card.id}" title="下移">↓</button>
-                    <button class="iconbtn" data-act="duplicate-card" data-card-id="${card.id}" title="复制">⧉</button>
-                    <button class="iconbtn" data-act="delete-card" data-card-id="${card.id}" title="删除">🗑</button>
+                    <button class="iconbtn" data-act="move-card-up" data-card-id="${card.id}" title="上移">${iconMarkup("coo-arrow-up")}</button>
+                    <button class="iconbtn" data-act="move-card-down" data-card-id="${card.id}" title="下移">${iconMarkup("coo-arrow-down")}</button>
+                    <button class="iconbtn" data-act="duplicate-card" data-card-id="${card.id}" title="复制">${iconMarkup("copy")}</button>
+                    <button class="iconbtn" data-act="delete-card" data-card-id="${card.id}" title="删除">${iconMarkup("trash")}</button>
                 </div>
             </div>
         `;
@@ -7937,11 +7947,11 @@ class CompositionBuilderApp {
         return fallback;
     }
 
-    syncCardSectionFolds(cardId, key = "") {
-        const card = this.getCardById(cardId);
-        if (!card) return;
+    syncCardSectionFolds(cardId = "", key = "") {
         for (const group of this.dom.cardsRoot.querySelectorAll(".subgroup[data-section-key]")) {
-            if (group.dataset.cardId !== cardId || (key && group.dataset.sectionKey !== key)) continue;
+            if ((cardId && group.dataset.cardId !== cardId) || (key && group.dataset.sectionKey !== key)) continue;
+            const card = this.getCardById(group.dataset.cardId);
+            if (!card) continue;
             const toggle = group.querySelector(":scope > .subgroup-head > .subgroup-toggle");
             const fold = group.querySelector(":scope > .editor-fold");
             if (!toggle || !fold) continue;
@@ -8042,10 +8052,10 @@ class CompositionBuilderApp {
                     <div class="card-head-actions">
                         <button class="btn small" data-act="collapse-all-sections" data-card-id="${card.id}" title="折叠全部分区">折叠所有</button>
                         <button class="btn small" data-act="expand-all-sections" data-card-id="${card.id}" title="展开全部分区">展开所有</button>
-                        <button class="iconbtn" data-act="move-card-up" data-card-id="${card.id}" title="上移">↑</button>
-                        <button class="iconbtn" data-act="move-card-down" data-card-id="${card.id}" title="下移">↓</button>
-                        <button class="iconbtn" data-act="duplicate-card" data-card-id="${card.id}" title="复制">⧉</button>
-                        <button class="iconbtn" data-act="delete-card" data-card-id="${card.id}" title="删除">🗑</button>
+                        <button class="iconbtn" data-act="move-card-up" data-card-id="${card.id}" title="上移">${iconMarkup("coo-arrow-up")}</button>
+                        <button class="iconbtn" data-act="move-card-down" data-card-id="${card.id}" title="下移">${iconMarkup("coo-arrow-down")}</button>
+                        <button class="iconbtn" data-act="duplicate-card" data-card-id="${card.id}" title="复制">${iconMarkup("copy")}</button>
+                        <button class="iconbtn" data-act="delete-card" data-card-id="${card.id}" title="删除">${iconMarkup("trash")}</button>
                     </div>
                 </header>
                 ${card.folded ? "" : `
@@ -8291,9 +8301,9 @@ class CompositionBuilderApp {
                     <div class="child-row-actions">
                         <button class="btn small primary child-action child-enter" data-act="shape-tree-drill-into" data-card-id="${cardId}" data-child-idx="${idx}" title="进入子节点">进入</button>
                         <button class="btn small child-action child-preset" data-act="open-node-preset" data-card-id="${cardId}" data-tree-path="${esc(JSON.stringify([idx]))}">预设</button>
-                        <button class="iconbtn child-action" data-act="shape-tree-move-child-up" data-card-id="${cardId}" data-tree-path="[]" data-child-idx="${idx}" title="上移" aria-label="上移">↑</button>
-                        <button class="iconbtn child-action" data-act="shape-tree-move-child-down" data-card-id="${cardId}" data-tree-path="[]" data-child-idx="${idx}" title="下移" aria-label="下移">↓</button>
-                        <button class="iconbtn child-action child-action-danger" data-act="shape-tree-remove-child" data-card-id="${cardId}" data-tree-path="[]" data-child-idx="${idx}" title="删除" aria-label="删除">×</button>
+                        <button class="iconbtn child-action" data-act="shape-tree-move-child-up" data-card-id="${cardId}" data-tree-path="[]" data-child-idx="${idx}" title="上移" aria-label="上移">${iconMarkup("coo-arrow-up")}</button>
+                        <button class="iconbtn child-action" data-act="shape-tree-move-child-down" data-card-id="${cardId}" data-tree-path="[]" data-child-idx="${idx}" title="下移" aria-label="下移">${iconMarkup("coo-arrow-down")}</button>
+                        <button class="iconbtn child-action child-action-danger" data-act="shape-tree-remove-child" data-card-id="${cardId}" data-tree-path="[]" data-child-idx="${idx}" title="删除" aria-label="删除">${iconMarkup("trash")}</button>
                     </div>
                 </div>`;
         }).join("");
@@ -8355,7 +8365,7 @@ class CompositionBuilderApp {
 
     renderParticlePreviewField(label, kind, attributes, options) {
         const previewLabel = kind === "effect" ? "预览 Effect" : "预览 RenderType";
-        const icon = `${import.meta.env.BASE_URL}editors/assets/shared/icons/lucide/ellipsis.svg`;
+        const icon = iconUrl("ellipsis");
         return `<div class="field">
             <span>${label}</span>
             <div class="particle-preview-control">

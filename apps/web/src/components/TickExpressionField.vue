@@ -174,7 +174,7 @@ onBeforeUnmount(() => {
   <Teleport to="body">
     <div v-if="visible" :id="id" class="tick-completions" :style="placement" role="listbox" aria-label="表达式补全">
       <button v-for="(item, index) in choices" :id="`${id}-${index}`" :key="item.label" class="tick-completion" type="button"
-        role="option" tabindex="-1" :aria-selected="active === index" @pointerenter="active = index"
+        role="option" tabindex="-1" :aria-selected="active === index" @pointermove="active = index"
         @mousedown.prevent @click="insert(item)"><span>{{ placeholderToken ? `%${item.label}` : item.insertText || item.label }}</span><small>{{ item.type }}</small></button>
     </div>
   </Teleport>

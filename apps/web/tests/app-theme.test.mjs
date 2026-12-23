@@ -13,10 +13,11 @@ import {
 
 const read = (relative) => readFile(new URL(relative, import.meta.url), 'utf8');
 
-test('the canonical list contains light and dark modes for all four families', () => {
+test('the canonical list contains light and dark modes for each family', () => {
   assert.deepEqual(THEME_OPTIONS.map((item) => item.id), [
     'glass-light', 'glass-dark', 'corporate-light', 'corporate-dark',
-    'macos-vibrancy-light', 'macos-vibrancy-dark', 'japanese-fresh-light', 'japanese-fresh-dark'
+    'macos-vibrancy-light', 'macos-vibrancy-dark', 'japanese-fresh-light', 'japanese-fresh-dark',
+    'claude-light', 'claude-dark', 'claude-parchment-light', 'claude-parchment-dark'
   ]);
   assert.equal(DEFAULT_THEME_ID, 'glass-light');
 });
@@ -43,8 +44,8 @@ test('only acrylic modes are classified as glass', () => {
 
 test('options group by design family', () => {
   const groups = groupThemeOptions();
-  assert.deepEqual(groups.map((group) => group.name), ['Fluent 亚克力', '企业简洁风', 'macOS 毛玻璃', '日系清新风']);
-  assert.deepEqual(groups.map((group) => group.items.length), [2, 2, 2, 2]);
+  assert.deepEqual(groups.map((group) => group.name), ['Fluent 亚克力', '企业简洁风', 'macOS 毛玻璃', '日系清新风', 'Claude Theme', 'Claude 羊皮纸']);
+  assert.deepEqual(groups.map((group) => group.items.length), [2, 2, 2, 2, 2, 2]);
 });
 
 test('the generator reuses the canonical list rather than its own copy', async () => {
@@ -130,7 +131,9 @@ test('every mode defines literal colors for the scene, grid and points', async (
     glass: 'glass-theme.css',
     corporate: 'corporate-clean.css',
     'macos-vibrancy': 'macos-vibrancy.css',
-    'japanese-fresh': 'japanese-fresh.css'
+    'japanese-fresh': 'japanese-fresh.css',
+    claude: 'claude.css',
+    'claude-parchment': 'claude.css'
   };
   for (const id of THEME_IDS) {
     const filename = styles[id.replace(/-(light|dark)$/, '')];
@@ -157,7 +160,7 @@ test('the chrome colour parser understands color(srgb ...)', async () => {
 test('every theme defines a scrim and an accent ink', async () => {
   // Both are mode-dependent: a hardcoded dark scrim goes murky on light themes,
   // and a hardcoded ink fails WCAG AA on one mode or the other. Measured
-  // contrast of ink-on-accent is >= 4.5 for all ten themes; these assertions
+  // contrast of ink-on-accent is >= 4.5 for all themes; these assertions
   // guard the tokens' existence so a new variant cannot silently omit them.
   const glass = await read('../public/editors/assets/shared/css/glass-theme.css');
   const theme = await read('../src/assets/styles/theme.css');
@@ -275,7 +278,6 @@ test('every builder shares one theme key and one normalizer', async () => {
   for (const file of [
     '../src/modules/pointsbuilder/editor/main.ts',
     '../src/modules/generator/editor/settings.ts',
-    '../src/modules/shaderbuilder/editor/settings.ts',
     '../src/modules/composition/editor/main.ts'
   ]) {
     const source = await read(file);

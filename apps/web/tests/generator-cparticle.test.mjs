@@ -280,8 +280,8 @@ test('Force selectors preserve order, skip disabled commands, and warn for runti
 
   assert.deepEqual(collectCParticleCompatibilityErrors(project), []);
   assert.deepEqual(collectCParticleForceWarnings(project), [
-    'Force Command“Vortex”使用运行时 sourceId；它不是可持久化 emitter ID，也不能填写 UUID、字符串 ID 或资源 ID。',
-    'Force Command“RotationForce”使用运行时 sourceId；它不是可持久化 emitter ID，也不能填写 UUID、字符串 ID 或资源 ID。'
+    'Force Command“Vortex”的 sourceId 请填写本次运行分配的整数 ID。',
+    'Force Command“RotationForce”的 sourceId 请填写本次运行分配的整数 ID。'
   ]);
 
   const kotlin = generateEmitterKotlin(project);

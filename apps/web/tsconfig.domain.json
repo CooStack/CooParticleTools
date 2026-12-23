@@ -8,6 +8,14 @@
     "skipLibCheck": false
   },
   "include": [
+    "src/modules/projects/project-format.ts",
+    "src/modules/projects/workspace-files.ts",
+    "src/modules/projects/asset-catalog.ts",
+    "src/modules/bezier/keyframe.ts",
+    "src/modules/pointsbuilder/affine-transform.ts",
+    "src/modules/pointsbuilder/workspace-kotlin.ts",
+    "src/modules/composition/kotlin-mapping.ts",
+    "src/modules/composition/tree/actions.ts",
     "src/modules/pointsbuilder/editor/bezier-sampling.ts",
     "src/modules/pointsbuilder/editor/point-selection.ts",
     "src/modules/composition/editor/translation.ts",

@@ -6,7 +6,7 @@ import { documentShell } from './editor-migration-helpers.mjs';
 const read = (file) => readFile(new URL(file, import.meta.url), 'utf8');
 
 test('non-Emitter project editors load the shared contrast rules after material and control styles', async () => {
-  for (const file of ['composition_builder', 'pointsbuilder', 'composition_pointsbuilder', 'shader_builder']) {
+  for (const file of ['composition_builder', 'pointsbuilder', 'composition_pointsbuilder']) {
     const html = documentShell(`${file}.html`);
     const contrast = html.indexOf('shared/css/control-contrast.css');
     assert.ok(html.includes('shared/css/glass-theme.css'));

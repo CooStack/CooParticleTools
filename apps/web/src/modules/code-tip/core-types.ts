@@ -140,7 +140,21 @@ export interface NormalizedExtraLib extends ExtraLib {
 }
 export type LibraryEntry = ExtraLib;
 export type SandboxMessage = PreviewMessage;
-export type { CompilerDiagnostic, CompileResult as CompilerOutput } from "./compiler.ts";
+export interface CompilerDiagnostic {
+  code: number | string;
+  category: string;
+  message: string;
+  line: number;
+  column: number;
+  endLine: number;
+  endColumn: number;
+}
+export interface CompilerOutput {
+  code: string;
+  errors: CompilerDiagnostic[];
+  warnings: CompilerDiagnostic[];
+  sourcemap: string;
+}
 export interface LanguageDefaults {
   setEagerModelSync(value: boolean): void;
   setDiagnosticsOptions(options: { noSemanticValidation: boolean; noSyntaxValidation: boolean; noSuggestionDiagnostics: boolean }): void;

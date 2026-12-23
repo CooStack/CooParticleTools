@@ -19,6 +19,7 @@ import VectorInput from '../VectorInput.vue';
 import CollapsibleCard from '../CollapsibleCard.vue';
 import SharedIcon from '../SharedIcon.vue';
 import DisplayArrayEditor from './DisplayArrayEditor.vue';
+import DisplayExternalItems from './DisplayExternalItems.vue';
 import DisplayFormationControl from './DisplayFormationControl.vue';
 import DisplayPointsEditor from './DisplayPointsEditor.vue';
 import { arrayReferences, validatedArrayPoints, type ArrayBuilder } from '../../modules/display/array-edit';
@@ -36,6 +37,8 @@ const { project, root, ready, error, notice, dragging, command, cancel, step, un
 });
 const labels = { position: '位置', rotation: '旋转', scale: '缩放', pivot: '轴心', modelRotation: '模型修正', resource: '资源', visible: '可见', state: '方块状态' };
 const modes = ['position', 'rotation', 'scale', 'pivot'] as const;
+const modeIcons = { position: 'move', rotation: 'rotate-cw', scale: 'coo-scale', pivot: 'circle-dot' };
+const modeShortcuts = { position: ' (W)', rotation: ' (E)', scale: ' (R)', pivot: '' };
 const vectors = [...modes, 'modelRotation'] as const;
 const facing = { inherit: '继承父级', fixed: '固定', movement: '沿运动方向', lookAt: '看向目标', billboard: '面向相机' };
 const contexts = ['FIXED','GROUND','GUI','HEAD','FIRST_PERSON_RIGHT_HAND','FIRST_PERSON_LEFT_HAND','THIRD_PERSON_RIGHT_HAND','THIRD_PERSON_LEFT_HAND'];
@@ -160,6 +163,10 @@ function replaceResource(resource: MinecraftSelection) {
   if (resource.kind === 'block') edit('state', resource.state ?? {});
 }
 const replacing = ref(false);
+const replaceItem = computed(() => replacing.value && node.value?.kind === 'item');
+const externalDisabled = computed(() => replaceItem.value
+  ? readOnlyMember.value || selectedItems.value.some(item => item.kind !== 'item')
+  : (replacing.value && node.value?.kind === 'block') || resourceParent.value === undefined);
 function changeId(id: string) {
   guard(() => {
     const resource = resourceLocation(id).join(':');
@@ -185,7 +192,12 @@ function guard(fn: () => void) {
 function add(kind: NodeKind, parent: string | null, resource?: MinecraftSelection, position?: Vec3) {
   if (parent && !project.value.nodes.some(node => node.id === parent)) throw new Error('添加目标已不存在，请重新选择父级');
   const item = createNode(kind, resource?.id.split(':').at(-1) || `${kinds[kind]} ${project.value.nodes.length + 1}`, parent);
-  if (resource) { item.resource = resource.id; item.state = resource.state ?? {}; }
+  if (resource) {
+    item.resource = resource.id;
+    item.state = resource.state ?? {};
+    const external = project.value.externalItems?.[resource.id];
+    if (external) item.name = external.name.split('/').at(-1)!;
+  }
   if (position) item.position = position;
   project.value.nodes.push(item);
   pick(item.id);
@@ -206,6 +218,7 @@ function drop(e: DragEvent) {
   guard(() => {
     const resource = JSON.parse(data);
     if (!['block','item'].includes(resource.kind) || typeof resource.id !== 'string') throw new Error('无效的资源');
+    if (resource.id.startsWith('cpd_external:') && !project.value.externalItems?.[resource.id]) throw new Error('请先在当前工程导入这个外部物品');
     add(resource.kind, null, resource, view?.ground(e));
   });
 }
@@ -218,7 +231,7 @@ function enableArray() {
 }
 let returnFocus: HTMLElement | undefined;
 function restoreFocus(trigger: HTMLElement | undefined, fallback: () => HTMLElement | undefined) {
-  if (trigger?.isConnected) {
+  if (trigger?.isConnected && !trigger.closest('[inert]')) {
     trigger.focus({ preventScroll: true });
     if (trigger.ownerDocument.activeElement === trigger) return;
   }
@@ -269,9 +282,14 @@ async function commitPoints(builder: ArrayBuilder) {
 }
 function mutateTree(operation: (draft: DisplayProject) => void) {
   guard(() => {
-    const draft: DisplayProject = JSON.parse(JSON.stringify(project.value));
+    const { externalItems, ...scene } = project.value;
+    const before = JSON.stringify(scene);
+    const draft: DisplayProject = JSON.parse(before);
     operation(draft);
-    if (JSON.stringify(draft) !== JSON.stringify(project.value)) project.value = draft;
+    if (JSON.stringify(draft) !== before) {
+      if (externalItems) draft.externalItems = externalItems;
+      project.value = draft;
+    }
   });
 }
 function moveTree(ids: string[], placement: DisplayPlacement) {
@@ -589,7 +607,7 @@ onBeforeUnmount(() => { cancelAnimationFrame(clock); panelResize.disconnect(); l
 <template>
   <main ref="host" class="display-editor" @keydown="shortcut">
     <header class="display-bar row">
-      <strong>Display</strong><span>{{ project.projectName }}</span>
+      <strong><SharedIcon class="project-icon" name="coo-display" />Display</strong><span>{{ project.projectName }}</span>
       <button ref="layoutButton" :aria-pressed="!action" @click="choose('')">布局</button>
       <CustomSelect :model-value="actionId" aria-label="当前动作" @update:model-value="choose">
         <option value="">选择动作</option><option v-for="a in project.actions" :key="a.id" :value="a.id">{{ a.name }}</option>
@@ -600,10 +618,11 @@ onBeforeUnmount(() => { cancelAnimationFrame(clock); panelResize.disconnect(); l
         <SharedIcon name="chevron-right" />时间线
       </button>
       <small>{{ notice }}</small>
-      <button :disabled="!undoable" @click="step(-1)">撤销</button><button :disabled="!redoable" @click="step(1)">重做</button>
-      <button @click="resetDisplayLayout">重置布局</button>
-      <button :disabled="!ready" @click="command('save-project')">保存</button>
-      <button :disabled="!ready" @click="command('export-kotlin')">导出 Kotlin</button>
+      <button :disabled="!undoable" aria-label="撤销" title="撤销 (Ctrl+Z)" @click="step(-1)"><SharedIcon name="coo-undo" /></button>
+      <button :disabled="!redoable" aria-label="重做" title="重做 (Ctrl+Shift+Z)" @click="step(1)"><SharedIcon name="coo-redo" /></button>
+      <button aria-label="重置布局" title="重置布局" @click="resetDisplayLayout"><SharedIcon name="panels-top-left" /></button>
+      <button :disabled="!ready" aria-label="保存" title="保存 (Ctrl+S)" @click="command('save-project')"><SharedIcon name="save" /></button>
+      <button :disabled="!ready" aria-label="导出 Kotlin" title="导出 Kotlin" @click="command('export-kotlin')"><SharedIcon name="download" /></button>
     </header>
     <div class="row display-alert" v-if="problem" role="alert">{{ problem }}<button v-if="error" @click="error = ''">关闭</button></div>
     <div v-if="pointsFeedback" class="row display-feedback" role="status">
@@ -618,14 +637,21 @@ onBeforeUnmount(() => { cancelAnimationFrame(clock); panelResize.disconnect(); l
       <aside data-display-panel="resources">
         <label v-if="node?.kind === 'item' || node?.kind === 'block'"><input type="checkbox" v-model="replacing" />替换当前{{ kinds[node.kind] }}</label>
         <small v-if="!replacing">{{ resourceParent === undefined ? '添加前请选择一个共享节点或场景根' : `添加到 ${tree.rows.get(resourceParent || '')?.path || '场景根'}` }}。拖入视口会添加到场景根。</small>
-        <MinecraftResourceBrowser :workspace-root="root" :kind="replacing && (node?.kind === 'item' || node?.kind === 'block') ? node.kind : undefined" @select="selectResource" />
+        <DisplayExternalItems :root="root" :items="project.externalItems" :replacing="replaceItem" :disabled="externalDisabled"
+          @imported="(id, item) => project.externalItems = { ...project.externalItems, [id]: item }"
+          @use="id => selectResource({ kind: 'item', id })" />
+        <small v-if="externalDisabled">外部资源按物品使用，请选择场景根、共享节点或可替换的物品。</small>
+        <MinecraftResourceBrowser v-if="root" :workspace-root="root" :kind="replacing && (node?.kind === 'item' || node?.kind === 'block') ? node.kind : undefined" @select="selectResource" />
+        <small v-else>在桌面工作区中可浏览原版资源。</small>
       </aside>
       <section data-display-panel="preview" @dragover.prevent @drop.prevent="drop">
         <canvas ref="canvas" aria-label="展示实体视口" tabindex="0" />
         <div class="row display-tools">
-          <button v-for="tool in modes" :key="tool" :aria-pressed="mode === tool" @click="mode = tool">{{ labels[tool] }}</button>
+          <button v-for="tool in modes" :key="tool" :aria-pressed="mode === tool" :aria-label="labels[tool]" :title="labels[tool] + modeShortcuts[tool]" @click="mode = tool">
+            <SharedIcon :name="modeIcons[tool]" /><span class="tool-label">{{ labels[tool] }}</span>
+          </button>
           <button @click="local = !local">{{ local ? '局部轴' : '世界轴' }}</button>
-          <button @click="view?.focus(frame.nodes)">全景</button>
+          <button title="全景" aria-label="全景" @click="view?.focus(frame.nodes)"><SharedIcon name="coo-focus" /><span class="tool-label">全景</span></button>
         </div>
         <small class="display-foot">{{ node?.name || '未选中' }}{{ isMember ? ` · 第 ${memberNumber(activeId)} 个` : '' }} · {{ action?.name || '初始布局' }} · {{ visibleObjects }} 个可见展示物</small>
       </section>
@@ -654,6 +680,7 @@ onBeforeUnmount(() => { cancelAnimationFrame(clock); panelResize.disconnect(); l
             <label>可见<input type="checkbox" :disabled="readOnlyMember" :checked="shown.visible" @change="edit('visible', !shown.visible)" /></label>
             <template v-if="node.kind === 'block' || node.kind === 'item'">
               <label>资源 ID<input class="input" aria-label="资源 ID" :disabled="readOnlyMember" :value="shown.resource" @change="changeId(($event.target as HTMLInputElement).value.trim())" /></label>
+              <small v-if="project.externalItems?.[shown.resource]">外部物品：{{ project.externalItems[shown.resource].name }}。请在导出的 Kotlin 中搜索 TODO，替换 ItemStack。</small>
               <template v-if="node.kind === 'block'">
                 <label v-for="(options, name) in block?.properties" :key="name">{{ name }}
                   <CustomSelect :disabled="readOnlyMember" :model-value="shown.state[name] ?? options[0]" @update:model-value="edit('state',{ ...shown!.state,[name]: $event })">
@@ -662,13 +689,19 @@ onBeforeUnmount(() => { cancelAnimationFrame(clock); panelResize.disconnect(); l
                 </label>
               </template>
             </template>
-            <div class="row" v-if="action"><button v-for="p in discreteKeys" :key="p" @click="toggleKey(p)">{{ keyAt(p) ? '◆' : '◇' }} {{ labels[p] }}</button></div>
+            <div class="row" v-if="action">
+              <button v-for="p in discreteKeys" :key="p" :aria-pressed="!!keyAt(p)" :aria-label="`${labels[p]}关键帧`" :title="`${labels[p]}关键帧`" @click="toggleKey(p)">
+                <SharedIcon :name="keyAt(p) ? 'coo-keyframe' : 'coo-keyframe-add'" />{{ labels[p] }}
+              </button>
+            </div>
             <div class="row" v-if="override && !action"><button v-for="(_, key) in override" :key="key" @click="restore(key)">恢复{{ labels[key] }}</button><button @click="restore()">全部恢复</button></div>
           </CollapsibleCard>
           <CollapsibleCard v-if="!readOnlyMember" title="变换">
             <div v-for="key in editableVectors" :key="key" :data-field="key">
               <div class="row"><span>{{ labels[key] }}</span><small v-if="trackOf(key)?.expressions">表达式</small><small v-else-if="trackOf(key)?.keys.length">关键帧</small>
-                <button v-if="action" :title="`${labels[key]}关键帧`" @click="toggleKey(key)">{{ keyAt(key) ? '◆' : '◇' }}</button>
+                <button v-if="action" :title="`${labels[key]}关键帧`" :aria-label="`${labels[key]}关键帧`" :aria-pressed="!!keyAt(key)" @click="toggleKey(key)">
+                  <SharedIcon :name="keyAt(key) ? 'coo-keyframe' : 'coo-keyframe-add'" />
+                </button>
               </div>
               <div v-if="selectedItems.length > 1" class="mixed-axes"><div v-for="axis in axes" :key="axis">{{ axis.toUpperCase() }}<NumericInput :aria-label="`${labels[key]} ${axis}`" :model-value="mixedValue(key,axis)" placeholder="混合" @update:model-value="batchAxis(key,axis,$event)" /></div></div>
               <VectorInput v-else :model-value="formatGeneratorVectorValue('Vec3', shown[key])" :step="key === 'rotation' || key === 'modelRotation' ? 1 : .01" @update:model-value="edit(key,parseGeneratorVectorValue('Vec3',$event))" />

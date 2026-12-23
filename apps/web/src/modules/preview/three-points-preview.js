@@ -402,7 +402,7 @@ function splitPreviewPoints(points, billboard, oriented) {
   });
 }
 
-export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFpsChange = null }) {
+export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFpsChange = null, onInterpolate = null }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.localClippingEnabled = true;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -534,8 +534,15 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     onFpsChange(fps);
   }
 
+  // ResizeObserver runs after rendering. Changing the drawing buffer there clears
+  // every frame of a sliding sidebar. Resize just before drawing the next frame.
+  let resizePending = true;
   function render(now = performance.now()) {
     if (disposed) return;
+    if (resizePending) {
+      resizePending = false;
+      resizeBuffer();
+    }
     const interpolationChanged = updateInterpolationUniforms(now);
     controls.update();
     updateAdaptiveGrid();
@@ -547,8 +554,9 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     frameId = requestAnimationFrame(render);
   }
 
-  function resize() {
-    if (disposed) return;
+  function resize() { resizePending = true; }
+
+  function resizeBuffer() {
     const width = canvas.clientWidth || host.clientWidth || 420;
     const height = canvas.clientHeight || host.clientHeight || 280;
     const renderWidth = Math.max(1, Math.round(width));
@@ -634,7 +642,9 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     currentBufferPoints = null;
     if (!points.length) {
       clearPoints();
-      finishInterpolation();
+      // A display-only frame still advances the shared playback clock.
+      if (onInterpolate) restartInterpolation();
+      else finishInterpolation();
       return;
     }
 
@@ -989,25 +999,26 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
   function updateInterpolationUniforms(now) {
     const nextAlpha = getInterpolationAlpha(now);
     if (Math.abs(nextAlpha - interpolationAlpha) < 0.0001) return false;
-    interpolationAlpha = nextAlpha;
-    applyInterpolationUniforms(billboardMaterial, interpolationAlpha);
-    applyInterpolationUniforms(orientedMesh?.material, interpolationAlpha);
+    setInterpolationAlpha(nextAlpha);
     return true;
+  }
+
+  function setInterpolationAlpha(alpha) {
+    interpolationAlpha = alpha;
+    applyInterpolationUniforms(billboardMaterial, alpha);
+    applyInterpolationUniforms(orientedMesh?.material, alpha);
+    onInterpolate?.(alpha);
   }
 
   function restartInterpolation() {
     interpolationStart = performance.now();
-    interpolationAlpha = interpolationDuration > 0 ? 0 : 1;
-    applyInterpolationUniforms(billboardMaterial, interpolationAlpha);
-    applyInterpolationUniforms(orientedMesh?.material, interpolationAlpha);
+    setInterpolationAlpha(interpolationDuration > 0 ? 0 : 1);
     if (orientedMesh) applyOrientedParticleMatrices(false);
   }
 
   function finishInterpolation() {
     interpolationStart = 0;
-    interpolationAlpha = 1;
-    applyInterpolationUniforms(billboardMaterial, interpolationAlpha);
-    applyInterpolationUniforms(orientedMesh?.material, interpolationAlpha);
+    setInterpolationAlpha(1);
   }
 
   function resolveEffectSignature(points) {
@@ -1210,7 +1221,6 @@ export function createThreePointsPreview({ canvas, host, pointSize = 0.07, onFps
     renderer.forceContextLoss();
   }
 
-  resize();
   render();
 
   return {

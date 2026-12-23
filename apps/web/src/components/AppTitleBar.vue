@@ -1,7 +1,7 @@
 <template>
   <header v-if="visible" class="app-titlebar" :style="barStyle">
     <div class="app-titlebar-drag" @dblclick="windowCommand('toggle-maximize')">
-      <span class="app-titlebar-mark" aria-hidden="true">CP</span>
+      <img class="app-titlebar-mark" src="/coo-particles.svg" width="20" height="20" alt="" draggable="false" />
       <span class="app-titlebar-name">{{ appName }}</span>
     </div>
 
@@ -17,6 +17,7 @@
           @mouseenter="hoverMenu(menu.id)"
         >{{ menu.label }}</button>
 
+        <Transition name="ui-menu" @before-leave="el => el.inert = true">
         <div v-if="openMenuId === menu.id" class="app-titlebar-dropdown" role="menu">
           <template v-for="(item, index) in menu.items" :key="item.id || `sep-${index}`">
             <div v-if="item.type === 'separator'" class="app-titlebar-separator" role="separator"></div>
@@ -31,10 +32,12 @@
                 @click.stop="toggleSubmenu(item.id)"
                 @mouseenter="openSubmenuId = item.id"
               >
+                <SharedIcon :name="menuIcons[item.id] || 'folder'" />
                 <span class="app-titlebar-item-label">{{ item.label }}</span>
-                <span class="app-titlebar-item-arrow" aria-hidden="true">›</span>
+                <SharedIcon class="app-titlebar-item-arrow" name="chevron-right" />
               </button>
 
+              <Transition name="ui-menu" @before-leave="el => el.inert = true">
               <div v-if="openSubmenuId === item.id" class="app-titlebar-dropdown app-titlebar-dropdown--nested" role="menu">
                 <template v-for="(sub, subIndex) in item.items" :key="sub.id || `sub-sep-${subIndex}`">
                   <div v-if="sub.type === 'separator'" class="app-titlebar-separator" role="separator"></div>
@@ -47,10 +50,12 @@
                     :title="sub.sublabel || ''"
                     @click="invoke(sub)"
                   >
+                    <SharedIcon :name="menuIcons[sub.id] || 'file-code'" />
                     <span class="app-titlebar-item-label">{{ sub.label }}</span>
                   </button>
                 </template>
               </div>
+              </Transition>
             </div>
 
             <button
@@ -61,11 +66,13 @@
               :disabled="item.enabled === false"
               @click="invoke(item)"
             >
+              <SharedIcon v-if="menuIcons[item.id]" :name="menuIcons[item.id]" />
               <span class="app-titlebar-item-label">{{ item.label }}</span>
               <span v-if="item.accelerator" class="app-titlebar-item-key">{{ formatAccelerator(item.accelerator) }}</span>
             </button>
           </template>
         </div>
+        </Transition>
       </div>
     </nav>
 
@@ -80,10 +87,19 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { getElectronShell } from '../services/shell/electron-shell.js';
+import { getElectronShell } from '../services/shell/bridge.js';
 import SharedIcon from './SharedIcon.vue';
 
 const shell = getElectronShell();
+const menuIcons = {
+  'new-project': 'plus', 'open-project': 'folder-open', 'recent-projects': 'coo-history',
+  'clear-recent-projects': 'coo-clear', 'open-particle-workspace': 'coo-workspace',
+  'save-project': 'save', 'save-as-project': 'coo-save-as', 'export-kotlin': 'download',
+  'open-preferences': 'settings-2', 'goto-workbench': 'coo-workspace',
+  'goto-independent-projects': 'coo-projects', 'goto-plugins': 'coo-plugin', quit: 'coo-exit',
+  reload: 'rotate-cw', 'toggle-devtools': 'file-code', 'zoom-reset': 'coo-focus',
+  'zoom-in': 'plus', 'zoom-out': 'minus', 'toggle-fullscreen': 'maximize'
+};
 const model = ref([]);
 const chrome = ref(null);
 const openMenuId = ref('');
@@ -244,17 +260,8 @@ defineExpose({ visible, reservedHeight });
 }
 
 .app-titlebar-mark {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
-  border-radius: 5px;
-  background: var(--selection-fill, var(--card2));
-  color: var(--accent-text, var(--text));
-  font-family: var(--font-mono);
-  font-size: 9px;
-  font-weight: 700;
+  flex: none;
+  pointer-events: none;
 }
 
 .app-titlebar-name {
@@ -366,8 +373,7 @@ defineExpose({ visible, reservedHeight });
   min-height: 28px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  gap: 8px;
   padding: 0 8px;
   border: 0;
   border-radius: var(--radius3);
@@ -388,6 +394,7 @@ defineExpose({ visible, reservedHeight });
 }
 
 .app-titlebar-item-label {
+  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

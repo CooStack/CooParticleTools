@@ -1,6 +1,7 @@
 
 import { COMMAND_META, newCommand, normalizeCommand, humanFieldName, cloneDefaultCommands } from "./command_meta.ts";
 import { initPreview } from "./preview.ts";
+import { iconMarkup } from "../../controls/icon.ts";
 import { genEmitterKotlin } from "./kotlin_gen.ts";
 import { initSettingsSystem } from "./settings.ts";
 import { initHotkeysSystem } from "./hotkeys.ts";
@@ -1041,7 +1042,7 @@ import {
         modal.innerHTML = [
             `<div class="modal-head">`,
             `  <div class="modal-title">生命周期颜色变化需要唯一 Sign</div>`,
-            `  <button class="modal-close" type="button" aria-label="关闭">×</button>`,
+            `  <button class="modal-close" type="button" aria-label="关闭" title="关闭">${iconMarkup("x")}</button>`,
             `</div>`,
             `<div class="modal-body">`,
             `  <div>当前发射器与 <strong>${sameSignCards.length}</strong> 个发射器共用了 sign <code>${escapeHtml(String(signValue))}</code>。`,
@@ -2430,7 +2431,7 @@ function setColorLifecycleSection($card, enabled) {
         <option value="true"${cond.enabled ? " selected" : ""}>true</option>
         <option value="false"${cond.enabled ? "" : " selected"}>false</option>
       </select>
-      <button class="btn small btnAddTickCondRule" type="button">➕ 添加条件</button>
+      <button class="btn small btnAddTickCondRule" type="button">${iconMarkup("plus")} 添加条件</button>
     </div>
     <div class="expr-action-cond-body">
       <div class="expr-rule-list tickCondRuleList">${condRows || `<div class="small">暂无条件卡片。</div>`}</div>
@@ -2686,8 +2687,8 @@ function setColorLifecycleSection($card, enabled) {
                 `    <div class="emitTitle">发射器 #${index + 1}<span class="sub">${esc(typeLabel)}</span></div>`,
                 `    <div class="emitRight">`,
                 `      <div class="emitBtns">`,
-                `        <button class="iconBtn btnDup" title="复制">⎘</button>`,
-                `        <button class="iconBtn btnDel" title="删除">🗑</button>`,
+                `        <button class="iconBtn btnDup" title="复制">${iconMarkup("copy")}</button>`,
+                `        <button class="iconBtn btnDel" title="删除">${iconMarkup("trash")}</button>`,
                 `      </div>`,
                 `    </div>`,
                 `  </div>`,
@@ -3160,14 +3161,14 @@ function setColorLifecycleSection($card, enabled) {
         if (!$card || !$card.length) return;
         $card.toggleClass("collapsed", !!collapsed);
         const $btn = $card.find(".btnFold");
-        if ($btn.length) $btn.text(collapsed ? "▸" : "▾");
+        if ($btn.length) $btn.attr("aria-expanded", String(!collapsed));
     }
 
     function applyCommandCollapseUI($card, collapsed) {
         if (!$card || !$card.length) return;
         $card.toggleClass("collapsed", !!collapsed);
         const $btn = $card.find(".cmdBtnFold");
-        if ($btn.length) $btn.text(collapsed ? "▸" : "▾");
+        if ($btn.length) $btn.attr("aria-expanded", String(!collapsed));
     }
 
     function setEmitterCardCollapsedById(id, collapsed, opts = {}) {
@@ -4403,7 +4404,7 @@ function setColorLifecycleSection($card, enabled) {
             title.textContent = cfg.getItemLabel ? cfg.getItemLabel(node, idx) : (idx ? `${kindLabel} #${idx}` : kindLabel);
             const remove = document.createElement("button");
             remove.className = "iconBtn";
-            remove.textContent = "✕";
+            remove.innerHTML = iconMarkup("x");
             remove.title = "移除";
             remove.addEventListener("click", () => cfg.onRemove(node));
             item.appendChild(title);
@@ -5198,7 +5199,7 @@ function setColorLifecycleSection($card, enabled) {
             const signs = Array.isArray(queue.signs) ? queue.signs : [];
             const chipHtml = signs.length
                 ? signs.map((s) => (
-                    `<span class="chip" data-sign="${esc(s)}">${esc(s)}<button class="chipX queueSignDel" type="button" title="移除">×</button></span>`
+                    `<span class="chip" data-sign="${esc(s)}">${esc(s)}<button class="chipX queueSignDel" type="button" title="移除">${iconMarkup("x")}</button></span>`
                 )).join("")
                 : `<span class="chip chip-muted">(全部)</span>`;
             const commandCount = Array.isArray(queue.commands) ? queue.commands.length : 0;
@@ -5210,7 +5211,7 @@ function setColorLifecycleSection($card, enabled) {
                 `    <div class="dragHandle">≡</div>`,
                 `    <div class="cmdQueueTitle">队列 #${index + 1}<span class="sub">${esc(queue.name || `command${index + 1}`)}</span></div>`,
                 `    <div class="cmdQueueBtns">`,
-                `      <button class="iconBtn btnDelCmdQueue" type="button" title="删除">🗑</button>`,
+                `      <button class="iconBtn btnDelCmdQueue" type="button" title="删除">${iconMarkup("trash")}</button>`,
                 `    </div>`,
                 `  </div>`,
                 `  <div class="cmdQueueBody">`,
@@ -7475,7 +7476,6 @@ function setColorLifecycleSection($card, enabled) {
             const meta = COMMAND_META[c.type];
             sanitizeCommandLifeFilter(c);
             if (!c.ui || typeof c.ui !== "object") c.ui = { collapsed: false };
-            const foldIcon = (c.ui && c.ui.collapsed) ? "▸" : "▾";
             const $card = $(`
         <div class="cmdCard${c.ui && c.ui.collapsed ? " collapsed" : ""}" data-id="${c.id}">
           <div class="cmdHead">
@@ -7485,9 +7485,9 @@ function setColorLifecycleSection($card, enabled) {
               <label class="switch"><input type="checkbox" class="cmdEnabled" ${c.enabled ? "checked" : ""}/> 启用</label>
             </div>
             <div class="cmdBtns">
-              <button class="iconBtn cmdBtnFold" title="折叠/展开">${foldIcon}</button>
-              <button class="iconBtn cmdBtnDup" title="复制">⎘</button>
-              <button class="iconBtn cmdBtnDel" title="删除">🗑</button>
+              <button class="iconBtn cmdBtnFold" title="折叠/展开" aria-expanded="${!c.ui?.collapsed}">${iconMarkup("chevron-right")}</button>
+              <button class="iconBtn cmdBtnDup" title="复制">${iconMarkup("copy")}</button>
+              <button class="iconBtn cmdBtnDel" title="删除">${iconMarkup("trash")}</button>
             </div>
           </div>
           <div class="cmdBody">
@@ -7625,7 +7625,7 @@ function setColorLifecycleSection($card, enabled) {
                     const $chip = $(
                         `<span class="chip" data-sign="${escapeHtml(String(s))}">
                            ${escapeHtml(String(s))}
-                           <button class="chipX cmdSignDel" type="button" title="移除">×</button>
+                           <button class="chipX cmdSignDel" type="button" title="移除">${iconMarkup("x")}</button>
                          </span>`
                     );
                     $chips.append($chip);
@@ -7657,7 +7657,7 @@ function setColorLifecycleSection($card, enabled) {
                         </div>
                         <div class="field lifeRuleTools">
                           <label>条件卡片</label>
-                          <button class="btn small btnAddCmdLifeRule" type="button">➕ 添加条件</button>
+                          <button class="btn small btnAddCmdLifeRule" type="button">${iconMarkup("plus")} 添加条件</button>
                         </div>
                       </div>
                       <div class="cmdLifeBody">

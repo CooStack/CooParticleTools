@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { THEME_OPTIONS } from '../../modules/theme/options.js';
+import SharedIcon from '../../components/SharedIcon.vue';
+import { iconUrl } from '../../modules/controls/icon.ts';
 import '../../assets/styles/managed-workspace-editor.css';
 
 withDefaults(defineProps<{ composition?: boolean }>(), { composition: false });
@@ -8,39 +10,40 @@ const params = new URLSearchParams(window.location.search);
 const managedWorkspace = params.get('managedWorkspace') === '1';
 const emitter = params.get('pointsBuilderContext') === 'generator';
 const display = params.get('pointsBuilderContext') === 'display';
+const panelToggleIcon = iconUrl('chevron-right');
 </script>
 
 <template>
 <div id="app" :data-managed-workspace="managedWorkspace || undefined">
     <header class="topbar workspace-editor-toolbar">
         <div class="topbar-left workspace-editor-identity">
-            <a v-if="composition" id="btnBackComposition" class="btn" href="javascript:void(0)">返回 CompositionBuilder</a>
-            <a v-else-if="emitter" id="btnPointsBuilderEmitterReturn" class="btn" href="javascript:void(0)">返回 EmitterGenerator</a>
-            <a v-else-if="!managedWorkspace && !display" id="btnPointsBuilderHome" class="btn" href="./index.html" data-spa-route="workbench">项目</a>
+            <a v-if="composition" id="btnBackComposition" class="btn editor-back" href="javascript:void(0)"><SharedIcon name="chevron-right" /><span>返回 CompositionBuilder</span></a>
+            <a v-else-if="emitter" id="btnPointsBuilderEmitterReturn" class="btn editor-back" href="javascript:void(0)"><SharedIcon name="chevron-right" /><span>返回 EmitterGenerator</span></a>
+            <a v-else-if="!managedWorkspace && !display" id="btnPointsBuilderHome" class="btn editor-back" href="./index.html" data-spa-route="workbench"><SharedIcon name="chevron-right" /><span>项目</span></a>
             <div class="brand">
-                <div class="brand-title workspace-editor-title">PointsBuilder 可视化构建器</div>
+                <div class="brand-title workspace-editor-title"><SharedIcon class="project-icon" name="coo-pointsbuilder" /><span>PointsBuilder 可视化构建器</span></div>
                 <div v-if="composition" class="brand-sub">卡片编辑 / Three.js 预览 / 共享预设与设置</div>
                 <div v-else class="brand-sub">卡片编辑 / Three.js 预览 / Kotlin 导出</div>
             </div>
         </div>
 
         <div v-if="composition" class="topbar-tools workspace-editor-actions">
-            <button id="btnSnapTools" class="btn tool-btn" type="button" title="选择启用的吸附模式" aria-haspopup="dialog" aria-expanded="false" aria-controls="snapToolsPopover">吸附工具</button>
-            <button id="btnSnapRenderSettings" class="btn tool-btn" title="吸附渲染设置">吸附渲染</button>
-            <button id="btnLocalRotate" class="btn tool-btn" title="本地旋转：先选卡片，再点锚点并拖动旋转">本地旋转</button>
+            <button id="btnSnapTools" class="btn tool-btn" type="button" title="选择启用的吸附模式" aria-haspopup="dialog" aria-expanded="false" aria-controls="snapToolsPopover"><SharedIcon name="magnet" /><span>吸附工具</span></button>
+            <button id="btnSnapRenderSettings" class="btn tool-btn" title="吸附渲染设置"><SharedIcon name="settings-2" /><span>吸附渲染</span></button>
+            <button id="btnLocalRotate" class="btn tool-btn" title="本地旋转：先选卡片，再点锚点并拖动旋转"><SharedIcon name="coo-local-rotate" /><span>本地旋转</span></button>
         </div>
 
         <div class="topbar-right workspace-editor-actions">
-            <button id="btnHotkeys" class="btn">设置</button>
-            <button id="btnFullscreen" class="btn">预览全屏</button>
-            <button id="btnResetCamera" class="btn">重置镜头</button>
+            <button id="btnHotkeys" class="btn"><SharedIcon name="settings-2" /><span>设置</span></button>
+            <button id="btnFullscreen" class="btn"><SharedIcon name="maximize" /><span>预览全屏</span></button>
+            <button id="btnResetCamera" class="btn"><SharedIcon name="coo-reset-camera" /><span>重置镜头</span></button>
 
             <span v-show="!managedWorkspace" class="sep"></span>
 
             <button v-show="!managedWorkspace" id="btnSaveJson" class="btn">导出 JSON</button>
             <button v-if="!display" v-show="!managedWorkspace" id="btnLoadJson" class="btn">导入 JSON</button>
             <div class="topbar-menu">
-                <button class="btn topbar-menu-trigger" type="button">预设 ▾</button>
+                <button class="btn topbar-menu-trigger" type="button"><span>预设</span><SharedIcon class="menu-chevron" name="chevron-right" /></button>
                 <div class="topbar-submenu">
                     <button id="btnSavePreset" class="btn" type="button">保存预设</button>
                     <button id="btnApplyPreset" class="btn" type="button">应用预设</button>
@@ -60,29 +63,29 @@ const display = params.get('pointsBuilderContext') === 'display';
 
     <div v-if="!composition" id="pointsTools" class="points-tools" role="toolbar" aria-label="点阵编辑工具" aria-orientation="horizontal">
         <div class="points-tools-group points-selection-modes surface" role="group" aria-label="框选模式">
-            <button class="btn" type="button" data-point-tool="select-points" title="框选端点、位置点与贝塞尔控制点（Shift+V）" aria-pressed="false"><i data-tool-icon="mouse-pointer-2" aria-hidden="true"></i><span>选择点</span></button>
-            <button class="btn" type="button" data-point-tool="select-cards" title="框选整张粒子卡片" aria-pressed="true"><i data-tool-icon="maximize" aria-hidden="true"></i><span>选择卡片</span></button>
+            <button class="btn" type="button" data-point-tool="select-points" title="框选端点、位置点与贝塞尔控制点（Shift+V）" aria-pressed="false"><SharedIcon name="mouse-pointer-2" /><span>选择点</span></button>
+            <button class="btn" type="button" data-point-tool="select-cards" title="框选整张粒子卡片" aria-pressed="true"><SharedIcon name="coo-point-selection" /><span>选择卡片</span></button>
         </div>
         <div class="points-tools-group surface" role="group" aria-label="变换">
-            <button class="btn" type="button" data-point-tool="move" title="移动选中的点或卡片（V）" aria-pressed="false"><i data-tool-icon="move" aria-hidden="true"></i><span>移动</span></button>
-            <button class="btn" type="button" data-point-tool="rotate" title="旋转选中的卡片" aria-pressed="false"><i data-tool-icon="rotate-cw" aria-hidden="true"></i><span>旋转</span></button>
-            <button class="btn" type="button" data-point-tool="scale" title="使用三轴手柄缩放选中图形" aria-pressed="false"><i data-tool-icon="maximize" aria-hidden="true"></i><span>缩放</span></button>
-            <button id="btnLocalRotate" class="btn" type="button" title="本地旋转：先选卡片，再点锚点并拖动旋转"><i data-tool-icon="waypoints" aria-hidden="true"></i><span>本地旋转</span></button>
-            <button class="btn" type="button" data-point-tool="mirror" title="按当前镜像平面复制选中的卡片或参考线"><i data-tool-icon="flip-horizontal" aria-hidden="true"></i><span>镜像复制</span></button>
+            <button class="btn" type="button" data-point-tool="move" title="移动选中的点或卡片（V）" aria-pressed="false"><SharedIcon name="move" /><span>移动</span></button>
+            <button class="btn" type="button" data-point-tool="rotate" title="旋转选中的卡片" aria-pressed="false"><SharedIcon name="rotate-cw" /><span>旋转</span></button>
+            <button class="btn" type="button" data-point-tool="scale" title="使用三轴手柄缩放选中图形" aria-pressed="false"><SharedIcon name="coo-scale" /><span>缩放</span></button>
+            <button id="btnLocalRotate" class="btn" type="button" title="本地旋转：先选卡片，再点锚点并拖动旋转"><SharedIcon name="coo-local-rotate" /><span>本地旋转</span></button>
+            <button class="btn" type="button" data-point-tool="mirror" title="按当前镜像平面复制选中的卡片或参考线"><SharedIcon name="flip-horizontal" /><span>镜像复制</span></button>
         </div>
         <div class="points-tools-group surface" role="group" aria-label="阵列">
-            <button class="btn" type="button" data-point-tool="repeat" title="将选中图形放入旋转嵌套组，编辑半径和置换个数"><i data-tool-icon="repeat" aria-hidden="true"></i><span>旋转置换</span></button>
-            <button class="btn" type="button" data-point-tool="ring" title="打开环形放置工具"><i data-tool-icon="circle-dot" aria-hidden="true"></i><span>环形放置</span></button>
+            <button class="btn" type="button" data-point-tool="repeat" title="将选中图形放入旋转嵌套组，编辑半径和置换个数"><SharedIcon name="coo-rotation-array" /><span>旋转置换</span></button>
+            <button class="btn" type="button" data-point-tool="ring" title="打开环形放置工具"><SharedIcon name="circle-dot" /><span>环形放置</span></button>
         </div>
         <div class="points-tools-group surface" role="group" aria-label="绘制与拾取">
-            <button class="btn" type="button" data-point-tool="line" title="在当前吸附平面绘制直线" aria-pressed="false"><i data-tool-icon="minus" aria-hidden="true"></i><span>直线</span></button>
-            <button class="btn" type="button" data-point-tool="triangle" title="拾取三个点创建填充三角形" aria-pressed="false"><i data-tool-icon="triangle" aria-hidden="true"></i><span>三角形</span></button>
-            <button class="btn" type="button" data-point-tool="bezier" title="创建贝塞尔曲线" aria-pressed="false"><i data-tool-icon="spline" aria-hidden="true"></i><span>贝塞尔</span></button>
-            <button class="btn" type="button" data-point-tool="measure" title="测量两点距离"><i data-tool-icon="ruler" aria-hidden="true"></i><span>测距</span></button>
+            <button class="btn" type="button" data-point-tool="line" title="在当前吸附平面绘制直线" aria-pressed="false"><SharedIcon name="coo-line-segment" /><span>直线</span></button>
+            <button class="btn" type="button" data-point-tool="triangle" title="拾取三个点创建填充三角形" aria-pressed="false"><SharedIcon name="triangle" /><span>三角形</span></button>
+            <button class="btn" type="button" data-point-tool="bezier" title="创建贝塞尔曲线" aria-pressed="false"><SharedIcon name="spline" /><span>贝塞尔</span></button>
+            <button class="btn" type="button" data-point-tool="measure" title="测量两点距离"><SharedIcon name="ruler" /><span>测距</span></button>
         </div>
         <div class="points-tools-group surface" role="group" aria-label="吸附">
-            <button id="btnSnapTools" class="btn" type="button" title="选择启用的吸附模式" aria-haspopup="dialog" aria-expanded="false" aria-controls="snapToolsPopover"><i data-tool-icon="magnet" aria-hidden="true"></i><span>吸附</span></button>
-            <button id="btnSnapRenderSettings" class="btn" type="button" title="吸附渲染设置"><i data-tool-icon="settings-2" aria-hidden="true"></i><span>吸附渲染</span></button>
+            <button id="btnSnapTools" class="btn" type="button" title="选择启用的吸附模式" aria-haspopup="dialog" aria-expanded="false" aria-controls="snapToolsPopover"><SharedIcon name="magnet" /><span>吸附</span></button>
+            <button id="btnSnapRenderSettings" class="btn" type="button" title="吸附渲染设置"><SharedIcon name="settings-2" /><span>吸附渲染</span></button>
         </div>
     </div>
 
@@ -362,7 +365,7 @@ const display = params.get('pointsBuilderContext') === 'display';
             </section>
         </aside>
 
-        <button id="btnToggleKotlin" class="kotlin-toggle" title="折叠右侧面板">></button>
+        <button id="btnToggleKotlin" class="kotlin-toggle" type="button" title="折叠右侧面板" aria-label="切换右侧面板" :style="{ '--panel-toggle-icon': `url(${panelToggleIcon})` }">></button>
     </main>
 
     <div id="presetSaveMask" class="modal-mask hidden"></div>
@@ -592,5 +595,107 @@ const display = params.get('pointsBuilderContext') === 'display';
 body.composition-no-kotlin #btnRightKotlinTab,
 body.composition-no-kotlin #rightKotlinPage {
     display: none !important;
+}
+</style>
+
+<style scoped>
+.workspace-editor-toolbar {
+    height: auto;
+    min-height: var(--topbar-h);
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    padding-block: 6px;
+    gap: 6px 12px;
+}
+
+.workspace-editor-toolbar > :is(.workspace-editor-identity, .workspace-editor-actions) {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.workspace-editor-identity .brand {
+    min-width: 0;
+}
+
+.brand-sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.workspace-editor-toolbar .btn,
+.workspace-editor-title {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.workspace-editor-title {
+    justify-content: flex-start;
+    min-width: 0;
+}
+
+.workspace-editor-title > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.editor-back {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+.editor-back .shared-icon {
+    transform: rotate(180deg);
+}
+
+.menu-chevron {
+    width: 12px;
+    height: 12px;
+    flex-basis: 12px;
+    transform: rotate(90deg);
+}
+
+.points-tools {
+    min-width: 0;
+    max-width: 100%;
+    scrollbar-width: thin;
+}
+
+/* The layout controller replaces the text, so the icon belongs to the button itself. */
+#btnToggleKotlin {
+    display: grid;
+    place-items: center;
+    font-size: 0;
+}
+
+#btnToggleKotlin::before {
+    content: '';
+    width: 16px;
+    height: 16px;
+    background: currentColor;
+    mask: var(--panel-toggle-icon) center / contain no-repeat;
+}
+
+.layout.kotlin-hidden #btnToggleKotlin::before {
+    transform: rotate(180deg);
+}
+
+@media (max-width: 520px) {
+    .workspace-editor-identity {
+        flex-wrap: wrap;
+    }
+
+    .workspace-editor-toolbar .proj-name {
+        max-width: 100%;
+        min-width: 0;
+    }
+
+    .workspace-editor-toolbar .proj-input {
+        min-width: 0;
+        max-width: 100%;
+    }
 }
 </style>

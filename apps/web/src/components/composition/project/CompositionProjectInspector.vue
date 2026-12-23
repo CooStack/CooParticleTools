@@ -156,7 +156,7 @@ onBeforeUnmount(() => { if (host.value) disconnectCompositionProject(host.value)
           <div v-if="model.compositionType === 'sequenced' && model.compositionAnimates.length" class="section-block"><div class="section-title">旧版生长动画</div><div class="kv-list"><div v-for="(item,index) in model.compositionAnimates" :key="`animate-${index}`" class="kv-row grid-animate"><NumericInput :model-value="item.count" integer min="1" :data-comp-animate-idx="index" data-comp-animate-field="count" @commit="host.updateAnimate(index, 'count', $event)" /><input class="input expr-input" :data-comp-animate-idx="index" data-comp-animate-field="condition" :value="item.condition" placeholder="条件表达式" @input="host.updateAnimate(index, 'condition', value($event))" /><button class="btn small" data-act="remove-comp-animate" :data-idx="index" @click="remove('animate', index)">删除</button></div></div></div>
           <div v-if="model.displayActions.length" class="kv-list">
             <div class="section-title">旧版显示动作</div>
-            <button v-if="migratedDisplay.length" class="btn small" type="button" @click="migrateDisplay">转换为流程块</button>
+            <button v-if="migratedDisplay.length" class="btn small" type="button" @click="migrateDisplay">转换为积木</button>
             <div v-for="(item,index) in model.displayActions" :key="`display-${index}`" class="kv-row display-row">
               <div class="grid2">
                 <CustomSelect class="input" :data-display-idx="index" data-display-field="type" :model-value="item.type" @change="display(index, 'type', $event)">

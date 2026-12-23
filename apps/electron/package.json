@@ -75,6 +75,7 @@
       }
     ],
     "win": {
+      "icon": "../web/public/favicon.ico",
       "target": [
         {
           "target": "nsis",
@@ -87,6 +88,8 @@
       "executableName": "CooParticlesAPI Tools"
     },
     "nsis": {
+      "installerIcon": "../web/public/favicon.ico",
+      "uninstallerIcon": "../web/public/favicon.ico",
       "oneClick": true,
       "perMachine": false,
       "createDesktopShortcut": "always",

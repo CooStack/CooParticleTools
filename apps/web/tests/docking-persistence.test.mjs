@@ -48,12 +48,16 @@ test('iframe editors use the parent desktop bridge and tolerate unrelated origin
 test('all editor layouts survive a fresh origin through desktop preferences', async () => {
   const shell = desktop();
   const first = memory();
-  const editors = ['generator', 'composition', 'composition-compact', 'pointsbuilder', 'composition-pointsbuilder', 'shader', 'animation', 'animation-compact'];
+  const editors = ['generator', 'composition', 'composition-compact', 'pointsbuilder', 'composition-pointsbuilder', 'animation', 'animation-compact'];
+  const archived = dockingStorageKey('shader');
+  shell.entries.set(archived, layout(420));
   for (const [index, editor] of editors.entries()) {
     await persistDockingLayout(dockingStorageKey(editor), layout(300 + index), first, shell);
   }
   const restarted = memory();
   await hydrateDockingWorkspaces(restarted, shell);
+  assert.equal(restarted.getItem(archived), null);
+  assert.deepEqual(shell.entries.get(archived), layout(420));
   for (const [index, editor] of editors.entries()) {
     assert.deepEqual(JSON.parse(restarted.getItem(dockingStorageKey(editor))), layout(300 + index));
   }

@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { THEME_OPTIONS } from '../../modules/theme/options.js';
+import SharedIcon from '../../components/SharedIcon.vue';
 </script>
 
 <template>
 <div class="app">
     <header class="topbar">
         <div class="brand">
-            <a class="btn smallBtn" href="../index.html" target="_top">项目</a>
-            <div class="dot"></div>
+            <a class="btn smallBtn" href="../index.html" target="_top"><SharedIcon name="coo-back" /> 项目</a>
+            <SharedIcon name="coo-generator" class="project-icon" />
             <div>
                 <div class="title">粒子发射器可视化</div>
                 <div class="sub">
@@ -22,16 +23,16 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
                 <button class="btn" id="btnPageCode" type="button">代码</button>
             </div>
             <div class="sep"></div>
-            <button class="btn" id="btnPlay">▶ 预览</button>
-            <button class="btn" id="btnPause">⏸ 暂停</button>
-            <button class="btn" id="btnClear">🧹 清空粒子</button>
-            <button class="btn" id="btnSettings">设置</button>
-            <button class="btn" id="btnUndo" title="撤回 (Ctrl+Z / ⌘Z)">↶ 撤回</button>
-            <button class="btn" id="btnRedo" title="重做 (Ctrl+Y / ⌘⇧Z)">↷ 重做</button>
+            <button class="btn" id="btnPlay"><SharedIcon name="play" /> 预览</button>
+            <button class="btn" id="btnPause"><SharedIcon name="pause" /> 暂停</button>
+            <button class="btn" id="btnClear"><SharedIcon name="coo-clear" /> 清空粒子</button>
+            <button class="btn" id="btnSettings"><SharedIcon name="settings-2" /> 设置</button>
+            <button class="btn" id="btnUndo" title="撤回 (Ctrl+Z / ⌘Z)"><SharedIcon name="coo-undo" /> 撤回</button>
+            <button class="btn" id="btnRedo" title="重做 (Ctrl+Y / ⌘⇧Z)"><SharedIcon name="coo-redo" /> 重做</button>
             <div class="sep"></div>
-            <button class="btn" id="btnImportJson" title="从 JSON 导入">📥 从JSON导入</button>
-            <button class="btn" id="btnExportJson" title="导出为 JSON">📤 导出为 JSON</button>
-            <button class="btn danger" id="btnResetAll" title="重置为默认">⟲ 重置</button>
+            <button class="btn" id="btnImportJson" title="从 JSON 导入"><SharedIcon name="upload" /> 从JSON导入</button>
+            <button class="btn" id="btnExportJson" title="导出为 JSON"><SharedIcon name="download" /> 导出为 JSON</button>
+            <button class="btn danger" id="btnResetAll" title="重置为默认"><SharedIcon name="rotate-ccw" /> 重置</button>
         </div>
     </header>
 
@@ -40,7 +41,7 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
         <section class="panel left">
             <div class="panel-title">粒子发射器</div>
             <div id="emitterTools" class="panel-tools emitter-tools">
-                <button class="btn small" id="btnAddEmitter">➕ 添加发射器</button>
+                <button class="btn small" id="btnAddEmitter"><SharedIcon name="plus" /> 添加发射器</button>
             </div>
 
             <div class="emitter-preview-rate">
@@ -75,7 +76,7 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
             <div id="cfgPageQueues" class="cfg-page">
                 <div class="panel-subtitle">命令队列</div>
                 <div class="panel-tools emitter-tools">
-                    <button class="btn small" id="btnAddCmdQueue">➕ 添加队列</button>
+                    <button class="btn small" id="btnAddCmdQueue"><SharedIcon name="plus" /> 添加队列</button>
                 </div>
                 <div id="cmdQueueList" class="cmdQueueList"></div>
                 <div class="hint">选择队列后，右侧编辑命令；队列名称和 sign 在卡片内维护。</div>
@@ -107,7 +108,7 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
                 <div class="panel-subtitle">全局发射器变量</div>
                 <div id="globalVarList" class="kv-list"></div>
                 <div class="add-row">
-                    <button class="btn small" id="btnAddGlobalVar">➕ 添加变量</button>
+                    <button class="btn small" id="btnAddGlobalVar"><SharedIcon name="plus" /> 添加变量</button>
                 </div>
 
                 <div class="panel-subtitle">doTick 表达式</div>
@@ -143,7 +144,7 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
                         </div>
                         <div class="field" id="deathConditionTools">
                             <label>条件卡片</label>
-                            <button class="btn small" id="btnAddDeathCondRule" type="button">➕ 添加条件</button>
+                            <button class="btn small" id="btnAddDeathCondRule" type="button"><SharedIcon name="plus" /> 添加条件</button>
                         </div>
                     </div>
                     <div id="deathConditionList" class="kv-list expr-rule-list"></div>
@@ -212,7 +213,7 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
                     <div class="panel-subtitle" id="deathVarActionTitle">死亡时变量修改语句</div>
                     <div id="deathVarActionList" class="kv-list"></div>
                     <div class="add-row" id="deathVarActionAddRow">
-                        <button class="btn small" id="btnAddDeathVarAction">➕ 添加修改卡片</button>
+                        <button class="btn small" id="btnAddDeathVarAction"><SharedIcon name="plus" /> 添加修改卡片</button>
                     </div>
                 </div>
             </div>
@@ -239,9 +240,9 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
                     <div class="chip" id="fpsChip">FPS: --</div>
                 </div>
                 <div class="fsBtn">
-                    <button class="btn" id="btnFull">⛶ 全屏</button>
+                    <button class="btn" id="btnFull"><SharedIcon name="maximize" /> 全屏</button>
                     <button class="btn" id="btnExitFull" style="display: none">
-                        ✕ 退出
+                        <SharedIcon name="coo-collapse" /> 退出
                     </button>
                 </div>
             </div>
@@ -263,7 +264,7 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
 
             <div id="commandEditorPage" class="cmd-page">
                 <div id="commandTools" class="panel-tools command-tools"><span class="chip" id="activeQueueBadge">队列 #1</span><button class="btn small" id="btnExpandCommands">展开全部</button><button class="btn small" id="btnCollapseCommands">折叠全部</button></div>
-                <div class="add-row"><select id="addCommandType"><option value="ParticleNoiseCommand">Noise 噪声扰动</option><option value="ParticleDragCommand">Drag 空气阻力</option><option value="ParticleFlowFieldCommand">FlowField 流场</option><option value="ParticleAttractionCommand">Attraction 吸引/排斥</option><option value="ParticleOrbitCommand">Orbit 轨道</option><option value="ParticleVortexCommand">Vortex 旋涡（吸入 center）</option><option value="ParticleRotationForceCommand">RotationForce 切向旋转力</option><option value="ParticleDistortionCommand">Distortion 扭曲环</option><option value="ParticleGravityCommand">Gravity 重力(物理)</option><option value="ParticleLifetimeMotionCommand">LifetimeMotion 生命周期运动</option><option value="ParticleInheritVelocityCommand">InheritVelocity 继承速度</option></select><button class="btn" id="btnAddCmd">➕ 添加</button></div>
+                <div class="add-row"><select id="addCommandType"><option value="ParticleNoiseCommand">Noise 噪声扰动</option><option value="ParticleDragCommand">Drag 空气阻力</option><option value="ParticleFlowFieldCommand">FlowField 流场</option><option value="ParticleAttractionCommand">Attraction 吸引/排斥</option><option value="ParticleOrbitCommand">Orbit 轨道</option><option value="ParticleVortexCommand">Vortex 旋涡（吸入 center）</option><option value="ParticleRotationForceCommand">RotationForce 切向旋转力</option><option value="ParticleDistortionCommand">Distortion 扭曲环</option><option value="ParticleGravityCommand">Gravity 重力(物理)</option><option value="ParticleLifetimeMotionCommand">LifetimeMotion 生命周期运动</option><option value="ParticleInheritVelocityCommand">InheritVelocity 继承速度</option></select><button class="btn" id="btnAddCmd"><SharedIcon name="plus" /> 添加</button></div>
                 <div id="cmdList" class="cmdList"></div>
                 <div class="hint">拖动卡片左侧“≡”排序；关闭“启用”则生成代码时跳过该命令。<br/>Gravity 历史 bug：生成模板必须回写 <code>data.velocity = data.velocity.add(...)</code>。</div>
             </div>
@@ -277,8 +278,8 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
             </div>
             <div class="kotlin-toolbar">
                 <div class="kotlin-actions">
-                    <button class="btn primary" id="btnGenKotlin">🧾 生成 Kotlin</button>
-                    <button class="btn" id="btnCopyKotlin">📋 复制代码</button>
+                    <button class="btn primary" id="btnGenKotlin"><SharedIcon name="file-code" /> 生成 Kotlin</button>
+                    <button class="btn" id="btnCopyKotlin"><SharedIcon name="copy" /> 复制代码</button>
                 </div>
                 <div class="kotlin-note">代码页固定输出整合后的完整 Emitter 类。</div>
             </div>
@@ -293,7 +294,7 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
     <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true">
         <div class="modal-head">
             <div class="modal-title">设置</div>
-            <button id="btnCloseSettings" class="btn icon">✕</button>
+            <button id="btnCloseSettings" class="btn icon" title="关闭" aria-label="关闭"><SharedIcon name="x" /></button>
         </div>
         <div class="modal-body">
             <div class="settings-layout">
@@ -395,7 +396,7 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
         <div class="modal-head">
             <div class="modal-title">快捷键设置</div>
             <input id="hkSearch" class="input" placeholder="搜索快捷键：播放 / 导出 / 全屏 ..."/>
-            <button id="btnCloseHotkeys" class="btn icon">✕</button>
+            <button id="btnCloseHotkeys" class="btn icon" title="关闭" aria-label="关闭"><SharedIcon name="x" /></button>
         </div>
         <div class="modal-body">
             <div id="hkHint" style="margin:0 0 10px; opacity:.8; font-size:12px;">点击“设置”后按下你想要的按键（Esc
@@ -422,7 +423,7 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
         <div class="modal-head">
             <div class="modal-title" id="modalTitle">确认</div>
-            <button class="modal-close" id="modalClose" title="关闭">✕</button>
+            <button class="modal-close" id="modalClose" title="关闭" aria-label="关闭"><SharedIcon name="x" /></button>
         </div>
         <div class="modal-body" id="modalBody"></div>
         <div class="modal-actions">

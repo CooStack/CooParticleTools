@@ -9,7 +9,6 @@ export const EDITOR_DOCUMENT_COMPONENTS = {
   'composition_pointsbuilder.html': 'pointsbuilder/PointsBuilderEditor.vue',
   'composition_builder.html': 'composition/CompositionEditor.vue',
   'generator.html': 'generator/EmitterEditor.vue',
-  'shader_builder.html': 'shaderbuilder/ShaderEditor.vue',
   'bezier.html': 'bezier/BezierEditor.vue',
   'assets/composition_builder/bezier_tool.html': 'composition/CompositionBezierEditor.vue',
   'assets/code_tip/index.html': 'code-tip/CodeTipPage.vue'

@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { THEME_OPTIONS } from '../../modules/theme/options.js';
+import SharedIcon from '../../components/SharedIcon.vue';
 </script>
 
 <template>
 <div id="app">
     <header class="topbar">
         <div class="topbar-left">
-            <a class="btn top-home-btn" href="./index.html">项目</a>
+            <a class="btn top-home-btn editor-back" href="./index.html"><SharedIcon name="chevron-right" /><span>项目</span></a>
             <div class="brand">
-                <div class="brand-title">RendererAPI 着色器构建器</div>
+                <div class="brand-title"><SharedIcon class="project-icon" name="coo-shader-builder" /><span>RendererAPI 着色器构建器</span></div>
                 <div class="brand-sub">模型着色器 + 后处理管线 + Kotlin 代码生成</div>
             </div>
         </div>
@@ -17,10 +18,10 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
                 <button id="btnPageModel" class="btn page-btn active">模型着色器</button>
                 <button id="btnPagePost" class="btn page-btn">后处理设置</button>
             </div>
-            <button id="btnExportAll" class="btn">一键导出</button>
-            <button id="btnSettings" class="btn">设置</button>
-            <button id="btnFullscreen" class="btn">预览全屏</button>
-            <button id="btnResetCamera" class="btn">重置镜头</button>
+            <button id="btnExportAll" class="btn"><SharedIcon name="download" /><span>一键导出</span></button>
+            <button id="btnSettings" class="btn"><SharedIcon name="settings-2" /><span>设置</span></button>
+            <button id="btnFullscreen" class="btn"><SharedIcon name="maximize" /><span>预览全屏</span></button>
+            <button id="btnResetCamera" class="btn"><SharedIcon name="coo-reset-camera" /><span>重置镜头</span></button>
             <span class="sep"></span>
             <button id="btnExportProject" class="btn">导出项目</button>
             <button id="btnImportProject" class="btn">导入项目</button>
@@ -70,7 +71,7 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
                             <option value="disc">圆盘</option>
                             <option value="ring">圆环</option>
                         </select>
-                        <button id="btnAddModelShape" class="btn small">添加形体</button>
+                        <button id="btnAddModelShape" class="btn small"><SharedIcon name="plus" /><span>添加形体</span></button>
                         <button id="btnClearModelShapes" class="btn small danger">清空</button>
                     </div>
                 </div>
@@ -101,8 +102,8 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
             <section id="postGraphCard" class="card post-graph-card">
                 <div class="card-title">后处理图</div>
                 <div class="field field-inline">
-                    <button id="btnAddPass" class="btn primary">添加后处理卡片</button>
-                    <button id="btnAutoLayout" class="btn">自动布局</button>
+                    <button id="btnAddPass" class="btn primary"><SharedIcon name="plus" /><span>添加后处理卡片</span></button>
+                    <button id="btnAutoLayout" class="btn"><SharedIcon name="panels-top-left" /><span>自动布局</span></button>
                     <button id="btnClearLinks" class="btn">清空连线</button>
                 </div>
                 <div id="graphCanvasWrap" class="graph-wrap">
@@ -169,7 +170,7 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
                 </div>
                 <div id="modelParamList" class="param-list"></div>
                 <div class="field field-inline actions-row">
-                    <button id="btnApplyModelShader" class="btn primary">应用模型着色器</button>
+                    <button id="btnApplyModelShader" class="btn primary"><SharedIcon name="coo-check" /><span>应用模型着色器</span></button>
                     <button id="btnExportModelVertex" class="btn">导出顶点</button>
                     <button id="btnExportModelFragment" class="btn">导出片元</button>
                 </div>
@@ -247,8 +248,8 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
 
                     <div id="nodeShaderSection">
                         <div id="nodeShaderActions" class="field field-inline actions-row">
-                            <button id="btnBackToPost" class="btn hidden">返回后处理图</button>
-                            <button id="btnApplyNodeShader" class="btn primary">应用卡片</button>
+                            <button id="btnBackToPost" class="btn editor-back hidden"><SharedIcon name="chevron-right" /><span>返回后处理图</span></button>
+                            <button id="btnApplyNodeShader" class="btn primary"><SharedIcon name="coo-check" /><span>应用卡片</span></button>
                             <button id="btnExportNodeFragment" class="btn">导出片元</button>
                         </div>
                         <div class="form-grid">
@@ -285,7 +286,7 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
                                     data-target="all" aria-pressed="true">全部
                             </button>
                         </div>
-                        <button id="btnGenerate" class="btn small">生成 Kotlin</button>
+                        <button id="btnGenerate" class="btn small"><SharedIcon name="file-code" /><span>生成 Kotlin</span></button>
                         <button id="btnToggleKotlin" class="btn small">隐藏</button>
                     </div>
                 </div>
@@ -316,7 +317,7 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
         <div class="modal-head">
             <div class="modal-title">选择后处理卡片类型</div>
             <input id="nodeTypeSearch" class="input" placeholder="搜索类型：simple / pingpong / texture"/>
-            <button id="btnCloseNodeTypePicker" class="btn icon">✕</button>
+            <button id="btnCloseNodeTypePicker" class="btn icon" type="button" aria-label="关闭后处理类型选择" title="关闭后处理类型选择"><SharedIcon name="x" /></button>
         </div>
         <div class="modal-body">
             <div id="nodeTypePicker" class="picker node-type-picker"></div>
@@ -330,7 +331,7 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
     <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true">
         <div class="modal-head">
             <div class="modal-title">设置</div>
-            <button id="btnCloseSettings" class="btn icon">✕</button>
+            <button id="btnCloseSettings" class="btn icon" type="button" aria-label="关闭设置" title="关闭设置"><SharedIcon name="x" /></button>
         </div>
         <div class="modal-body">
             <div class="settings-grid">
@@ -391,7 +392,7 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
                 </label>
             </div>
             <div class="settings-actions">
-                <button id="btnOpenHotkeys" class="btn">快捷键设置</button>
+                <button id="btnOpenHotkeys" class="btn"><SharedIcon name="coo-keyboard" /><span>快捷键设置</span></button>
                 <button id="btnExportSettings" class="btn">导出设置</button>
                 <button id="btnImportSettings" class="btn">导入设置</button>
                 <input id="fileSettings" type="file" accept="application/json" hidden/>
@@ -404,7 +405,7 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
         <div class="modal-head">
             <div class="modal-title">快捷键设置</div>
             <input id="hotkeySearch" class="input" placeholder="搜索动作名"/>
-            <button id="btnCloseHotkeys" class="btn icon">✕</button>
+            <button id="btnCloseHotkeys" class="btn icon" type="button" aria-label="关闭快捷键设置" title="关闭快捷键设置"><SharedIcon name="x" /></button>
         </div>
         <div class="modal-body">
             <div id="hotkeyHint" class="hint">点击“设置”后按键，Esc 取消，Backspace/Delete 清空。</div>
@@ -417,3 +418,68 @@ import { THEME_OPTIONS } from '../../modules/theme/options.js';
     </div>
 </div>
 </template>
+
+<style scoped>
+.topbar {
+    height: auto;
+    min-height: var(--topbar-h);
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    padding-block: 6px;
+    gap: 6px 12px;
+}
+
+.topbar-left,
+.topbar-right {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.btn,
+.brand-title {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+
+.brand-title {
+    justify-content: flex-start;
+    min-width: 0;
+}
+
+.brand-title > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.editor-back {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+
+.editor-back .shared-icon {
+    transform: rotate(180deg);
+}
+
+@media (max-width: 560px) {
+    .topbar-left,
+    .topbar-right {
+        width: 100%;
+        flex-wrap: wrap;
+        justify-content: flex-start;
+    }
+
+    .brand,
+    .proj-name,
+    .proj-input {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .brand-sub {
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+}
+</style>

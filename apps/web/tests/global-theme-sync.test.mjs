@@ -7,8 +7,8 @@ import { THEME_IDS } from '../src/modules/theme/options.js';
 const read = (relative) => readFile(new URL(relative, import.meta.url), 'utf8');
 
 /*
- * The emitter, points, composition and shader tools each kept their own theme in
- * their own localStorage key (pb_theme_v2 / pe_theme_v2 / sb_theme_v1 / CPB_...),
+ * The emitter, points and composition tools each kept their own theme in
+ * their own localStorage key (pb_theme_v2 / pe_theme_v2 / CPB_...),
  * so every tool remembered a different theme. They now share one key, and because
  * the shell and the builder iframes are same-origin, a write raises a `storage`
  * event in the others -- that is the live sync.
@@ -37,8 +37,7 @@ test('retired and short theme ids normalize instead of blanking the picker', () 
 test('no builder keeps a private theme key any more', async () => {
   const files = {
     '../src/modules/pointsbuilder/editor/main.ts': 'pb_theme_v2',
-    '../src/modules/generator/editor/settings.ts': 'pe_theme_v2',
-    '../src/modules/shaderbuilder/editor/constants.ts': 'sb_theme_v1'
+    '../src/modules/generator/editor/settings.ts': 'pe_theme_v2'
   };
   for (const [file, retired] of Object.entries(files)) {
     const source = await read(file);
@@ -54,7 +53,6 @@ test('every builder subscribes to remote theme changes', async () => {
   for (const file of [
     '../src/modules/pointsbuilder/editor/main.ts',
     '../src/modules/generator/editor/settings.ts',
-    '../src/modules/shaderbuilder/editor/settings.ts',
     '../src/modules/composition/editor/main.ts'
   ]) {
     const source = await read(file);
@@ -87,15 +85,16 @@ test('the flat backdrop does not !important over the glass field', async () => {
   /*
    * workbench-theme.css paints body's backdrop with `!important`, and every
    * legacy builder loads it. Unscoped, it overrode the glass colour field on all
-   * four builders while the Vue shell (which does not load the file) looked
+   * builders while the Vue shell (which does not load the file) looked
    * correct -- which is exactly why the builders read as flat panel stacks.
    */
   const css = await read('../public/editors/assets/shared/css/workbench-theme.css');
   const backdropRules = [...css.matchAll(/body:not\(:is\(([^)]*)\)\)(?:::before)? \{/g)];
   assert.equal(backdropRules.length, 2, 'both the backdrop and its grain are scoped');
   for (const [, excluded] of backdropRules) {
+    const prefixes = [...excluded.matchAll(/\[data-theme\^="([^"]+-)"\]/g)];
     for (const id of ALL_THEMES) {
-      assert.ok(excluded.includes(`[data-theme^="${id.replace(/(light|dark)$/, '')}"]`), id);
+      assert.ok(prefixes.some(([, prefix]) => id.startsWith(prefix)), id);
     }
   }
 
@@ -103,17 +102,6 @@ test('the flat backdrop does not !important over the glass field', async () => {
   const bare = css.match(/\nbody \{([\s\S]*?)\n\}/);
   assert.ok(bare, 'expected a bare body rule to still exist for typography');
   assert.doesNotMatch(bare[1], /background/, 'the bare body rule must not paint');
-});
-
-test('the shader builder prefers the shared store over its settings blob', async () => {
-  /*
-   * Shader kept a second copy of the theme inside sb_settings_v1 and that copy
-   * won on load (`theme: saved?.theme || themeSaved`), so this tool ignored the
-   * global choice entirely.
-   */
-  const source = await read('../src/modules/shaderbuilder/editor/settings.ts');
-  assert.match(source, /const theme = themeSaved \|\| saved\?\.theme \|\| DEFAULT_SETTINGS\.theme;/);
-  assert.doesNotMatch(source, /theme: saved\?\.theme \|\| themeSaved/);
 });
 
 test('the emitter page themes from the shared store, not the project file', async () => {

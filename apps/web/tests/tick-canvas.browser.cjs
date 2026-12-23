@@ -7,47 +7,14 @@ const runtimeRequire = createRequire(join(process.env.COO_BROWSER_MODULES
 const { chromium } = runtimeRequire('playwright');
 const base = process.env.COO_TEST_URL || 'http://127.0.0.1:5175';
 
-async function choose(page, field, name) {
-  await field.locator('.cp-select-trigger').click();
-  await page.getByRole('option', { name, exact: true }).click();
-}
+const button = (scope, name) => scope.getByRole('button', { name, exact: true });
+const piece = (scope, kind) => scope.locator(`[data-tick-kind="${kind}"]`);
+const gap = (scope, id, port, index) => scope.locator(`.tick-snap[data-owner="${id}"][data-port="${port}"][data-index="${index}"]`);
+const palette = (scope, name) => button(scope.locator('.block-catalog'), name);
 
-async function drawWire(page, source, target, outwardOffset = 0) {
-  await Promise.all([waitForStableNode(source), waitForStableNode(target)]);
-  const from = await source.boundingBox();
-  const to = await target.boundingBox();
-  assert.ok(from && to);
-  const fromY = from.y + from.height / 2 + outwardOffset;
-  const toY = to.y + to.height / 2 - outwardOffset;
-  for (const [locator, bounds, y] of [[source, from, fromY], [target, to, toY]]) {
-    const hit = await locator.evaluate((element, { x, y }) => {
-      const top = document.elementFromPoint(x, y);
-      return top === element ? null : top?.outerHTML.slice(0, 200);
-    }, { x: bounds.x + bounds.width / 2, y });
-    assert.equal(hit, null, `Handle ${await locator.getAttribute('data-handleid')} is not clickable at ${JSON.stringify(bounds)}`);
-  }
-  await page.mouse.move(from.x + from.width / 2, fromY);
-  await page.mouse.down();
-  await page.mouse.move(to.x + to.width / 2, toY, { steps: 12 });
-  await page.mouse.up();
-}
-
-async function waitForStableNode(locator) {
-  await locator.waitFor();
-  const stable = await locator.evaluate(async element => {
-    let last = '';
-    let steady = 0;
-    for (let frame = 0; frame < 45; frame++) {
-      await new Promise(requestAnimationFrame);
-      const { x, y, width, height } = element.getBoundingClientRect();
-      const current = `${x},${y},${width},${height}`;
-      steady = current === last ? steady + 1 : 0;
-      if (steady >= 4) return true;
-      last = current;
-    }
-    return false;
-  });
-  assert.equal(stable, true, 'node geometry did not settle');
+async function addBlock(editor, name, destination) {
+  await palette(editor, name).click();
+  await destination.click();
 }
 
 (async () => {
@@ -62,45 +29,38 @@ async function waitForStableNode(locator) {
     await page.locator('.dv-tab').getByText('根组合行为', { exact: true }).click();
     assert.equal(await page.locator('#projectSection .tick-actions').count(), 0);
     const card = page.locator('#compositionBehaviorSection .tick-actions');
-    const open = card.getByRole('button', { name: '展开流程图', exact: true });
+    const open = button(card, '展开积木');
     assert.match(await open.locator('.shared-icon').getAttribute('style'), /maximize/);
-    assert.match(await card.getByRole('button', { name: '适应流程图', exact: true }).locator('.shared-icon').getAttribute('style'), /circle-dot/);
+    await card.locator('.block-scene').waitFor();
+    assert.equal(await button(card, '流程图').count(), 0);
     await open.click();
     const dialog = page.getByRole('dialog', { name: '根组合显示行为' });
     await dialog.waitFor();
     const size = await dialog.boundingBox();
     assert.ok(size.x > 0 && size.y > 0 && size.width >= 1300 && size.height < 980);
-    assert.ok((await dialog.locator('.tick-flow').boundingBox()).height >= 700);
+    const scene = dialog.locator('.block-scene');
+    assert.ok((await scene.boundingBox()).height >= 700);
     assert.equal(await page.evaluate(() => document.fullscreenElement), null);
-    assert.equal(await dialog.locator('[data-tick-kind="end"]').count(), 1);
-    assert.equal(await dialog.locator('.tick-edge-exec').count(), 1);
-
-    await page.evaluate(() => {
-      globalThis.__compositionBuilderApp.updateTickActions([
-        { id: 'entry', kind: 'entry', x: 390, y: 65 },
-        { id: 'end', kind: 'end', x: 480, y: 180 }
-      ]);
-    });
-    await dialog.getByRole('button', { name: '适应流程图', exact: true }).click();
-    const entry = dialog.locator('[data-tick-kind="entry"]');
-    await waitForStableNode(entry);
-    await drawWire(page, entry.locator('[data-handleid="next"]'),
-      dialog.locator('[data-tick-kind="end"] [data-handleid="exec"]'), 12);
-    await dialog.locator('.tick-edge-exec').waitFor({ state: 'attached' });
-
-    const toolbar = dialog.locator('.tick-toolbar');
-    const add = toolbar.getByRole('button', { name: '添加节点', exact: true });
-    await choose(page, toolbar, '临时变量');
-    await add.click();
-    await choose(page, toolbar, '设置变量');
-    await add.click();
-    const assignment = dialog.locator('[data-tick-kind="set"]');
+    const entry = piece(scene, 'entry');
+    const exit = piece(scene, 'end');
+    await entry.waitFor();
+    assert.equal(await exit.count(), 1);
+    const entryGap = index => gap(scene, 'entry', 'next', index);
+    assert.equal(await entryGap(0).isVisible(), true);
+    assert.equal(await entryGap(1).count(), 0, 'no action can be added after the exit');
+    await exit.locator('.piece-label').press('Delete');
+    await exit.waitFor({ state: 'detached' });
+    await addBlock(dialog, '结束 Tick', entryGap(0));
+    const actions = () => page.evaluate(() => globalThis.__compositionBuilderApp.state.tickActions);
+    assert.equal((await actions())[0].next, await exit.getAttribute('data-tick-id'));
+    await addBlock(dialog, '临时变量', entryGap(0));
+    await addBlock(dialog, '设置变量', entryGap(1));
+    const assignment = piece(scene, 'set');
     assert.equal(await assignment.locator('select[aria-label="赋值目标"]').inputValue(), 'temp');
     await assignment.getByRole('spinbutton', { name: '值' }).fill('2');
     await assignment.getByRole('spinbutton', { name: '值' }).press('Enter');
-    await choose(page, toolbar, '条件判断');
-    await add.click();
-    const branch = dialog.locator('[data-tick-kind="branch"]');
+    await addBlock(dialog, '条件判断', entryGap(2));
+    const branch = piece(scene, 'branch');
     const condition = branch.getByRole('combobox', { name: '条件', exact: true });
     await condition.fill('te');
     const completion = page.getByRole('listbox', { name: '表达式补全' });
@@ -122,16 +82,17 @@ async function waitForStableNode(locator) {
     assert.equal(await branch.count(), 1);
     await condition.fill('(temp + 2.0 >= 2.0) && tick == 0');
     await condition.press('Enter');
-    await choose(page, toolbar, '结束 Tick');
-    await add.click();
-    const exit = dialog.locator('[data-tick-kind="end"]');
+    const branchId = await branch.getAttribute('data-tick-id');
+    await addBlock(dialog, '结束 Tick', gap(scene, branchId, 'next', 0));
     assert.equal(await exit.count(), 2);
-    assert.equal(await exit.locator('.vue-flow__handle.source').count(), 0);
-    assert.equal(await dialog.locator('.tick-edge-exec.animated').count(), 5);
-    await page.waitForFunction(() => document.querySelector('.tick-edge-exec.animated .vue-flow__edge-path')
-      && getComputedStyle(document.querySelector('.tick-edge-exec.animated .vue-flow__edge-path')).animationName !== 'none');
+    assert.equal(await gap(scene, branchId, 'next', 1).count(), 0);
+    assert.equal(await gap(scene, branchId, 'otherwise', 1).count(), 0);
+    const program = await actions();
+    const split = program.find(action => action.kind === 'branch');
+    assert.deepEqual([split.next, split.otherwise].sort(), program.filter(action => action.kind === 'end').map(action => action.id).sort());
+    assert.equal(program.filter(action => action.next).length, 4);
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    assert.equal(await dialog.locator('.tick-edge-exec .vue-flow__edge-path').first().evaluate(el => getComputedStyle(el).animationName), 'none');
+    assert.equal(await branch.evaluate(el => getComputedStyle(el).animationName), 'none');
 
     await page.evaluate(() => {
       const app = globalThis.__compositionBuilderApp;
@@ -141,56 +102,47 @@ async function waitForStableNode(locator) {
         { id: 'value', kind: 'value', x: 20, y: 115, valueType: 'Double', expressions: { value: 'if (tick >= 2) 5.0 else 1.0' } }
       ]);
     });
-    await dialog.getByRole('button', { name: '适应流程图', exact: true }).click();
-    const value = dialog.locator('[data-tick-kind="value"]');
-    const rotate = dialog.locator('[data-tick-kind="composeRotate"]');
-    await waitForStableNode(rotate);
-    await drawWire(page, value.locator('[data-handleid="value"]'), rotate.locator('[data-handleid="input-angle"]'));
-    const wire = dialog.locator('.tick-edge-value');
-    await wire.waitFor({ state: 'attached' });
-    assert.equal(await wire.evaluate(node => node.classList.contains('animated')), false);
-    await value.getByRole('button', { name: /参数值/ }).click();
-    await page.keyboard.press('Delete');
+    const loose = dialog.locator('.block-loose .block-sample');
+    const rotate = piece(scene, 'composeRotate');
+    const value = piece(rotate, 'value');
+    await loose.click();
+    await button(rotate, '放入弧度 (rad)').click();
+    assert.equal(await value.getByRole('combobox', { name: '值', exact: true }).inputValue(), 'if (tick >= 2) 5.0 else 1.0');
+    assert.equal((await actions()).find(node => node.id === 'rotate').inputs.angle, 'value');
+    await value.locator('.piece-label').press('Delete');
     assert.equal(await value.count(), 0);
-    assert.equal(await wire.count(), 0);
+    assert.equal((await actions()).find(node => node.id === 'rotate').inputs?.angle, undefined);
     await rotate.getByRole('spinbutton', { name: '弧度 (rad)' }).waitFor();
     await rotate.getByRole('button', { name: 'Tick 范围' }).click();
     assert.equal(await rotate.getByRole('spinbutton', { name: '开始 Tick' }).inputValue(), '');
     assert.equal(await rotate.getByRole('spinbutton', { name: '结束 Tick' }).inputValue(), '');
     await rotate.getByRole('spinbutton', { name: '开始 Tick' }).fill('3');
     await rotate.getByRole('spinbutton', { name: '开始 Tick' }).press('Enter');
-    assert.equal(await page.evaluate(() => globalThis.__compositionBuilderApp.state.tickActions.find(n => n.kind === 'composeRotate').from), 3);
+    assert.equal((await actions()).find(node => node.kind === 'composeRotate').from, 3);
     await dialog.screenshot({ path: join(tmpdir(), 'coo-tick-canvas-dialog.png') });
 
-    const menuCanvas = dialog.locator('.tick-flow');
-    await menuCanvas.click({ button: 'right', position: { x: 100, y: 120 } });
-    const menu = page.getByRole('dialog', { name: '添加流程块' });
-    const category = menu.getByRole('button', { name: '向量', exact: true });
-    await category.hover();
-    const vectors = menu.getByRole('group', { name: '向量', exact: true });
-    await vectors.waitFor();
-    assert.equal(await menu.getByRole('button', { name: '项目动作', exact: true }).isVisible(), true);
-    assert.equal(await menu.locator('.tick-menu-panel').first().evaluate(el => el.scrollHeight <= el.clientHeight + 1), true);
-    assert.equal(await vectors.evaluate(el => el.scrollHeight <= el.clientHeight + 1), true);
-    assert.ok((await vectors.boundingBox()).x > (await category.boundingBox()).x);
-    await vectors.getByRole('button', { name: '归一化', exact: true }).click();
-    await dialog.locator('[data-tick-kind="vectorNormalize"]').waitFor();
-    const menuCanvasBounds = await menuCanvas.boundingBox();
-    await menuCanvas.click({ button: 'right', position: { x: menuCanvasBounds.width - 25, y: menuCanvasBounds.height - 25 } });
-    const mathCategory = menu.getByRole('button', { name: '数学函数', exact: true });
-    await mathCategory.focus();
-    await mathCategory.press('ArrowRight');
-    const mathMenu = menu.getByRole('group', { name: '数学函数', exact: true });
-    const submenuBounds = await mathMenu.boundingBox();
-    assert.ok(submenuBounds.x + submenuBounds.width <= (await mathCategory.boundingBox()).x);
-    assert.ok(submenuBounds.y >= 0 && submenuBounds.y + submenuBounds.height <= page.viewportSize().height);
+    const search = dialog.getByRole('searchbox', { name: '搜索积木' });
+    await search.fill('项目动作');
+    await palette(dialog, '绕组合轴旋转').waitFor();
+    assert.equal(await palette(dialog, '归一化').count(), 0);
+    await search.fill('数学函数');
+    const sine = palette(dialog, '正弦 (sin)');
+    await sine.press('Enter');
+    await button(rotate, '放入弧度 (rad)').waitFor();
     await page.keyboard.press('Escape');
-    assert.equal(await mathMenu.count(), 0);
-    assert.equal(await menu.getByRole('searchbox').isVisible(), true);
+    assert.equal(await button(rotate, '放入弧度 (rad)').count(), 0);
     assert.equal(await dialog.isVisible(), true);
-    await mathCategory.press('ArrowRight');
-    await mathMenu.getByRole('button', { name: '正弦 (sin)', exact: true }).click();
-    await dialog.locator('[data-tick-kind="mathSin"]').waitFor();
+    await sine.press('Enter');
+    await button(rotate, '放入弧度 (rad)').press('Enter');
+    const sin = piece(rotate, 'mathSin');
+    await search.fill('向量');
+    await addBlock(dialog, '向量长度', button(sin, '放入%1'));
+    const length = piece(sin, 'vectorLength');
+    await button(dialog, '适应画布').click();
+    await addBlock(dialog, '归一化', button(length, '放入%1'));
+    await piece(length, 'vectorNormalize').waitFor();
+    assert.doesNotMatch(await dialog.locator('.tick-workspace').innerText(), /doTick #/);
+    await search.fill('');
 
     await page.evaluate(() => {
       globalThis.__compositionBuilderApp.updateTickActions([
@@ -201,15 +153,25 @@ async function waitForStableNode(locator) {
         { id: 'sum', kind: 'expression', x: 340, y: 190, expressions: { value: '%1.length() + %2' } }
       ]);
     });
-    await dialog.getByRole('button', { name: '适应流程图', exact: true }).click();
-    const expression = dialog.locator('[data-tick-kind="expression"]');
+    await loose.filter({ hasText: '表达式' }).click();
+    await button(rotate, '放入弧度 (rad)').click();
+    await button(dialog, '适应画布').click();
+    const expression = piece(rotate, 'expression');
     const template = expression.getByRole('combobox', { name: '表达式模板' });
     assert.equal(await expression.locator('select[aria-label="数据类型"]').count(), 0);
-    await waitForStableNode(expression);
-    await drawWire(page, value.nth(0).locator('[data-handleid="value"]'), expression.locator('[data-handleid="input-slot-1"]'));
-    await drawWire(page, value.nth(1).locator('[data-handleid="value"]'), expression.locator('[data-handleid="input-slot-2"]'));
-    await drawWire(page, expression.locator('[data-handleid="value"]'), rotate.locator('[data-handleid="input-angle"]'));
-    assert.equal(await dialog.locator('.tick-edge-value').count(), 3);
+    assert.equal(await loose.count(), 2);
+    await loose.first().click();
+    await button(expression, '放入%1').click();
+    assert.deepEqual((await actions()).find(node => node.id === 'sum').inputs, { 'slot-1': 'vector' });
+    assert.equal(await loose.count(), 1, await dialog.locator('.tick-workspace').innerText());
+    await loose.click();
+    await button(expression, '放入%2').click();
+    const connected = await actions();
+    assert.deepEqual(connected.find(node => node.id === 'sum').inputs, { 'slot-1': 'vector', 'slot-2': 'double' });
+    assert.equal(connected.find(node => node.id === 'rotate').inputs.angle, 'sum');
+    assert.equal(await loose.count(), 0);
+    // 缩放后插入按钮可能正好位于补全弹层下方；移开指针，单独验证键盘默认项。
+    await search.hover();
     await template.fill('%1.ngt() + %2');
     await template.evaluate(el => el.setSelectionRange(6, 6));
     await template.press('Control+Space');
@@ -217,21 +179,23 @@ async function waitForStableNode(locator) {
     await template.press('Tab');
     assert.equal(await template.inputValue(), '%1.length() + %2');
     await template.fill('%');
-    await completion.getByRole('option', { name: '%1 Vec3' }).waitFor();
+    await completion.getByRole('option', { name: '%1 Vec3', selected: true }).waitFor();
     await template.press('Tab');
     assert.equal(await template.inputValue(), '%1');
     await template.fill('%1.length() + %2');
     await template.press('Enter');
-    await dialog.screenshot({ path: join(tmpdir(), 'coo-tick-data-flow.png') });
+    await dialog.screenshot({ path: join(tmpdir(), 'coo-tick-data-blocks.png') });
     await template.fill('30.0');
     await template.press('Enter');
-    assert.equal(await expression.locator('.vue-flow__handle.target').count(), 0);
-    assert.equal(await dialog.locator('.tick-edge-value').count(), 1);
-    const disconnect = rotate.getByRole('button', { name: '断开弧度 (rad)连线' });
+    assert.equal(await expression.locator('[data-socket]').count(), 0);
+    assert.equal(await value.count(), 0);
+    assert.equal(await loose.count(), 2, 'removing placeholders must not discard the nested values');
+    assert.equal((await actions()).find(node => node.id === 'rotate').inputs.angle, 'sum');
+    const disconnect = button(rotate, '取出弧度 (rad)积木');
     await disconnect.focus();
     await disconnect.press('Enter');
-    assert.equal(await rotate.getByRole('button', { name: '断开弧度 (rad)连线' }).count(), 0,
-      JSON.stringify(await page.evaluate(() => globalThis.__compositionBuilderApp.state.tickActions.find(node => node.kind === 'composeRotate'))));
+    assert.equal(await disconnect.count(), 0);
+    assert.equal(await loose.count(), 3);
     await rotate.locator('button[aria-label="弧度 (rad)表达式"]').click();
     const angle = rotate.getByRole('combobox', { name: '弧度 (rad)', exact: true });
     await angle.fill('PI');
@@ -243,17 +207,18 @@ async function waitForStableNode(locator) {
     assert.doesNotMatch(await dialog.locator('.tick-workspace').innerText(), /doTick #/);
     await angle.fill('%1 + 5.0');
     await angle.press('Enter');
-    await dialog.getByRole('button', { name: '适应流程图', exact: true }).click();
-    await waitForStableNode(rotate);
-    assert.equal(await rotate.locator('[data-handleid="input-angle"]').count(), 0);
-    await drawWire(page, expression.locator('[data-handleid="value"]'), rotate.locator('[data-handleid="input-angle-slot-1"]'));
-    await dialog.locator('.tick-edge-value').waitFor({ state: 'attached' });
+    assert.equal(await rotate.locator('[data-socket="angle"]').count(), 0);
+    await loose.filter({ hasText: '表达式' }).click();
+    await button(rotate, '放入弧度 (rad) %1').click();
+    await expression.waitFor();
+    assert.deepEqual((await actions()).find(node => node.id === 'rotate').inputs, { 'angle-slot-1': 'sum' });
+    assert.doesNotMatch(await dialog.locator('.tick-workspace').innerText(), /doTick #/);
     await page.evaluate(() => globalThis.__compositionBuilderApp.updateTickActions([
       { id: 'entry', kind: 'entry', next: 'rotate', x: 400, y: 20 },
       { id: 'rotate', kind: 'composeRotate', x: 400, y: 120, amount: 20 }
     ]));
 
-    await dialog.getByRole('button', { name: '关闭流程图' }).click();
+    await button(dialog, '关闭积木').click();
     assert.equal(await dialog.isVisible(), false);
     assert.equal(await card.locator('[data-tick-kind="composeRotate"]').count(), 1);
     await page.setViewportSize({ width: 440, height: 700 });
@@ -261,22 +226,20 @@ async function waitForStableNode(locator) {
     const small = await dialog.boundingBox();
     assert.ok(small.x >= 8 && small.width <= 424 && small.height <= 684);
     assert.equal(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1), true);
-    const smallCanvas = await menuCanvas.boundingBox();
-    await menuCanvas.click({ button: 'right', position: { x: smallCanvas.width - 18, y: 50 } });
-    await category.press('ArrowRight');
-    const smallMenu = await menu.locator('.tick-menu-panel').first().boundingBox();
-    const smallSubmenu = await vectors.boundingBox();
-    assert.ok(smallSubmenu.x >= 8 && smallSubmenu.x + smallSubmenu.width <= smallMenu.x + 1);
-    assert.ok(smallSubmenu.y >= 8 && smallSubmenu.y + smallSubmenu.height <= 692);
-    await page.keyboard.press('ArrowLeft');
-    assert.equal(await category.evaluate(el => el === document.activeElement), true);
+    await search.fill('归一化');
+    const normalize = palette(dialog, '归一化');
+    await normalize.click();
+    const bounds = await normalize.boundingBox();
+    assert.ok(bounds.x >= small.x && bounds.x + bounds.width <= small.x + small.width);
+    assert.ok(bounds.y >= small.y && bounds.y + bounds.height <= small.y + small.height);
+    assert.equal(await normalize.getAttribute('aria-pressed'), 'true');
     await page.keyboard.press('Escape');
-    assert.equal(await menu.count(), 0);
+    assert.equal(await normalize.getAttribute('aria-pressed'), 'false');
     assert.equal(await dialog.isVisible(), true);
     await page.keyboard.press('Escape');
     assert.equal(await dialog.isVisible(), false);
     assert.deepEqual(errors, []);
-    console.log('PASS default flow, Delete, two-level palette, data wires, placeholders and caret-scoped completion');
+    console.log('PASS block canvas: Delete, scoped variables, palette search, nested inputs, placeholders and caret-scoped completion');
   } finally {
     await browser.close();
   }

@@ -2,6 +2,8 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import CustomSelect from '../CustomSelect.vue';
 import TreeIcon from '../composition/TreeIcon.vue';
+import { nodeIcons } from './icons';
+import { treeRowFold } from '../../modules/workspace/tree-row-fold.ts';
 import type { DisplayProject, NodeKind } from '../../modules/display/scene';
 import { canEditDisplayMember, displayAffectedCount, displayGroupProblem, displayKinds, displayMoveProblem,
   displayTreeRoot, isDisplayMember, selectedDisplayRoots, type buildDisplayTree, type DisplayPlacement,
@@ -34,7 +36,6 @@ let menuAnchor: HTMLElement | undefined;
 const menu = ref<{ type: 'add' | 'edit'; target: string; ids: string[] }>();
 const active = computed(() => props.tree.rows.get(props.selection.at(-1) ?? ''));
 const affected = computed(() => displayAffectedCount(props.tree, props.selection));
-const icons = { group: 'folder', anchor: 'magnet', item: 'circle-dot', block: 'square' };
 const structural = (ids: string[]) => ids.length > 0 && !ids.some(isDisplayMember);
 const roots = (ids: string[]) => selectedDisplayRoots(props.project.nodes, ids);
 const groupProblem = (ids: string[]) => structural(ids) ? displayGroupProblem(roots(ids)) : '请选择同级场景节点';
@@ -339,11 +340,12 @@ async function acceptDrop(event: DragEvent, row?: DisplayTreeRow) {
       <div class="display-tree-row display-tree-root-row" role="treeitem" aria-level="1" :aria-selected="!selection.length"
         :class="{ 'drop-inside': drop?.id === '' }" @dragover="highlightDrop($event)" @drop="acceptDrop($event)">
         <button ref="rootPick" type="button" class="display-tree-pick" @click="pick('')" @keydown="navigate($event)">
-          <TreeIcon name="panels-top-left" /><span>场景根</span>
+          <TreeIcon name="coo-display" /><span>场景根</span>
         </button>
         <button type="button" class="display-tree-icon" title="添加到场景根" aria-label="添加到场景根" aria-haspopup="menu"
           @click="openMenu($event, 'add', '')"><TreeIcon name="plus" /></button>
       </div>
+      <TransitionGroup v-bind="treeRowFold">
       <div v-for="{ row, depth } in visibleRows" :key="row.id" class="display-tree-row" role="treeitem"
         :aria-level="depth + 1" :aria-expanded="hasChildren(row.id) ? !isFolded(row) : undefined"
         :aria-selected="selection.includes(row.id)" :style="{ '--tree-indent': `${Math.min(depth - 1, 6) * 12}px` }"
@@ -361,7 +363,7 @@ async function acceptDrop(event: DragEvent, row?: DisplayTreeRow) {
         <button v-else type="button" class="display-tree-pick" :data-id="row.id" :title="row.path"
           @click="pick(row.id, $event)" @keydown="navigate($event, row)">
           <span class="display-tree-handle" :draggable="!isDisplayMember(row.id)" @dragstart="startDrag($event, row)" @dragend="endDrag">
-            <TreeIcon :name="isDisplayMember(row.id) ? 'circle-dot' : row.node.kind === 'group' && !isFolded(row) ? 'folder-open' : icons[row.node.kind]" />
+            <TreeIcon :name="isDisplayMember(row.id) ? 'circle-dot' : row.node.kind === 'group' && !isFolded(row) ? 'folder-open' : nodeIcons[row.node.kind]" />
           </span>
           <span class="display-tree-name">{{ row.label }}</span>
           <small class="display-tree-badge" :title="row.inheritedHidden ? '受父级布局隐藏' : undefined">{{ row.badge }}{{ !row.visible || row.inheritedHidden ? ' · 隐' : '' }}</small>
@@ -372,6 +374,7 @@ async function acceptDrop(event: DragEvent, row?: DisplayTreeRow) {
         <button type="button" class="display-tree-icon" :aria-label="`${row.label} 操作`" title="节点操作" aria-haspopup="menu"
           @click="openMenu($event, 'edit', row.id)"><TreeIcon name="ellipsis" /></button>
       </div>
+      </TransitionGroup>
       <p v-if="!project.nodes.length" class="display-tree-empty">添加物品或方块，也可从资源拖入视口。</p>
     </div>
 
@@ -395,7 +398,7 @@ async function acceptDrop(event: DragEvent, row?: DisplayTreeRow) {
       <template v-if="menu?.type === 'add'">
         <strong :title="pathOf(menu.target)">添加到 {{ pathOf(menu.target) }}</strong>
         <button v-for="(label, kind) in displayKinds" :key="kind" type="button" role="menuitem" @click="addNode(kind, menu.target)">
-          <TreeIcon :name="icons[kind]" /><span>添加{{ label }}</span>
+          <TreeIcon :name="nodeIcons[kind]" /><span>添加{{ label }}</span>
         </button>
       </template>
       <template v-else-if="menu">
@@ -403,17 +406,17 @@ async function acceptDrop(event: DragEvent, row?: DisplayTreeRow) {
         <button type="button" role="menuitem" :disabled="!!groupProblem(menu.ids)" :title="groupProblem(menu.ids)"
           @click="finishAction('group', menu.ids)"><TreeIcon name="folder" />将所选成组</button>
         <button type="button" role="menuitem" :disabled="menu.ids.length !== 1 || !structural(menu.ids)"
-          @click="beginRename(menu.target)"><TreeIcon name="settings-2" />重命名 <kbd>F2</kbd></button>
+          @click="beginRename(menu.target)"><TreeIcon name="coo-rename" />重命名 <kbd>F2</kbd></button>
         <button type="button" role="menuitem" :disabled="!canToggle(menu.ids)"
-          @click="finishAction(menuVisible ? 'hide' : 'show', menu.ids)"><TreeIcon name="circle-dot" />{{ menuVisible ? '在布局中隐藏' : '在布局中显示' }}</button>
+          @click="finishAction(menuVisible ? 'hide' : 'show', menu.ids)"><TreeIcon :name="menuVisible ? 'coo-eye-off' : 'coo-eye'" />{{ menuVisible ? '在布局中隐藏' : '在布局中显示' }}</button>
         <button type="button" role="menuitem" :disabled="!structural(menu.ids)"
           @click="beginMove(menu.ids)"><TreeIcon name="move" />移动到父级…</button>
         <button type="button" role="menuitem" :disabled="!siblingPlacement(menu.target, false)"
-          @click="shiftRow(menu.target, false)"><TreeIcon name="chevron-right" />上移此节点 <kbd>Alt ↑</kbd></button>
+          @click="shiftRow(menu.target, false)"><TreeIcon name="coo-arrow-up" />上移此节点 <kbd>Alt ↑</kbd></button>
         <button type="button" role="menuitem" :disabled="!siblingPlacement(menu.target, true)"
-          @click="shiftRow(menu.target, true)"><TreeIcon name="chevron-right" />下移此节点 <kbd>Alt ↓</kbd></button>
+          @click="shiftRow(menu.target, true)"><TreeIcon name="coo-arrow-down" />下移此节点 <kbd>Alt ↓</kbd></button>
         <button type="button" role="menuitem" :disabled="!structural(menu.ids)"
-          @click="finishAction('duplicate', menu.ids)"><TreeIcon name="copy" />复制所选 <kbd>Ctrl D</kbd></button>
+          @click="finishAction('duplicate', menu.ids)"><TreeIcon name="coo-duplicate" />复制所选 <kbd>Ctrl D</kbd></button>
         <button type="button" role="menuitem" class="danger" :disabled="!structural(menu.ids)"
           @click="finishAction('remove', menu.ids)"><TreeIcon name="trash" />删除所选 <kbd>Del</kbd></button>
       </template>
@@ -449,6 +452,9 @@ async function acceptDrop(event: DragEvent, row?: DisplayTreeRow) {
 .display-tree-badge { margin-inline-start: auto; flex: 0 0 auto; font-size: 11px; }
 .display-tree .display-tree-disclosure, .display-tree button.display-tree-disclosure { flex: 0 0 15px; }
 .display-tree-disclosure[aria-expanded=true] :deep(.tree-icon) { transform: rotate(90deg); }
+@media (prefers-reduced-motion: no-preference) {
+  html[data-motion=full] .display-tree-disclosure :deep(.tree-icon) { transition: transform var(--ui-motion-popover) var(--ui-motion-enter); }
+}
 .display-tree-empty, .display-tree-status, .display-tree-move { margin: 0; padding: 6px 2px; }
 .display-tree-status, .display-tree-move { display: grid; gap: 4px; border-top: 1px solid var(--line); }
 .display-tree-status small { line-height: 1.4; }

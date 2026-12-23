@@ -3,7 +3,6 @@
 const LEGACY_ROUTE_MAP = Object.freeze({
   'index.html': 'workbench',
   'generator.html': 'generator',
-  'shader_builder.html': 'shader-builder',
   'composition_builder.html': 'composition',
   'pointsbuilder.html': 'pointsbuilder',
   'composition_pointsbuilder.html': 'composition-pointsbuilder',

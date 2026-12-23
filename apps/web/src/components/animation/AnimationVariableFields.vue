@@ -15,6 +15,13 @@ const defaultPoint=computed(()=>variableAt(props.v,0));
 const activePoint=(keyId,part='')=>props.pointTarget?.id===props.v.id && props.pointTarget.keyId===keyId && (props.pointTarget.part||'')===part;
 const selected=computed(()=>lanesFor(props.v).flatMap(axis=>keysFor(props.v,axis).filter(k=>props.selectedKeys.includes(k.id)).map(k=>({axis,k}))));
 const hasIncoming=computed(()=>selected.value.some(({axis,k})=>k!==firstKey(props.v,axis)));
+const keyHint=computed(()=>{
+  if(props.v.external)return '值由外部传入。切回关键帧动画，原有的帧仍会保留。';
+  if(hasIncoming.value && canCurve(props.v))return '到达插值决定上一帧如何过渡到选中帧。选「保持」会在到达时直接切换。';
+  if(props.v.curveMode==='axes')return '在时间线 X、Y、Z 各轨点菱形，分别记录每个方向的值。';
+  if(props.v.keys.length<2)return '移动播放头，点「关键帧」并改值。该时刻已有关键帧时直接选中。';
+  return '';
+});
 const guide=computed(()=>{
   const key=selected.value.length===1?selected.value[0].k:null;
   const segment=key&&['linear','bezier'].includes(key.interpolation)&&spatialSegment(props.v,key.id);
@@ -44,12 +51,13 @@ function putExternal(value){
     <AnimationPointValue v-if="pointType" label="默认值" title="在 3D 视口移动默认值" :type="v.type" :value="defaultPoint" :active="activePoint()" @update:value="setVariableDefault(v,$event)" @move="emit('select-point',v)"/>
     <label v-else>默认值<AnimationValue :type="v.type" :model-value="defaultPoint" @update:model-value="setVariableDefault(v,$event)"/></label>
     <label v-if="pointType&&!v.external">曲线模式<CustomSelect :model-value="v.curveMode||'shared'" @update:model-value="setCurveMode(v,$event);emit('select-variable',v)"><option value="shared">共享进度 A → B</option><option value="axes">XYZ 独立曲线</option><option value="space">空间贝塞尔</option></CustomSelect></label>
+    <small v-if="keyHint" class="edit-hint">{{ keyHint }}</small>
     <template v-if="selected.length">
       <label v-if="canCurve(v)&&hasIncoming">到达插值<CustomSelect :model-value="interpolation" @update:model-value="emit('interpolate',$event)">
         <option disabled value="">混合</option><option value="hold">保持</option><option value="linear">{{v.curveMode==='space'?'线性进度':'线性'}}</option><option value="bezier">{{v.curveMode==='space'?'贝塞尔缓动':'贝塞尔'}}</option></CustomSelect></label>
       <small v-if="selectedKeys.length>1">已选 {{ selectedKeys.length }} 个关键帧</small>
     </template>
-    <div v-for="{k,axis} in selected" :key="k.id" class="animation-key-fields">
+    <div v-for="{k,axis} in selected" :key="k.id" class="animation-key-fields edit-feedback">
       <label>关键帧 tick<NumericInput integer :step="1" :min="0" :model-value="k.tick" @update:model-value="emit('edit-key',v,k.id,Number($event),k.value)"/></label>
       <AnimationPointValue v-if="pointType" :label="axis?axis.toUpperCase()+' 值':'值'" title="在 3D 视口移动关键帧"
         :type="v.type" :axis="axis" :value="k.value" :active="activePoint(k.id)" @update:value="k.value=$event" @move="emit('select-point',v,k)"/>
@@ -61,8 +69,8 @@ function putExternal(value){
           @move="emit('select-point',v,k,part)" @update:value="setSpatialControl(v,k.id,part,parseGeneratorVectorLiteral($event))"/>
       </template>
     </div>
-    <button v-if="selected.length" title="移除选中关键帧" @click="emit('remove-keys')"><SharedIcon name="trash"/></button>
-    <div class="actions"><button v-if="!v.external" title="在播放头添加关键帧" @click="emit('add-key',v)"><SharedIcon name="plus"/>关键帧</button>
+    <button v-if="selected.length" title="移除选中关键帧" aria-label="移除选中关键帧" @click="emit('remove-keys')"><SharedIcon name="coo-keyframe-remove"/></button>
+    <div class="actions"><button v-if="!v.external" title="在播放头添加关键帧" @click="emit('add-key',v)"><SharedIcon name="coo-keyframe-add"/>关键帧</button>
       <button :title="v.owner?'移除实例变量':'移除动画变量'" @click="emit('delete-variable',v)"><SharedIcon name="trash"/></button></div>
   </div>
 </template>

@@ -17,7 +17,7 @@ export interface EditorDocument {
 const shared = 'editors/assets/shared/css/';
 const motion = `${shared}ui-motion.css`;
 const themes = [`${shared}glass-theme.css`, `${shared}corporate-clean.css`];
-const styleKitThemes = [`${shared}macos-vibrancy.css`, `${shared}japanese-fresh.css`];
+const styleKitThemes = [`${shared}macos-vibrancy.css`, `${shared}japanese-fresh.css`, `${shared}claude.css`];
 const editorStyles = [
   ...themes,
   `${shared}custom-select.css`,
@@ -59,17 +59,6 @@ export const editorDocuments: Record<string, EditorDocument> = {
     entry: 'composition/editor/composition.entry',
     styles: ['editors/assets/composition_builder/css/style.css', ...editorStyles, `${shared}vector-input.css`],
     body: islands,
-    workspace: true,
-    router: true
-  },
-  shader: {
-    path: 'editors/shader_builder.html',
-    title: 'RendererAPI 着色器构建器',
-    component: 'shaderbuilder/ShaderEditor',
-    entry: 'shaderbuilder/editor/shader.entry',
-    styles: ['editors/assets/shader_builder/css/style.css', ...editorStyles],
-    scripts: ['editors/assets/shader_builder/js/jszip.min.js'],
-    body: { ...islands, 'data-editor-kind': 'shader' },
     workspace: true,
     router: true
   },

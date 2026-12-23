@@ -28,7 +28,6 @@
     "src/pages/pointsbuilder/*.vue",
     "src/pages/composition/*.vue",
     "src/pages/generator/*.vue",
-    "src/pages/shaderbuilder/*.vue",
     "src/pages/bezier/*.vue",
     "src/pages/code-tip/*.vue",
     "scripts/editor-documents.ts",

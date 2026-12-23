@@ -188,7 +188,7 @@ select.cp-select-native {
 }
 
 /* Acrylic flyout rows share their active state between pointer and keyboard. */
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) .cp-select-panel {
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) .cp-select-panel {
     padding: var(--space-2);
     border: 1px solid var(--control-border, var(--glass-flyout-border));
     border-radius: var(--radius);
@@ -197,7 +197,7 @@ select.cp-select-native {
     box-shadow: var(--glass-shadow-modal);
 }
 
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) .cp-select-option {
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) .cp-select-option {
     display: flex;
     align-items: center;
     justify-content: space-between;

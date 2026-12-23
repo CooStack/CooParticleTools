@@ -9,20 +9,23 @@
           <p>{{ workspaceItems.length }} 个项目与文件</p>
         </div>
         <div class="workbench-actions">
-          <button class="primary-action" type="button" @click="showCreateDialog">新建项目</button>
-          <button type="button" @click="openProject">打开文件</button>
+          <button class="primary-action" type="button" @click="showCreateDialog"><SharedIcon name="plus" />新建项目</button>
+          <button type="button" @click="openProject"><SharedIcon name="folder-open" />打开文件</button>
           <input ref="fileInputRef" type="file" :accept="projectFileAccept" hidden @change="openBrowserFile" />
         </div>
       </header>
 
       <div v-if="pageError && !createDialogOpen" class="error-banner" role="alert">
         <span>{{ pageError }}</span>
-        <button type="button" aria-label="关闭" @click="pageError = ''">×</button>
+        <button type="button" aria-label="关闭" title="关闭" @click="pageError = ''"><SharedIcon name="x" /></button>
       </div>
 
       <section class="project-section" aria-label="项目与文件" :aria-busy="loading">
         <div class="section-head">
-          <input v-model="searchQuery" class="project-search" type="search" aria-label="搜索项目或路径" placeholder="搜索项目或路径" />
+          <label class="project-search-field">
+            <SharedIcon name="coo-search" />
+            <input v-model="searchQuery" class="project-search" type="search" aria-label="搜索项目或路径" placeholder="搜索项目或路径" />
+          </label>
           <div class="project-index-actions">
             <label class="project-filter-field">
               <span>类型</span>
@@ -32,14 +35,16 @@
                 </option>
               </CustomSelect>
             </label>
-            <button type="button" class="text-button" :disabled="loading" @click="refreshWorkspace">{{ loading ? '刷新中...' : '刷新' }}</button>
+            <button type="button" class="text-button" :disabled="loading" @click="refreshWorkspace"><SharedIcon name="rotate-cw" />{{ loading ? '刷新中...' : '刷新' }}</button>
           </div>
         </div>
 
         <div v-if="filteredProjectItems.length" class="project-list">
           <article v-for="item in filteredProjectItems" :key="item.key" class="project-row">
             <button class="project-open" type="button" :disabled="openingKey !== ''" @click="openWorkspaceItem(item)">
-              <span class="project-type-mark">{{ item.tool ? typeInitial(item.tool) : 'JSON' }}</span>
+              <span class="project-type-mark" :title="item.tool ? typeLabel(item.tool) : 'JSON'">
+                <SharedIcon class="project-icon" :name="getProjectFormat(item.tool)?.icon || 'file-code'" />
+              </span>
               <span class="project-copy">
                 <strong>{{ item.name }}</strong>
                 <small class="project-path" :title="item.filePath">{{ item.filePath || '本地项目' }}</small>
@@ -47,11 +52,12 @@
               <span class="project-meta">{{ openingKey === item.key ? '打开中...' : item.source === 'recent' ? '最近打开' : typeLabel(item.tool) }}</span>
             </button>
             <button v-if="item.source === 'index'" class="row-action danger-action" type="button" :aria-label="`${item.filePath ? '移除索引' : '删除项目'}：${item.name}`" @click="deleteIndexedProject(item)">
-              {{ item.filePath ? '移除' : '删除' }}
+              <SharedIcon :name="item.filePath ? 'minus' : 'trash'" />{{ item.filePath ? '移除' : '删除' }}
             </button>
           </article>
         </div>
         <div v-else class="empty-state" role="status">
+          <SharedIcon :name="loading ? 'rotate-cw' : workspaceItems.length ? 'coo-search' : 'folder-open'" />
           <strong>{{ loading ? '正在加载项目...' : workspaceItems.length ? '没有匹配的项目或文件' : '还没有项目' }}</strong>
           <button v-if="searchQuery || projectTypeFilter" type="button" @click="clearFilters">清除筛选</button>
         </div>
@@ -65,7 +71,7 @@
           <div>
             <h2 id="create-project-title">新建项目</h2>
           </div>
-          <button class="dialog-close" type="button" aria-label="关闭" @click="closeCreateDialog">×</button>
+          <button class="dialog-close" type="button" aria-label="关闭" title="关闭" @click="closeCreateDialog"><SharedIcon name="x" /></button>
         </header>
 
         <div class="project-type-list" role="radiogroup" aria-label="项目类型">
@@ -81,7 +87,7 @@
             @click="selectProjectType(type.id)"
             @keydown="handleProjectTypeKey($event, type.id)"
           >
-            <span class="project-type-mark large">{{ typeInitial(type.id) }}</span>
+            <span class="project-type-mark large"><SharedIcon class="project-icon" :name="type.icon" /></span>
             <span>
               <strong>{{ type.label }}</strong>
               <small>{{ type.description }}</small>
@@ -107,7 +113,7 @@
               @click="chooseProjectLocation"
             />
             <button type="button" :disabled="choosingProjectLocation" @click="chooseProjectLocation">
-              {{ choosingProjectLocation ? '选择中...' : '选择' }}
+              <SharedIcon name="folder-open" />{{ choosingProjectLocation ? '选择中...' : '选择' }}
             </button>
           </span>
         </label>
@@ -142,21 +148,21 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import WorkspaceNav from '../components/WorkspaceNav.vue';
+import SharedIcon from '../components/SharedIcon.vue';
 import CustomSelect from '../components/CustomSelect.vue';
 import { useModalFocus } from '../composables/useModalFocus.js';
 import editorScriptPreloads from 'virtual:coo-editor-preloads';
 import { EDITOR_PAGE_LOADERS } from '../router/page-loaders.js';
 import {
   PARTICLE_PROJECT_EXTENSIONS,
-  PROJECT_TYPES,
+  PROJECT_FORMATS,
   classifyProjectData,
-  createProjectPayload,
+  getProjectFormat,
   getProjectRoute,
-  getProjectType,
   normalizeProjectType,
   parseProjectText,
   projectNameForTypeChange
-} from '../modules/projects/project-types.js';
+} from '../modules/projects/project-format.ts';
 import { PROJECT_TYPE_FILTERS } from '../modules/projects/project-index.js';
 import { buildWorkspaceItems, filterWorkspaceItems } from '../modules/projects/workspace-items.js';
 import { getProjectRepository } from '../services/repositories/project-repository.js';
@@ -172,7 +178,7 @@ const route = useRoute();
 const router = useRouter();
 const projectRepository = getProjectRepository();
 const LEGACY_EDITOR_SCRIPT_PRELOADS = Object.freeze(editorScriptPreloads);
-const projectTypes = PROJECT_TYPES;
+const projectTypes = PROJECT_FORMATS;
 const projectFileAccept = ['application/json', '.json', '.cp', ...Object.values(PARTICLE_PROJECT_EXTENSIONS)].join(',');
 const projectTypeFilters = PROJECT_TYPE_FILTERS;
 const projectItems = ref([]);
@@ -190,7 +196,7 @@ useModalFocus(createDialogOpen, createDialogRef, closeCreateDialog);
 const creatingProject = ref(false);
 const choosingProjectLocation = ref(false);
 const selectedProjectType = ref('generator');
-const projectName = ref(getProjectType('generator').defaultName);
+const projectName = ref(getProjectFormat('generator').defaultName);
 const projectNameDirty = ref(false);
 const projectFilePath = ref('');
 const projectPackageName = ref('');
@@ -257,13 +263,7 @@ async function openWorkspaceItem(item) {
 }
 
 function typeLabel(rawType) {
-  const type = normalizeProjectType(rawType);
-  if (type === 'generator') return 'Emitter';
-  return getProjectType(type)?.label || String(rawType || '未知类型');
-}
-
-function typeInitial(rawType) {
-  return getProjectType(rawType)?.initial || '?';
+  return getProjectFormat(rawType)?.workspaceLabel || String(rawType || '未知类型');
 }
 
 function setError(error) {
@@ -289,7 +289,7 @@ function closeCreateDialog() {
 }
 
 function selectProjectType(type) {
-  const definition = getProjectType(type);
+  const definition = getProjectFormat(type);
   const previousType = selectedProjectType.value;
   if (type !== previousType) projectFilePath.value = '';
   const previousPackageDefault = previousType === 'composition' ? 'cn.coostack.compositions' : '';
@@ -346,8 +346,9 @@ async function createProject() {
   creatingProject.value = true;
   pageError.value = '';
   try {
+    const { createProjectPayload } = await import('../modules/projects/project-types.js');
     const type = normalizeProjectType(selectedProjectType.value);
-    const definition = getProjectType(type);
+    const definition = getProjectFormat(type);
     const payload = createProjectPayload(type, projectName.value, {
       packageName: projectPackageName.value,
       mapping: projectMapping.value
@@ -472,7 +473,7 @@ async function openBrowserFile(event) {
   try {
     const text = await file.text();
     const { type, payload } = parseProjectText(text, file.name);
-    const definition = getProjectType(type);
+    const definition = getProjectFormat(type);
     const fallbackName = String(file.name || '').replace(/\.[^.]+$/, '') || definition.defaultName;
     const name = definition.nameOf(payload, fallbackName);
     const saved = await projectRepository.save({
@@ -597,10 +598,7 @@ onMounted(() => {
   flex: 0 0 auto;
   border: 1px solid var(--line);
   border-radius: var(--radius3);
-  color: var(--text);
   background: var(--card2);
-  font-family: var(--font-mono);
-  font-weight: 700;
 }
 
 .workbench-main {
@@ -643,6 +641,13 @@ onMounted(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.workbench-actions button, .project-location-control button, .row-action, .text-button, .dialog-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 
 button,
@@ -713,12 +718,22 @@ button:disabled {
   flex-wrap: wrap;
 }
 
-.project-search {
+.project-search-field {
+  position: relative;
   flex: 1 1 220px;
   min-width: 0;
   max-width: 420px;
+}
+.project-search-field .shared-icon {
+  position: absolute;
+  left: 11px;
+  top: calc(50% - 8px);
+  color: var(--muted);
+}
+.project-search {
+  width: 100%;
   height: 34px;
-  padding: 0 10px;
+  padding: 0 10px 0 34px;
   border: 1px solid var(--control-border, var(--line2));
   color: var(--text);
   background: var(--input-bg);
@@ -815,14 +830,15 @@ button:disabled {
 .project-type-mark {
   width: 36px;
   height: 36px;
-  font-size: 13px;
 }
 
 .project-type-mark.large {
   width: 40px;
   height: 40px;
-  font-size: 14px;
 }
+.project-type-mark .shared-icon { width: 20px; height: 20px; }
+.project-type-mark.large .shared-icon { width: 24px; height: 24px; }
+.empty-state .shared-icon { width: 32px; height: 32px; }
 
 .project-copy,
 .project-type-option > span:last-child {
@@ -1109,7 +1125,7 @@ button:disabled {
   }
 
   .project-meta { display: none; }
-  .project-search { width: 100%; max-width: none; }
+  .project-search-field { width: 100%; max-width: none; }
   .project-open { padding-left: 0; gap: 8px; }
   .danger-action { margin-right: 0; }
 }

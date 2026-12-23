@@ -2,7 +2,7 @@ import { createGeneratorPreviewRuntime } from '../generator/preview-simulation.j
 import { normalizeGeneratorProject } from '../generator/defaults.js';
 import { withPreviewRandom } from '../preview/random-context.js';
 import { writesAt,driverAt, vector } from './score.js';
-import { sampleSpaces } from './space.ts';
+import { emitterSpace, sampleSpaces } from './space.ts';
 import { Matrix4, Vector3 } from 'three';
 
 // 可见点可能增减，不能按合并后的数组下标匹配上一帧。
@@ -34,6 +34,7 @@ export function createPlayback(project, score, createComposition) {
       player = { seed, points: [], variables: {}, active: true };
       if (asset.type === 'generator') {
         player.source = normalizeGeneratorProject(entry.source);
+        player.localParticles = emitterSpace(entry) === 'LOCAL';
         if (Number.isFinite(life)) player.source.rootLifecycle.maxTick = life;
         player.runtime = createGeneratorPreviewRuntime({ seed });
       } else if (asset.type === 'composition') {
@@ -42,9 +43,10 @@ export function createPlayback(project, score, createComposition) {
       players.set(clip.id, player);
     }
     player.active = active;
+    const previousMatrix = player.matrix;
     if (active) {
       player.position = pose.position;
-      player.matrix = new Matrix4().fromArray(pose.matrix);
+      if (player.localParticles || player.frame) player.matrix = new Matrix4().fromArray(pose.matrix);
     }
     if (asset.type === 'display') {
       player.nodes = pose?.nodes ?? [];
@@ -54,12 +56,20 @@ export function createPlayback(project, score, createComposition) {
       if (!active && !player.runtime.hasPendingParticles() && age > life) { player.points=[];return; }
       const moving = !!(entry.path || clip.orbit || clip.bindings?.length);
       player.runtime.step(player.source, 1, { active, writes,
-        position: clip.followParticles ? vector() : player.position ?? vector(), worldBirths: moving && !clip.followParticles });
+        position: player.localParticles ? vector() : player.position ?? vector(), worldBirths: moving && !player.localParticles });
       if(display){
+        const world = player.matrix && new Vector3();
         player.points = player.runtime.snapshot(player.source).map(p => {
           const point = { ...p };
           if (point.displayEmission) point.clipId = clip.id;
-          if (clip.followParticles && player.matrix) Object.assign(point, new Vector3(p.x, p.y, p.z).applyMatrix4(player.matrix));
+          if (world) {
+            // 插值的两端都是局部坐标，分别用各自 tick 的发射器姿态转到世界空间。
+            Object.assign(point, world.set(p.x, p.y, p.z).applyMatrix4(player.matrix));
+            world.set(p.prevX, p.prevY, p.prevZ).applyMatrix4(previousMatrix ?? player.matrix);
+            point.prevX = world.x;
+            point.prevY = world.y;
+            point.prevZ = world.z;
+          }
           return point;
         });
       }
@@ -87,7 +97,9 @@ export function createPlayback(project, score, createComposition) {
       if (cursor < tick && yieldNow?.()) return null;
     }
     const frame = { points: [...players.values()].flatMap(p => p.points),
-      displays: [...players].flatMap(([clipId,p]) => (p.nodes ?? []).map(node => ({ ...node, clipId }))),
+      displays: [...players].flatMap(([clipId,p]) => (p.nodes ?? []).map(node => ({
+        ...node, clipId, motionOrigin: node.independentMotion ? undefined : p.position
+      }))),
       instances: [...players].filter(([,p]) => p.position).map(([id,p]) => ({
       id, active: p.active, position: p.position, variables: p.variables, count: p.nodes?.length ?? p.points.length,
       ...(p.nodes && { nodes: p.nodes })

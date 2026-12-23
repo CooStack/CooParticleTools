@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
 import { getProjectDefinition } from '../src/modules/projects/project-types.js';
 import {
   hydrateLegacyPreferences,
@@ -151,4 +152,21 @@ test('PointsBuilder renders dirty preset groups after the hidden preset page bec
   );
 
   assert.match(source, /if \(presetsActive\) schedulePresetLibraryRender\(\);/);
+});
+
+test('PointsBuilder preset ZIPs round trip with the shared browser asset', async () => {
+  const main = await readFile(new URL('../src/modules/pointsbuilder/editor/main.ts', import.meta.url), 'utf8');
+  const asset = 'editors/assets/shared/js/jszip.min.js';
+  assert.ok(main.includes('const JSZIP_URL = `${import.meta.env.BASE_URL}' + asset + '`'));
+  assert.match(main, /script\.src = JSZIP_URL/);
+
+  const context = { window: {}, setImmediate, clearImmediate };
+  runInNewContext(await readFile(new URL(`../public/${asset}`, import.meta.url), 'utf8'), context);
+  const { JSZip } = context.window;
+  const path = '默认分组/符文.json';
+  const preset = { type: 'pointsbuilder-preset', name: '符文', root: { children: [] } };
+  const zip = new JSZip();
+  zip.file(path, JSON.stringify(preset));
+  const loaded = await JSZip.loadAsync(await zip.generateAsync({ type: 'uint8array' }));
+  assert.deepEqual(JSON.parse(await loaded.file(path).async('string')), preset);
 });

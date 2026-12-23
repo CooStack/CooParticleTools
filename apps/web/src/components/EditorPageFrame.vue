@@ -95,7 +95,6 @@ const seamlessFramePages = new Set([
   'composition_builder.html',
   'pointsbuilder.html',
   'composition_pointsbuilder.html',
-  'shader_builder.html',
   'bezier.html'
 ]);
 const hostClasses = computed(() => ({
@@ -517,7 +516,6 @@ const src = computed(() => {
   params.set('spa_home', routeHref('workbench'));
   params.set('spa_workbench', routeHref('workbench'));
   params.set('spa_generator', routeHref('generator'));
-  params.set('spa_shader_builder', routeHref('shader-builder'));
   params.set('spa_composition', routeHref('composition'));
   params.set('spa_pointsbuilder', routeHref('pointsbuilder'));
   params.set('spa_composition_pointsbuilder', routeHref('composition-pointsbuilder'));

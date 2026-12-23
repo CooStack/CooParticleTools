@@ -12,6 +12,9 @@ const supportedType = (type: string) => valueType(type) || valueType(listElement
 const transformActions = new Set(['translate', 'rotate', 'scale', 'scaleBy']);
 const loopKinds = new Set(['for', 'while', 'foreach']);
 const transferKinds = new Set(['break', 'continue', 'end']);
+export const isTickLoop = (kind: string) => loopKinds.has(kind);
+export const isTickTerminal = (kind: string) => transferKinds.has(kind);
+export const isTickAssignment = (kind: string) => numericActions.has(kind) || kind === 'convert';
 const inputKeys = ['value', 'angle', 'condition', 'start', 'end', 'step', 'collection'];
 const MAX_TICK_FLOW_STEPS = 4096;
 const kotlinKeywords = new Set('as break class continue do else false for fun if in interface is null object package return super this throw true try typealias typeof val var when while'.split(' '));
@@ -268,16 +271,16 @@ export function compileTickActions(raw: unknown, variables: TickVariable[] = [],
   const ordered: TickAction[] = [];
   if (graph) {
     const active = new Set<string>();
-    if (byId.size !== source.length || byId.has(undefined)) errors.push('流程图节点 ID 无效或重复');
+    if (byId.size !== source.length || byId.has(undefined)) errors.push('积木 ID 无效或重复');
     const visit = (id: string, owner: string) => {
-      if (active.has(id)) { errors.push('流程图连线不能形成环'); return; }
+      if (active.has(id)) { errors.push('积木执行顺序不能形成环'); return; }
       if (!id) return;
       if (owners.has(id)) {
         if (owners.get(id) !== owner) errors.push('循环体不能直接连接到循环外部');
         return;
       }
       const action = byId.get(id);
-      if (!action) { errors.push('流程图存在失效连线'); return; }
+      if (!action) { errors.push('积木存在失效连线'); return; }
       if (isTickDataNode(action.kind)) { errors.push('值块只能接到参数插槽'); return; }
       owners.set(id, owner);
       active.add(id);
@@ -794,16 +797,11 @@ export function emitTickActions(
   return lines;
 }
 
-function emitAcyclicTickFlow(
-  actions: CompiledAction[], emitAction: (action: CompiledAction) => string[], condition: (action: CompiledAction) => string
-): string[] | null {
-  const byId = new Map(actions.map(action => [action.id, action]));
+// 编辑和导出都按两条路径必经的最近节点划分分支，不依赖文件顺序或画布坐标。
+export function tickFlowJoins(entry: string, successors: (id: string) => string[] | undefined) {
   const exit = '';
-  const start = (id?: string) => byId.get(id)?.kind === 'end' ? exit : id || exit;
-  const successors = (action: CompiledAction) => [start(action.next), ...(action.kind === 'branch' ? [start(action.otherwise)] : [])];
   const joins = new Map<string, { parent: string; depth: number }>([[exit, { parent: exit, depth: 0 }]]);
   const visiting = new Set<string>();
-  // The nearest node that every path crosses is where the branches rejoin.
   function commonJoin(left: string, right: string) {
     while (left !== right) {
       const l = joins.get(left)!;
@@ -815,18 +813,32 @@ function emitAcyclicTickFlow(
   }
   function findJoins(id: string): boolean {
     if (joins.has(id)) return true;
-    const action = byId.get(id);
-    if (!action || visiting.has(id) || transferKinds.has(action.kind)) return false;
+    const outputs = successors(id);
+    if (!outputs || visiting.has(id)) return false;
     visiting.add(id);
-    const [left, right] = successors(action);
+    const [left, right] = outputs;
     if (!findJoins(left) || (right !== undefined && !findJoins(right))) return false;
     const parent = right === undefined ? left : commonJoin(left, right);
     joins.set(id, { parent, depth: joins.get(parent)!.depth + 1 });
     visiting.delete(id);
     return true;
   }
+  return findJoins(entry) ? joins : null;
+}
+
+function emitAcyclicTickFlow(
+  actions: CompiledAction[], emitAction: (action: CompiledAction) => string[], condition: (action: CompiledAction) => string
+): string[] | null {
+  const byId = new Map(actions.map(action => [action.id, action]));
+  const exit = '';
+  const start = (id?: string) => byId.get(id)?.kind === 'end' ? exit : id || exit;
+  const successors = (action: CompiledAction) => [start(action.next), ...(action.kind === 'branch' ? [start(action.otherwise)] : [])];
   const entry = start(actions[0].next);
-  if (!findJoins(entry)) return null;
+  const joins = tickFlowJoins(entry, id => {
+    const action = byId.get(id);
+    return action && !transferKinds.has(action.kind) ? successors(action) : undefined;
+  });
+  if (!joins) return null;
   const emitted = new Set<string>();
   const lines: string[] = [];
   function render(first: string, stop: string, indent: string): boolean {
@@ -840,7 +852,7 @@ function emitAcyclicTickFlow(
         id = left;
         continue;
       }
-      const join = joins.get(id)!.parent;
+      const join = joins!.get(id)!.parent;
       lines.push(`${indent}if (${condition(action)}) {`);
       if (!render(left, join, `${indent}    `)) return false;
       if (right !== join) {
@@ -854,4 +866,3 @@ function emitAcyclicTickFlow(
   }
   return render(entry, exit, '') ? lines : null;
 }
-

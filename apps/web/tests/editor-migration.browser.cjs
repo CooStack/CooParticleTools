@@ -30,8 +30,7 @@ const routes = [
   { name: 'pointsbuilder', url: 'editors/pointsbuilder.html', canvas: '#threeHost canvas', controls: ['#btnSaveJson', '#btnResetCamera'], json: ['#btnSaveJson', '#fileJson'] },
   { name: 'composition-pointsbuilder', url: 'editors/composition_pointsbuilder.html', canvas: '#threeHost canvas', controls: ['#btnBackComposition', '#btnSaveJson'], json: ['#btnSaveJson', '#fileJson'] },
   { name: 'generator-pointsbuilder', url: 'editors/pointsbuilder.html?pointsBuilderContext=generator', canvas: '#threeHost canvas', controls: ['#btnPointsBuilderEmitterReturn', '#btnSaveJson'], json: ['#btnSaveJson', '#fileJson'] },
-  { name: 'composition', url: 'editors/composition_builder.html?__perfDebug=1', canvas: '#threeHost canvas', controls: ['#btnProjectEditorTab', '#btnPausePreview'] },
-  { name: 'shader', url: 'editors/shader_builder.html', canvas: '#threeHost canvas', controls: ['#btnExportProject', '#btnPagePost'], json: ['#btnExportProject', '#fileProject'] },
+  { name: 'composition', url: 'editors/composition_builder.html?__perfDebug=1', canvas: '#threeHost canvas', controls: ['.dv-tab:has-text("项目设置")', '#btnPausePreview'] },
   { name: 'generator', url: 'editors/generator.html', canvas: '#viewport canvas', controls: ['#btnPlay', '#btnExportJson'], json: ['#btnExportJson', '#importJsonFile'] },
   { name: 'bezier', url: 'editors/bezier.html', canvas: '#c', controls: ['#btnReset', '#btnExport'] },
   { name: 'composition-bezier', url: 'editors/assets/composition_builder/bezier_tool.html', canvas: '#chart', controls: ['#btnResetLinear'] },
@@ -60,22 +59,11 @@ async function downloadJson(page, selector, filename) {
   return JSON.parse(fs.readFileSync(filename, 'utf8'));
 }
 
-function stablePayload(payload, route) {
+function stablePayload(payload) {
   const clone = JSON.parse(JSON.stringify(payload));
   // Export timestamps are transport metadata, not project state.
   delete clone.exportedAt;
   delete clone.savedAt;
-  if (route.name === 'shader') {
-    // syncNodeParamsFromShaderSource recreates implicit input samplers on import.
-    // Graph node/link identities and all sampler values remain part of the check.
-    for (const node of clone.post?.nodes || []) {
-      for (const param of node.params || []) {
-        if (param.type === 'texture' && param.sourceType === 'connection' && param.name === 'uParam') {
-          delete param.id;
-        }
-      }
-    }
-  }
   return clone;
 }
 
@@ -89,32 +77,15 @@ async function jsonRoundTrip(page, route, result) {
   const first = await downloadJson(page, button, firstPath);
   assert.ok(first && typeof first === 'object', 'Export must contain a JSON object');
   result.json = { stage: 'exported', keys: Object.keys(first) };
-  // Record short-lived import notifications before setInputFiles returns.
-  await page.evaluate(() => {
-    window.__migrationImportMessages = [];
-    window.__migrationImportObserver?.disconnect();
-    window.__migrationImportObserver = new MutationObserver(() => {
-      for (const element of document.querySelectorAll('.toast')) {
-        const text = element.textContent;
-        if (text && !window.__migrationImportMessages.includes(text)) window.__migrationImportMessages.push(text);
-      }
-    });
-    window.__migrationImportObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
-  });
   await page.locator(input).setInputFiles(firstPath);
   result.json.stage = 'file-submitted';
   await page.waitForFunction(selector => document.querySelector(selector).value === '', input, { timeout: 20000 });
-  if (route.name === 'shader') {
-    await page.waitForFunction(() => window.__migrationImportMessages
-      .some(text => text.includes('\u9879\u76ee\u5df2\u5bfc\u5165')), undefined, { timeout: 20000 });
-  }
   result.json.stage = 'import-completed';
   const second = await downloadJson(page, button, path.join(output, `${route.name}-after.json`));
-  assert.deepEqual(stablePayload(second, route), stablePayload(first, route), 'JSON import/export preserves project state');
+  assert.deepEqual(stablePayload(second), stablePayload(first), 'JSON import/export preserves project state');
   result.json = {
     passed: true, keys: Object.keys(first),
-    ignoredMetadata: route.name === 'shader'
-      ? ['exportedAt', 'implicit uParam input-sampler id'] : ['exportedAt', 'savedAt'],
+    ignoredMetadata: ['exportedAt', 'savedAt'],
   };
 }
 
@@ -190,13 +161,10 @@ async function productionWorkerChecks(page, result) {
 
 async function exerciseControls(page, route) {
   if (route.name === 'composition') {
-    await page.locator('#btnProjectEditorTab').click();
+    await page.locator('.dv-tab').filter({ hasText: /^项目设置$/ }).click();
     assert.equal(await page.locator('#projectSection').isVisible(), true);
-    await page.locator('#btnCardEditorTab').click();
-  } else if (route.name === 'shader') {
-    await page.locator('#btnPagePost').click();
-    assert.equal(await page.locator('#graphCanvasWrap').isVisible(), true);
-    await page.locator('#btnPageModel').click();
+    await page.locator('.dv-tab').filter({ hasText: /^属性$/ }).click();
+    assert.equal(await page.locator('#cardsRoot').isVisible(), true);
   } else if (route.name === 'generator') {
     await page.locator('#btnPlay').click();
     await page.locator('#btnPause').click();

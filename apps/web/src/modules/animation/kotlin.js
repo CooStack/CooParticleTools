@@ -1,10 +1,11 @@
 import { compileScore, fields, sourceLife, syncsVariable, valueTypes } from './score.js';
 import { withBranches } from './branches.js';
 import { emitsDisplays, exportMotion } from './kotlin-motion.ts';
+import { emitterSpace } from './space.ts';
 import { formatGeneratorKotlinLiteral, parseGeneratorVectorLiteral } from '../generator/bindings.js';
 import { activeKeys, channels, controlValues, defaultHandles, independent, initialFor, segments, spatial, spatialControls, vectorTypes } from './keyframes.js';
 import { kotlinMapping, kotlinMappingMismatch } from '../minecraft/kotlin-mapping.ts';
-import { normalizeCompositionMapping } from '../composition/editor/kotlin_mapping.ts';
+import { normalizeCompositionMapping } from '../composition/kotlin-mapping.ts';
 
 const identifier = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const kotlinKeywords = new Set('as break class continue do else false for fun if in interface is null object package return super this throw true try typealias typeof val var when while'.split(' '));
@@ -178,9 +179,10 @@ export function animationKotlin(project, sources, target) {
     if (continuous)program.push('    if (effect.canceled) { cancel(); return@action }');
     if (display) program.push('    effect.pos = pos', `    effect.setFrame(${track.frame})`);
     else if (p >= 0 || track) program.push('    effect.teleportTo(pos)');
-    if ((p >= 0 || track || c.followParticles) && gen && source.sharedGpuSpace?.enabled) {
+    const space = emitterSpace(e);
+    if (space && (p >= 0 || track || space === 'LOCAL')) {
       imports.add('cn.coostack.cooparticlesapi.network.particle.emitters.CParticleEmitterSpace');
-      program.push(`    if (${starting}) effect.space = CParticleEmitterSpace.${c.followParticles ? 'LOCAL' : 'WORLD'}`);
+      program.push(`    if (${starting}) effect.space = CParticleEmitterSpace.${space}`);
     }
     if (gen && stopping) program.push(`    if (${starting}) effect.maxTick = ${e.life}${track ? ' - age' : ''}`);
     if (gen && sourceLife(e.asset, source) === 1 && e.life > 1 && source.rootLifecycle?.mode !== 'interval_n_tick')

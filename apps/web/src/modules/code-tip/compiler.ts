@@ -1,29 +1,14 @@
 import { createId } from "./utils.ts";
 import compilerAsset from "typescript/lib/typescript.js?url";
-import { isRecord, type Disposable } from "./core-types.ts";
+import { isRecord, type Disposable, type CompilerDiagnostic, type CompilerOutput as CompileResult } from "./core-types.ts";
+
+export type { CompilerDiagnostic, CompileResult };
 
 export interface CompilePayload {
   language?: string;
   mode?: string;
   sourceMap?: boolean;
   code?: string;
-}
-
-export interface CompilerDiagnostic {
-  code: number | string;
-  category: string;
-  message: string;
-  line: number;
-  column: number;
-  endLine: number;
-  endColumn: number;
-}
-
-export interface CompileResult {
-  code: string;
-  errors: CompilerDiagnostic[];
-  warnings: CompilerDiagnostic[];
-  sourcemap: string;
 }
 
 export interface CompilerOptions { workerUrl?: string | URL }

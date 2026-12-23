@@ -19,8 +19,8 @@ body[data-theme="light-1"] {
     --danger-ink: #171513;
 }
 
-body[data-theme]:not(:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"])) :is(.btn.primary, button.btn.primary, .tab.active, .config-tab.active, .right-tab.active),
-body[data-theme]:not(:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"])) :is(.btn.primary, button.btn.primary, .tab.active, .config-tab.active, .right-tab.active):hover {
+body[data-theme]:not(:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"])) :is(.btn.primary, button.btn.primary, .tab.active, .config-tab.active, .right-tab.active),
+body[data-theme]:not(:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"])) :is(.btn.primary, button.btn.primary, .tab.active, .config-tab.active, .right-tab.active):hover {
     background: var(--accent);
     color: var(--accent-ink);
     border-color: var(--accent);

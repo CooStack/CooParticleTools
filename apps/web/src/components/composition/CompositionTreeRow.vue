@@ -44,13 +44,13 @@ function menu(event: MouseEvent, row: TreeRow, children: boolean) {
         :aria-label="primary ? rowTitle : undefined"
         @click.stop="emit('action', { type: 'select', address: row.address, append: $event.ctrlKey || $event.metaKey, range: $event.shiftKey })">
         <span class="tree-handle" aria-hidden="true" @pointerdown="emit('drag', $event, row)">
-          <TreeIcon :name="row.label === 'sequenced' ? 'spline' : primary || row.composition ? 'waypoints' : 'circle-dot'" />
+          <TreeIcon :name="row.label === 'sequenced' ? 'spline' : primary || row.composition ? 'coo-composition' : 'circle-dot'" />
         </span>
         <span class="tree-node-name">{{ projectName || row.name }}</span>
         <span v-if="primary && projectName && row.name !== '卡片 1'" class="tree-card-alias">{{ row.name }}</span>
         <span class="tree-type-badge">{{ primary ? '主卡片' : row.label }}</span>
       </button>
-      <span v-if="row.solo" class="tree-solo-mark" title="独显">S</span>
+      <span v-if="row.solo" class="tree-solo-mark" role="img" aria-label="独显" title="独显"><TreeIcon name="coo-focus" /></span>
       <div class="composition-tree-actions">
         <button v-if="row.composition" type="button" class="iconbtn" data-tree-action="add-child-menu"
           :data-tree-card="row.address.cardId" :data-tree-path="row.address.path.join('.')"
@@ -78,3 +78,20 @@ function menu(event: MouseEvent, row: TreeRow, children: boolean) {
     </div>
   </div>
 </template>
+
+<style scoped>
+@media (prefers-reduced-motion: no-preference) {
+  html[data-motion=full] .composition-tree-children {
+    transition: translate var(--ui-motion-fold) var(--ui-motion-fold-ease);
+  }
+  html[data-motion=full] .editor-fold--closed > .editor-fold__clip > .composition-tree-children {
+    translate: -9px 0;
+    transition-duration: var(--ui-motion-fold-close);
+  }
+}
+.tree-solo-mark {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+</style>

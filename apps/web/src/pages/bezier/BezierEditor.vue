@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import NumericInput from '../../components/NumericInput.vue';
+import SharedIcon from '../../components/SharedIcon.vue';
 import { installCustomSelects, refreshCustomSelects } from '../../modules/controls/custom-select';
 import {
   applyClamp, dragHandle, exportCurve, finiteNumber, hitTest, sampleCount, screenDeltaToWorld, viewRange,
@@ -111,7 +112,7 @@ onBeforeUnmount(() => {
       <div class="surface">
         <div class="topbar">
           <div class="title">
-            <a class="btn ghost" href="./index.html">项目</a>
+            <a class="btn ghost" href="./index.html"><SharedIcon name="coo-back" />项目</a>
             <h1>Bezier Curve Editor</h1>
             <span id="modeBadge" class="badge accent">{{ state.mode === 'value' ? 'VALUE' : 'SPEED' }}</span>
             <span id="targetBadge" class="badge">target=({{ state.target.x.toFixed(2) }},{{ state.target.y.toFixed(2) }})</span>
@@ -198,8 +199,8 @@ onBeforeUnmount(() => {
               <div class="row">
                 <div class="label">Helpers</div>
                 <div class="ctrl">
-                  <button id="btnToggleHelpers" class="btn" @click="state.showHelpers = !state.showHelpers">Toggle</button>
-                  <button id="btnReset" class="btn" @click="reset">Reset</button>
+                  <button id="btnToggleHelpers" class="btn" :aria-pressed="state.showHelpers" @click="state.showHelpers = !state.showHelpers"><SharedIcon :name="state.showHelpers ? 'coo-eye' : 'coo-eye-off'" />Toggle</button>
+                  <button id="btnReset" class="btn" @click="reset"><SharedIcon name="rotate-ccw" />Reset</button>
                 </div>
               </div>
 
@@ -240,7 +241,7 @@ onBeforeUnmount(() => {
                 </div>
               </div>
               <div class="help">
-                这是显示范围，不影响导出。想看更大范围就把 max/min 拉开。
+                增大 max 或减小 min 可扩大显示范围，导出结果不变。
               </div>
             </div>
           </div>
@@ -270,8 +271,8 @@ onBeforeUnmount(() => {
               </div>
 
               <div class="footerBtns">
-                <button id="btnExport" class="btn primary" @click="generate">Generate</button>
-                <button id="btnCopy" class="btn" @click="copy">{{ copyLabel }}</button>
+                <button id="btnExport" class="btn primary" @click="generate"><SharedIcon name="file-code" />Generate</button>
+                <button id="btnCopy" class="btn" @click="copy"><SharedIcon name="copy" />{{ copyLabel }}</button>
               </div>
 
               <textarea id="out" v-model="output" spellcheck="false"></textarea>

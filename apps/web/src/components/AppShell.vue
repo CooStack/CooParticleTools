@@ -11,7 +11,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppTitleBar from './AppTitleBar.vue';
-import { getElectronShell } from '../services/shell/electron-shell.js';
+import { getElectronShell } from '../services/shell/bridge.js';
 import { findThemeHost, readChromeColors } from '../utils/window-chrome.js';
 
 const route = useRoute();

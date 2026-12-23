@@ -22,14 +22,14 @@ const menuItems = computed(() => {
   const siblings = treeSiblings(model.value, row.address);
   const index = siblings.findIndex(item => item.key === row.key);
   if (children) return [
-    { type: 'add-shape' as const, label: '合成', icon: 'plus', disabled: false },
+    { type: 'add-shape' as const, label: '合成', icon: 'coo-composition', disabled: false },
     { type: 'add-particle' as const, label: '粒子', icon: 'circle-dot', disabled: false }
   ];
   return [
-    { type: 'up' as const, label: '上移', icon: 'move', disabled: index <= 0 },
-    { type: 'down' as const, label: '下移', icon: 'move', disabled: index === siblings.length - 1 },
-    { type: 'duplicate' as const, label: '复制', icon: 'repeat', disabled: false },
-    { type: 'delete' as const, label: '删除', icon: 'minus', disabled: false }
+    { type: 'up' as const, label: '上移', icon: 'coo-arrow-up', disabled: index <= 0 },
+    { type: 'down' as const, label: '下移', icon: 'coo-arrow-down', disabled: index === siblings.length - 1 },
+    { type: 'duplicate' as const, label: '复制', icon: 'copy', disabled: false },
+    { type: 'delete' as const, label: '删除', icon: 'trash', disabled: false }
   ];
 });
 
@@ -168,11 +168,11 @@ onBeforeUnmount(() => {
             <div class="tree-menu-divider"></div>
             <button type="button" role="menuitemcheckbox" :aria-checked="menu.row.visible" data-tree-action="visibility"
               :data-tree-card="menu.row.address.cardId" @click="dispatch({ type: 'visibility', address: menu.row.address })">
-              <TreeIcon name="circle-dot" /><span>{{ menu.row.visible ? '隐藏合成' : '显示合成' }}</span>
+              <TreeIcon :name="menu.row.visible ? 'coo-eye-off' : 'coo-eye'" /><span>{{ menu.row.visible ? '隐藏合成' : '显示合成' }}</span>
             </button>
             <button type="button" role="menuitemcheckbox" :aria-checked="menu.row.solo" data-tree-action="solo"
               :data-tree-card="menu.row.address.cardId" @click="dispatch({ type: 'solo', address: menu.row.address })">
-              <TreeIcon name="maximize" /><span>{{ menu.row.solo ? '取消独显' : '独显合成' }}</span>
+              <TreeIcon name="coo-focus" /><span>{{ menu.row.solo ? '取消独显' : '独显合成' }}</span>
             </button>
           </template>
         </template>

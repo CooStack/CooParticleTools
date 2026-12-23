@@ -63,13 +63,14 @@ test('shared package ancestors target themselves for new packages and show sibli
 
 test('project file labels omit the terminal extension while preserving type, icon and path', () => {
   const module = sampleModule();
-  module.tree.files = ['Scene.v2.CPE', 'Scene.cpc', 'Sword.CPD', 'Dots.cpb', 'Generic.cp'].map(name => ({ name, filePath: `common/${name}` }));
+  module.tree.files = ['Scene.v2.CPE', 'Scene.cpc', 'Sword.CPD', 'Dots.cpb', 'Wave.cpa', 'Generic.cp'].map(name => ({ name, filePath: `common/${name}` }));
   const rows = flattenParticleProjectTree(buildParticleProjectTree([module]), new Map()).filter(row => row.filePath);
   assert.deepEqual(rows.map(({ label, projectType, icon }) => [label, projectType, icon]), [
-    ['Scene.v2', 'generator', 'circle-dot'],
-    ['Scene', 'composition', 'panels-top-left'],
-    ['Sword', 'display', 'square'],
-    ['Dots', 'pointsbuilder', 'waypoints'],
+    ['Scene.v2', 'generator', 'coo-generator'],
+    ['Scene', 'composition', 'coo-composition'],
+    ['Sword', 'display', 'coo-display'],
+    ['Dots', 'pointsbuilder', 'coo-pointsbuilder'],
+    ['Wave', 'animation', 'coo-animation'],
     ['Generic', 'generic', 'file-code']
   ]);
   assert.deepEqual(rows.map(row => row.filePath), module.tree.files.map(file => file.filePath));

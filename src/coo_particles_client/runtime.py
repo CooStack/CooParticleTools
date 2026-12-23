@@ -4,6 +4,7 @@ import logging
 import threading
 from dataclasses import dataclass
 
+from .api import ApiRouter
 from .config import ClientConfig
 from .frontend import FrontendManager, FrontendResult
 from .optimizer import OptimizationService
@@ -28,14 +29,26 @@ class ClientRuntime:
         self.projects = ProjectStore(config.data_dir / "projects")
         self.plugins = PluginManager(config.plugin_dirs, config.data_dir, self.projects)
         self.social = BilibiliStatService(config.data_dir / "cache")
-        self.optimizer = OptimizationService(self)
+        self.optimizer = OptimizationService(
+            web_dist_dir=config.web_dist_dir,
+            data_dir=config.data_dir,
+            projects=self.projects,
+            plugins=self.plugins,
+        )
+        self.api = ApiRouter(
+            config=config,
+            projects=self.projects,
+            plugins=self.plugins,
+            social=self.social,
+            optimizer=self.optimizer,
+        )
         self.server: LocalServer | None = None
 
     def start(self) -> LaunchInfo:
         self.config.data_dir.mkdir(parents=True, exist_ok=True)
         frontend_result = self.frontend.ensure_ready(rebuild=self.config.rebuild, skip_build=self.config.skip_build)
         self.plugins.reload()
-        self.server = LocalServer(self)
+        self.server = LocalServer(self.config.web_dist_dir, self.api.dispatch)
         address = self.server.start(self.config.host, self.config.port)
         threading.Thread(target=self._prewarm_background, name="coo-particles-client-prewarm", daemon=True).start()
         return LaunchInfo(url=f"http://{address[0]}:{address[1]}/", frontend=frontend_result)

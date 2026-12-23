@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import {OrbitControls} from "three/addons/controls/OrbitControls.js";
 import { animateEditorFold } from "../../workspace/editor-fold.ts";
+import { iconMarkup } from "../../controls/icon.ts";
 import { createCardInputs, initCardSystem } from "./cards.ts";
 import { initFilterSystem } from "./filters.ts";
 import { initHotkeysSystem } from "./hotkeys.ts";
@@ -74,7 +75,7 @@ import {
 } from "./io.ts";
 import { getDisplayPointsSession } from './display-session.ts';
 
-const JSZIP_URL = `${import.meta.env.BASE_URL}editors/assets/shader_builder/js/jszip.min.js`;
+const JSZIP_URL = `${import.meta.env.BASE_URL}editors/assets/shared/js/jszip.min.js`;
 const NATIVE_SUGGESTION_SKIP_INPUT_TYPES = new Set([
     "button",
     "checkbox",
@@ -516,7 +517,8 @@ function initPointsBuilderMain() {
         const closeBtn = document.createElement("button");
         closeBtn.type = "button";
         closeBtn.className = "pb-context-panel-close";
-        closeBtn.textContent = "✕";
+        closeBtn.innerHTML = iconMarkup("x");
+        closeBtn.title = "关闭参数同步";
         closeBtn.addEventListener("click", () => hideQuickSyncPanel());
         head.appendChild(title);
         head.appendChild(closeBtn);
@@ -2274,11 +2276,12 @@ function initPointsBuilderMain() {
     function toggleCompositionReferenceCollapse(button) {
         const id = String(button?.dataset?.referenceCollapse || "");
         if (!id) return;
-        compositionReferenceCollapsed[id] = compositionReferenceCollapsed[id] !== true;
+        const collapsed = button.getAttribute("aria-expanded") === "true";
+        compositionReferenceCollapsed[id] = collapsed;
         saveCompositionReferenceCollapsed();
         const section = button.closest?.("[data-reference-group]");
         const children = section?.querySelector?.(":scope > .composition-reference-children");
-        const collapsed = compositionReferenceCollapsed[id] === true;
+        button.setAttribute("aria-expanded", String(!collapsed));
         const title = section?.querySelector?.(":scope > .composition-reference-group-head .composition-reference-group-title")?.textContent || "节点";
         button.setAttribute("aria-label", `${collapsed ? "展开" : "折叠"} ${title}`);
         button.title = collapsed ? "展开节点" : "折叠节点";
@@ -2287,22 +2290,7 @@ function initPointsBuilderMain() {
             : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
         section?.classList.toggle("collapsed", collapsed);
         if (!children) return;
-        children.classList.toggle("collapsed", collapsed);
-        if (collapsed) {
-            children.style.maxHeight = `${children.scrollHeight}px`;
-            requestAnimationFrame(() => {
-                children.style.maxHeight = "0px";
-            });
-        } else {
-            children.style.maxHeight = "0px";
-            requestAnimationFrame(() => {
-                children.classList.remove("collapsed");
-                children.style.maxHeight = `${children.scrollHeight}px`;
-            });
-            window.setTimeout(() => {
-                if (!children.classList.contains("collapsed")) children.style.maxHeight = "";
-            }, 260);
-        }
+        animateEditorFold(children, collapsed, () => children.classList.toggle("collapsed", collapsed));
     }
 
     function renderCompositionReferencePanel() {
@@ -2380,13 +2368,13 @@ function initPointsBuilderMain() {
                 : '<path d="m6 9 6 6 6-6"/>';
             return `<section class="composition-reference-group${collapsed ? " collapsed" : ""}" data-reference-group="${escapeReferenceText(group.id)}" data-reference-depth="${group.depth || 0}" style="--reference-depth:${group.depth || 0}">
                 <div class="composition-reference-group-head">
-                    ${hasChildren ? `<button class="composition-reference-collapse" type="button" data-reference-collapse="${escapeReferenceText(group.id)}" aria-label="${collapsed ? "展开" : "折叠"} ${escapeReferenceText(title)}" title="${collapsed ? "展开节点" : "折叠节点"}"><svg viewBox="0 0 24 24" aria-hidden="true">${collapseIcon}</svg></button>` : '<span class="composition-reference-collapse-spacer" aria-hidden="true"></span>'}
+                    ${hasChildren ? `<button class="composition-reference-collapse" type="button" data-reference-collapse="${escapeReferenceText(group.id)}" aria-expanded="${!collapsed}" aria-label="${collapsed ? "展开" : "折叠"} ${escapeReferenceText(title)}" title="${collapsed ? "展开节点" : "折叠节点"}"><svg viewBox="0 0 24 24" aria-hidden="true">${collapseIcon}</svg></button>` : '<span class="composition-reference-collapse-spacer" aria-hidden="true"></span>'}
                     <div class="composition-reference-group-title" title="${escapeReferenceText(title)}">${escapeReferenceText(title)}</div>
                     <div class="composition-reference-group-meta">${escapeReferenceText(meta)}</div>
                     <button class="composition-reference-eye${group.visible ? " visible" : ""}" type="button" data-reference-eye="${escapeReferenceText(group.id)}" ${eyeDisabled ? "disabled" : ""} aria-label="${group.visible ? "隐藏" : "显示"} ${escapeReferenceText(group.isCurrent ? (group.depth > 0 ? "当前节点" : "当前卡片") : group.name)}" title="${eyeDisabled ? "已启用只显示当前卡片" : (group.visible ? "隐藏" : "显示")}"><svg viewBox="0 0 24 24" aria-hidden="true">${eyePath}</svg></button>
                 </div>
                 ${group.isCurrent ? `<div class="composition-reference-placeholder">当前编辑内容保留在主场景；可使用当前卡片或当前节点行的小眼睛显示参考位置。</div>` : ""}
-                ${hasChildren ? `<div class="composition-reference-children${collapsed ? " collapsed" : ""}">${childGroups.map(renderGroup).join("")}</div>` : ""}
+                ${hasChildren ? `<div class="composition-reference-children${collapsed ? " collapsed" : ""}" style="transition:none" ${collapsed ? "inert" : ""}>${childGroups.map(renderGroup).join("")}</div>` : ""}
             </section>`;
         };
         const html = groups.filter((group) => !group.parentId).map(renderGroup).join("");
@@ -2465,39 +2453,7 @@ function initPointsBuilderMain() {
             });
         });
         elCompositionReferenceRoot.querySelectorAll("[data-reference-collapse]").forEach((button) => {
-            button.addEventListener("click", () => {
-                const id = String(button.dataset.referenceCollapse || "");
-                if (!id) return;
-                compositionReferenceCollapsed[id] = compositionReferenceCollapsed[id] !== true;
-                saveCompositionReferenceCollapsed();
-                const section = button.closest?.("[data-reference-group]");
-                const children = section?.querySelector?.(":scope > .composition-reference-children");
-                const collapsed = compositionReferenceCollapsed[id] === true;
-                const title = section?.querySelector?.(":scope > .composition-reference-group-head .composition-reference-group-title")?.textContent || "节点";
-                button.setAttribute("aria-label", `${collapsed ? "展开" : "折叠"} ${title}`);
-                button.title = collapsed ? "展开节点" : "折叠节点";
-                button.innerHTML = collapsed
-                    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>'
-                    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
-                section?.classList.toggle("collapsed", collapsed);
-                if (!children) return;
-                children.classList.toggle("collapsed", collapsed);
-                if (collapsed) {
-                    children.style.maxHeight = `${children.scrollHeight}px`;
-                    requestAnimationFrame(() => {
-                        children.style.maxHeight = "0px";
-                    });
-                } else {
-                    children.style.maxHeight = "0px";
-                    requestAnimationFrame(() => {
-                        children.classList.remove("collapsed");
-                        children.style.maxHeight = `${children.scrollHeight}px`;
-                    });
-                    window.setTimeout(() => {
-                        if (!children.classList.contains("collapsed")) children.style.maxHeight = "";
-                    }, 260);
-                }
-            });
+            button.addEventListener("click", () => toggleCompositionReferenceCollapse(button));
         });
     }
 
@@ -4992,7 +4948,7 @@ function initPointsBuilderMain() {
                     <button class="builder-reference-mode-option active pb-tooltip-anchor" type="button" data-mode="registered" data-tip="注册式：目标 ID 不存在时注册当前原型，存在时引用已有原型。">
                         <strong>注册式</strong><span>创建或引用</span>
                     </button>
-                    <button class="builder-reference-mode-option pb-tooltip-anchor" type="button" data-mode="indexed" data-tip="索引式：复制当前原型为当前卡片独享版本，后续编辑不会同步其他卡片。">
+                    <button class="builder-reference-mode-option pb-tooltip-anchor" type="button" data-mode="indexed" data-tip="索引式：复制原型，后续修改仅对当前卡片生效。">
                         <strong>索引式</strong><span>当前卡片独享</span>
                     </button>
                     <button class="builder-reference-mode-option pb-tooltip-anchor" type="button" data-mode="linked" data-tip="联动式：重命名注册原型，并同步更新所有相同 ID 的实例引用。">

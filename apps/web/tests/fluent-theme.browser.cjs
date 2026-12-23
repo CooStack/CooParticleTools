@@ -13,11 +13,10 @@ const routes = {
   pointsbuilder: '.topbar',
   'generator-pointsbuilder': '.topbar',
   'composition-pointsbuilder': '.topbar',
-  'shader-builder': '.topbar',
   animation: '.animation-header',
   bezier: '.bezier-editor'
 };
-const framed = new Set(['composition', 'pointsbuilder', 'generator-pointsbuilder', 'composition-pointsbuilder', 'shader-builder']);
+const framed = new Set(['composition', 'pointsbuilder', 'generator-pointsbuilder', 'composition-pointsbuilder']);
 const themes = {
   'glass-light': ['rgb(243, 242, 241)', 'rgb(32, 31, 30)', /Segoe UI Variable/],
   'glass-dark': ['rgb(27, 27, 27)', 'rgb(243, 242, 241)', /Segoe UI Variable/],
@@ -26,7 +25,11 @@ const themes = {
   'macos-vibrancy-light': ['rgb(232, 232, 237)', 'rgb(32, 32, 36)', /SF Pro Text/],
   'macos-vibrancy-dark': ['rgb(28, 28, 30)', 'rgb(241, 241, 243)', /SF Pro Text/],
   'japanese-fresh-light': ['rgb(250, 250, 248)', 'rgb(74, 74, 70)', /Inter/],
-  'japanese-fresh-dark': ['rgb(37, 43, 41)', 'rgb(238, 238, 230)', /Inter/]
+  'japanese-fresh-dark': ['rgb(37, 43, 41)', 'rgb(238, 238, 230)', /Inter/],
+  'claude-light': ['rgb(250, 249, 245)', 'rgb(40, 38, 33)', /Inter/],
+  'claude-dark': ['rgb(38, 38, 36)', 'rgb(245, 244, 237)', /Inter/],
+  'claude-parchment-light': ['rgb(244, 234, 213)', 'rgb(53, 41, 30)', /Inter/],
+  'claude-parchment-dark': ['rgb(40, 34, 28)', 'rgb(245, 232, 205)', /Inter/]
 };
 const waitForCanvasPaint = (page) =>
   page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -64,7 +67,7 @@ const waitForCanvasPaint = (page) =>
           assert.ok(styles.width <= width, `${route}: horizontal overflow (${styles.width} > ${width})`);
           assert.deepEqual(errors, [], route);
           if (route === 'workbench' || route === 'generator') {
-            await page.screenshot({ path: path.join(output, `${route}-${theme}-${width}.png`) });
+            await page.screenshot({ animations: 'disabled', path: path.join(output, `${route}-${theme}-${width}.png`) });
           }
           page.off('pageerror', onError);
           console.log(`PASS ${theme} ${width} ${route}`);
@@ -94,7 +97,8 @@ const waitForCanvasPaint = (page) =>
     const options = page.getByRole('option');
     assert.deepEqual(await options.allTextContents(), [
       'Fluent 浅色', 'Fluent 深色', '企业浅色', '企业深色',
-      'macOS 亮色', 'macOS 暗色', '日系亮色', '日系暗色'
+      'macOS 亮色', 'macOS 暗色', '日系亮色', '日系暗色', 'Claude Light', 'Claude Dark',
+      'Claude 羊皮纸亮色', 'Claude 羊皮纸暗色'
     ]);
     const panel = page.locator('.cp-select-panel[data-state="open"]');
     assert.equal(await panel.evaluate(el => getComputedStyle(el).backdropFilter), 'blur(30px)');
@@ -127,6 +131,28 @@ const waitForCanvasPaint = (page) =>
     await editorWindow.close();
     await page.reload();
     assert.equal(await page.locator('body').getAttribute('data-theme'), newThemes.at(-1));
+    const dock = await context.newPage();
+    await dock.goto(`${base}/generator`);
+    const opened = context.waitForEvent('page');
+    await dock.locator('.coo-dock-action:visible').first().click();
+    const popout = await opened;
+    await popout.locator('.coo-dock-popout-root').waitFor();
+    await page.getByRole('button', { name: '首选项', exact: true }).click();
+    for (const [label, id] of [
+      ['Claude Light', 'claude-light'], ['Claude Dark', 'claude-dark'],
+      ['Claude 羊皮纸亮色', 'claude-parchment-light'], ['Claude 羊皮纸暗色', 'claude-parchment-dark']
+    ]) {
+      await trigger.click();
+      await page.getByRole('option', { name: label, exact: true }).click();
+      for (const view of [page, dock, popout]) {
+        const body = view.locator(`body[data-theme="${id}"]`);
+        await body.waitFor({ state: 'attached' });
+        assert.equal(await body.evaluate(el => getComputedStyle(el).backgroundColor), themes[id][0]);
+      }
+      await popout.screenshot({ animations: 'disabled', path: path.join(output, `popout-${id}.png`) });
+      console.log(`PASS ${id} live popout sync`);
+    }
+    await popout.close();
     await context.close();
 
     for (const theme of ['glass-dark', 'corporate-dark', ...newThemes]) {

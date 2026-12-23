@@ -20,9 +20,12 @@ function syncDisplays(){
   if(!layer)return;
   const nodes=[...(props.displays||[])];
   for(const point of props.points)if(point.displayEmission){
-    for(const node of evaluateEmittedDisplay(point,ctx.camera.position))nodes.push({...node,clipId:point.clipId});
+    for(const node of evaluateEmittedDisplay(point,ctx.camera.position))nodes.push({...node,clipId:point.clipId,motionOrigin:point});
   }
-  layer.sync(nodes,props.tick);
+  layer.sync(nodes,props.tick,props.interpolationMs>0);
+}
+function interpolateDisplays(alpha){
+  layer?.interpolate(alpha);
 }
 function pickDisplay(event){
   if(!layer.group.children.length||gizmo.blocks(event)||!press||Math.hypot(event.clientX-press.x,event.clientY-press.y)>4)return;
@@ -207,9 +210,9 @@ onBeforeUnmount(()=>{ctx?.controls.removeEventListener('change',camera);overlay?
 });
 </script>
 <template>
-  <PreviewCanvas bare :points="particles" :interpolation-ms="interpolationMs" @ready="ready" />
+  <PreviewCanvas bare :points="particles" :interpolation-ms="interpolationMs" @ready="ready" @interpolate="interpolateDisplays" />
   <output v-if="displayError" class="display-error" role="alert">{{ displayError }}</output>
-  <button v-if="vectorTrack" class="focus-trace" title="聚焦变量轨迹" @click="focusTrace"><SharedIcon name="maximize"/></button>
+  <button v-if="vectorTrack" class="focus-trace" title="聚焦变量轨迹" aria-label="聚焦变量轨迹" @click="focusTrace"><SharedIcon name="coo-focus"/></button>
 </template>
 <style scoped>
 .focus-trace{position:absolute;top:6px;right:6px}

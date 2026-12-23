@@ -34,17 +34,16 @@ test('every themed document loads the shared theme stylesheets', async () => {
     'composition_pointsbuilder.html',
     'generator.html',
     'pointsbuilder.html',
-    'shader_builder.html',
     'assets/composition_builder/bezier_tool.html'
   ];
   for (const page of pages) {
     const html = documentShell(page);
-    for (const css of ['glass-theme.css', 'corporate-clean.css', 'macos-vibrancy.css', 'japanese-fresh.css']) {
+    for (const css of ['glass-theme.css', 'corporate-clean.css', 'macos-vibrancy.css', 'japanese-fresh.css', 'claude.css']) {
       assert.ok(html.includes(css), `${page} does not load ${css}`);
     }
   }
   const shell = await readFile(new URL('../index.html', import.meta.url), 'utf8');
-  for (const css of ['macos-vibrancy.css', 'japanese-fresh.css']) {
+  for (const css of ['macos-vibrancy.css', 'japanese-fresh.css', 'claude.css']) {
     assert.ok(shell.includes(css), `the app shell does not load ${css}`);
   }
 });
@@ -56,7 +55,6 @@ test('the pixel skin is gone and no page still links it', async () => {
     'composition_pointsbuilder.html',
     'generator.html',
     'pointsbuilder.html',
-    'shader_builder.html',
     'assets/composition_builder/bezier_tool.html'
   ];
   for (const page of pages) {

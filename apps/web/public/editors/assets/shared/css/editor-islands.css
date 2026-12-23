@@ -293,69 +293,6 @@ body[data-editor-layout="islands"] .preview-editor-root > .composition-editor-ca
     box-shadow: none;
 }
 
-/* Shader uses grid tracks rather than the builders' flex splitters. */
-body[data-editor-kind="shader"][data-workspace-page="model"] .layout {
-    gap: 0;
-    padding: var(--island-gap);
-    grid-template-columns: minmax(280px, var(--sb-left-w, 28vw)) 16px minmax(280px, 1fr) 16px minmax(300px, var(--sb-right-w, 30vw));
-}
-
-body[data-editor-kind="shader"] .panel > .card {
-    flex-shrink: 0;
-}
-
-body[data-editor-kind="shader"] .sub-head {
-    height: auto;
-    min-height: 34px;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding-block: 6px;
-}
-
-body[data-editor-kind="shader"] .card-title-actions {
-    flex-wrap: wrap;
-    min-width: 0;
-}
-
-body[data-editor-kind="shader"] .card-title-actions > .btn {
-    flex-shrink: 0;
-    white-space: nowrap;
-}
-
-body[data-editor-kind="shader"][data-workspace-page="model"] .viewer {
-    position: relative;
-}
-
-body[data-editor-kind="shader"][data-workspace-page="model"] .viewer-hud {
-    position: absolute;
-    z-index: 2;
-    top: 8px;
-    left: 8px;
-    right: 8px;
-    padding: 6px;
-    border: 1px solid var(--line);
-    border-radius: var(--radius2);
-    background: var(--wb-panel-fill, var(--panel));
-}
-
-@media (max-width: 1280px) {
-    body[data-editor-kind="shader"][data-workspace-page="model"] .layout {
-        grid-template-columns: minmax(0, 1fr);
-        gap: var(--island-gap);
-        align-content: start;
-    }
-
-    body[data-editor-kind="shader"][data-workspace-page="model"] .layout > .viewer {
-        order: -1;
-        height: 380px;
-        min-height: 380px;
-    }
-
-    body[data-editor-kind="shader"][data-workspace-page="model"] .layout > .panel {
-        max-height: 560px;
-    }
-}
-
 @media (max-width: 1100px) {
     body[data-editor-layout="islands"] .page-editor {
         gap: var(--island-gap);

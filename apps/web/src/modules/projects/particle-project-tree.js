@@ -1,21 +1,19 @@
-import { getProjectDefinition, projectTypeFromFileName } from './project-types.js';
+import { getProjectFormat, projectTypeFromFileName } from './project-format.ts';
+import { modulePackageTrees } from './workspace-files.ts';
+
+export { modulePackageTrees, particleProjectPathKey } from './workspace-files.ts';
 
 const sourcePath = ['src', 'main', 'kotlin'];
-const fileIcons = { generator: 'circle-dot', composition: 'panels-top-left', pointsbuilder: 'waypoints', animation: 'play', display: 'square' };
 
 function projectFileDisplay(name) {
   const type = projectTypeFromFileName(name) || 'generic';
+  const definition = getProjectFormat(type);
   return {
     label: type !== 'generic' || /\.cp$/i.test(name) ? name.slice(0, name.lastIndexOf('.')) : name,
     projectType: type,
-    projectLabel: type === 'generator' ? 'Emitter' : getProjectDefinition(type)?.shortLabel || '粒子项目',
-    icon: fileIcons[type] || 'file-code'
+    projectLabel: definition?.workspaceLabel || '粒子项目',
+    icon: definition?.icon || 'file-code'
   };
-}
-
-export function particleProjectPathKey(filePath) {
-  const value = filePath || '';
-  return /^(?:[a-z]:[/\\]|\\\\)/i.test(value) ? value.replaceAll('\\', '/').toLowerCase() : value;
 }
 
 function branch(modulePath, kind, name, path, children, properties = {}) {
@@ -43,10 +41,6 @@ function readPackage(modulePath, pkg, defaultExpanded) {
     packageName,
     defaultExpanded
   });
-}
-
-export function modulePackageTrees({ tree, additionalTrees = [] }) {
-  return tree ? [tree, ...additionalTrees] : [];
 }
 
 export function buildParticleProjectTree(modules) {

@@ -68,7 +68,6 @@ test('builders tell the shell which theme they switched to', async () => {
   const builders = [
     '../src/modules/composition/editor/main.ts',
     '../src/modules/pointsbuilder/editor/main.ts',
-    '../src/modules/shaderbuilder/editor/settings.ts',
     '../src/modules/generator/editor/settings.ts'
   ];
   for (const builder of builders) {

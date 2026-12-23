@@ -2,9 +2,9 @@
 import { computed, provide, ref } from 'vue';
 import NumericInput from '../NumericInput.vue';
 import CustomSelect from '../CustomSelect.vue';
-import { defaultHandles } from '../../modules/animation/keyframes.js';
+import { defaultHandles } from '../../modules/bezier/keyframe.ts';
 import { beginNumericScrub } from '../../modules/controls/numeric-scrub';
-import type { DisplayKey, DisplayTrack } from '../../modules/display/scene';
+import type { DisplayKey, DisplayTrack } from '../../modules/display/project';
 
 const props = defineProps<{ track: DisplayTrack; frame: DisplayKey; label: string; duration: number }>();
 const emit = defineEmits<{ time: [value: number | string]; duplicate: []; remove: []; drag: [active: boolean] }>();

@@ -1,6 +1,7 @@
 <template>
   <div class="particle-project-tree">
     <div v-if="rows.length" role="tree" aria-label="模块和包" aria-multiselectable="true" :aria-owns="rootItemIds" @focusout="leaveTree">
+      <TransitionGroup v-bind="treeRowFold">
       <template v-for="(row, index) in rows" :key="row.key">
         <div :id="itemId(index)" :ref="(element) => setRowElement(row.key, element)"
           role="treeitem" class="project-tree-row"
@@ -27,12 +28,13 @@
           <span class="tree-disclosure" aria-hidden="true">
             <SharedIcon v-if="row.expandable" name="chevron-right" />
           </span>
-          <SharedIcon class="tree-kind-icon" :name="row.icon || (row.expanded ? 'folder-open' : 'folder')" />
+          <SharedIcon class="tree-kind-icon" :class="{ 'project-icon': row.kind === 'file' }" :name="row.icon || (row.expanded ? 'folder-open' : 'folder')" />
           <span class="tree-label">{{ row.label }}</span>
           <small v-if="row.error">目录不可用</small>
         </div>
         <div v-if="row.expanded" :id="groupId(index)" role="group" :aria-owns="childItemIds.get(row.key)" />
       </template>
+      </TransitionGroup>
     </div>
     <slot v-else name="empty" />
   </div>
@@ -41,6 +43,7 @@
 <script setup>
 import { computed, nextTick, ref, useId, watch } from 'vue';
 import SharedIcon from './SharedIcon.vue';
+import { treeRowFold } from '../modules/workspace/tree-row-fold.ts';
 import {
   buildParticleProjectTree, findParticleProjectTreePath, flattenParticleProjectTree, particleProjectPathKey
 } from '../modules/projects/particle-project-tree.js';
@@ -358,10 +361,6 @@ function handleKeys(event, row) {
 .project-tree-row[aria-expanded='true'] .tree-disclosure .shared-icon { transform: rotate(90deg); }
 .tree-kind-icon.shared-icon { flex-basis: 14px; width: 14px; height: 14px; color: var(--muted); }
 .kind-module .tree-kind-icon, .kind-source .tree-kind-icon { color: var(--accent); }
-[data-project-type='generator'] { --file-icon: #a678db; }
-[data-project-type='composition'] { --file-icon: #239f82; }
-[data-project-type='pointsbuilder'] { --file-icon: #c68b32; }
-.kind-file .tree-kind-icon { color: color-mix(in srgb, var(--file-icon, var(--muted)) 76%, var(--text)); }
 .kind-module .tree-label { font-weight: 600; }
 .tree-label { white-space: nowrap; }
 .project-tree-row small { flex: none; margin-inline-start: auto; color: var(--muted); white-space: nowrap; }

@@ -73,7 +73,7 @@
           <template v-if="command.selector.type === 'SourceEquals' || command.selector.type === 'SourceMask'">
             <label class="field"><span>sourceId（运行时 Int）</span><NumericInput :model-value="command.selector.sourceId" integer :step="1" @update:model-value="command.selector.sourceId = toNumber($event, true)" /></label>
             <label v-if="command.selector.type === 'SourceMask'" class="field"><span>sourceMask</span><NumericInput :model-value="command.selector.sourceMask" integer :step="1" @update:model-value="command.selector.sourceMask = toNumber($event, true)" /></label>
-            <div class="compatibility-note compatibility-note--error">sourceId 由运行时 system 分配，不是持久化 emitter ID；不要填写 UUID、字符串 ID 或资源 ID。</div>
+            <div class="compatibility-note compatibility-note--error">sourceId 由运行时 system 分配，请填写本次运行的整数 ID。</div>
           </template>
           <template v-else-if="command.selector.type === 'SignEquals' || command.selector.type === 'SignMask'">
             <label class="field"><span>sign</span><select v-model="command.selector.signRef" class="input force-select"><option value="">请选择</option><option v-for="sign in project.signs" :key="sign.id" :value="sign.id">{{ sign.name }} = {{ sign.value }}</option></select></label>
@@ -121,7 +121,7 @@ const warnings = computed(() => collectCParticleForceWarnings(props.project));
 const vectorItemCache = new WeakMap();
 function pathLockReason(command) {
   const names = pathCommandScopes(props.project, command.id).map((c) => c.name);
-  return names.length ? `路径作用范围：${names.join('、')}。已确认停用的范围不会因全局启用而恢复；其他发射器仍可使用此命令。` : '';
+  return names.length ? `路径作用范围：${names.join('、')}。全局启用后仍保留局部停用设置，其他发射器可使用此命令。` : '';
 }
 
 function isMaskDefinitionError(message) {

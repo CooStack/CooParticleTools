@@ -453,10 +453,10 @@ export function collectPathErrors(project) {
   if (scopedGpu) {
     const cards = gpuParticleTemplates(project);
     if (cards.some((c) => Object.keys(c.bindings || {}).some((key) => /sign|commandMask/.test(key)))) {
-      errors.push('GPU 路径不能与动态 sign / commandMask 绑定组合；无法证明运行时粒子范围互斥');
+      errors.push('动态 sign / commandMask 绑定可能导致粒子作用范围重叠，请先解除绑定再启用 GPU 路径');
     }
     if ((project.forceCommands || []).some((c) => c.enabled !== false && /^Source/.test(c.selector?.type))) {
-      errors.push('GPU 路径不能与运行时 Source 选择器组合；Source ID 不等于编辑器发射器序号');
+      errors.push('Source ID 在运行时分配。使用 GPU 路径前，请停用采用 Source 选择器的命令');
     }
     const commands = (project.forceCommands || []).filter(c => c.enabled !== false);
     for (const command of commands) {

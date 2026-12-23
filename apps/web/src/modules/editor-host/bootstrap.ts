@@ -2,6 +2,8 @@ import { createApp, type Component } from 'vue';
 import { editorDocuments } from './documents';
 import { hydrateDockingWorkspaces } from '../workspace/docking-persistence.ts';
 import { applyAppTheme, watchAppTheme } from '../theme/editor/app-theme.ts';
+import { installMotion } from '../theme/motion.ts';
+import { installCaretMotion } from '../controls/caret-motion.ts';
 
 const components = import.meta.glob<{ default: Component }>('../../pages/**/*.vue');
 const entries = import.meta.glob([
@@ -14,6 +16,7 @@ async function mountEditorDocument(): Promise<void> {
   const key = document.body.dataset.editorDocument || '';
   const definition = editorDocuments[key];
   if (!definition) throw new Error(`Unknown editor document: ${key}`);
+  const stopMotion = installMotion();
   await hydrateDockingWorkspaces();
   const loadComponent = components[`../../pages/${definition.component}.vue`];
   const loadRuntime = definition.entry ? entries[`../${definition.entry}.ts`] : undefined;
@@ -28,6 +31,7 @@ async function mountEditorDocument(): Promise<void> {
     }
   }
   const app = createApp(component, definition.props || {});
+  const stopCaret = installCaretMotion(document);
   const instance = app.mount(document.body) as { ready?: Promise<void> };
   // Editors with a compatibility runtime already subscribe to theme updates.
   const stopThemeWatch = definition.body['data-theme'] && !loadRuntime
@@ -43,12 +47,16 @@ async function mountEditorDocument(): Promise<void> {
     }
     if (definition.workspace) await entries['../workspace/editor-workspace.ts']();
   } catch (error) {
+    stopCaret();
+    stopMotion();
     app.unmount();
     stopThemeWatch?.();
     throw error;
   }
   window.addEventListener('pagehide', event => {
     if (!event.persisted) {
+      stopCaret();
+      stopMotion();
       stopThemeWatch?.();
       app.unmount();
     }

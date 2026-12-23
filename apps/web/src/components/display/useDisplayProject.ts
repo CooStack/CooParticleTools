@@ -2,8 +2,8 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, onBeforeRouteUpdate, onBeforeRouteLeave } from 'vue-router';
 import { consumePendingProject, getElectronShell, workspaceProjectFromRoute } from '../../services/shell/electron-shell.js';
 import { getProjectRepository } from '../../services/repositories/project-repository.js';
-import { parseProjectText } from '../../modules/projects/project-types.js';
-import { createDisplayProject, normalizeDisplayProject } from '../../modules/display/scene';
+import { parseProjectText } from '../../modules/projects/project-format.ts';
+import { createDisplayProject, normalizeDisplayProject, type DisplayProject } from '../../modules/display/scene';
 import { generateDisplayKotlin } from '../../modules/display/kotlin';
 
 function download(name: string, text: string) {
@@ -32,19 +32,28 @@ export function useDisplayProject(nested: { active: () => boolean; flush: () => 
   let lastSaved = '';
   let timer: ReturnType<typeof setTimeout>;
   let queue = Promise.resolve(true);
-  const history: string[] = [];
+  // 导入只替换资源表，已有素材只读。历史共享这些引用，避免每次变换都复制整份 PNG。
+  const history: { text: string; externalItems: DisplayProject['externalItems'] }[] = [];
   const cursor = ref(-1);
   const undoable = computed(() => cursor.value > 0);
   const redoable = computed(() => cursor.value >= 0 && cursor.value < history.length - 1);
 
   function remember() {
     if (!ready.value || dragging.value) return;
-    const text = JSON.stringify(project.value);
-    if (history[cursor.value] === text) return;
+    const { externalItems, ...scene } = project.value;
+    const text = JSON.stringify(scene);
+    const previous = history[cursor.value];
+    if (previous?.text === text && previous.externalItems === externalItems) return;
     history.splice(cursor.value + 1);
-    history.push(text);
+    history.push({ text, externalItems });
     if (history.length > 80) history.shift();
     cursor.value = history.length - 1;
+  }
+  function restoreSnapshot() {
+    const { text, externalItems } = history[cursor.value];
+    const restored: DisplayProject = JSON.parse(text);
+    if (externalItems) restored.externalItems = externalItems;
+    project.value = restored;
   }
   function step(delta: number) {
     if (dragging.value) return;
@@ -52,13 +61,13 @@ export function useDisplayProject(nested: { active: () => boolean; flush: () => 
     const next = cursor.value + delta;
     if (history[next]) {
       cursor.value = next;
-      project.value = JSON.parse(history[next]);
+      restoreSnapshot();
       error.value = '';
     }
   }
   function cancel() {
     if (!dragging.value) return;
-    project.value = JSON.parse(history[cursor.value]);
+    restoreSnapshot();
     dragging.value = false;
   }
   function rememberLocation() {
@@ -133,7 +142,8 @@ export function useDisplayProject(nested: { active: () => boolean; flush: () => 
         }
         if (!result.ok) throw new Error(result.message);
       } else download(`${name}.kt`, generateDisplayKotlin(project.value));
-      notice.value = '已导出 Kotlin';
+      notice.value = Object.keys(project.value.externalItems ?? {}).length
+        ? '已导出 Kotlin，请搜索 TODO 替换外部物品' : '已导出 Kotlin';
     } catch (reason) { error.value = String(reason); }
   }
   function close(event: Event) {

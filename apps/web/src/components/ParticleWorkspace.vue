@@ -61,7 +61,7 @@
       <slot v-if="editing" />
       <div v-else class="workspace-empty">
         <template v-if="loaded && !workspace.root">
-          <SharedIcon name="folder-open" />
+          <img src="/coo-particles.svg" width="64" height="64" alt="" draggable="false" />
           <h1>项目工作区</h1>
           <p v-if="error" role="alert">{{ error }}</p>
           <button class="primary" type="button" :disabled="openingWorkspace" @click="$emit('open-workspace')">
@@ -107,7 +107,7 @@
           </button>
           <button v-if="menu.row.filePath && !multiMenu" type="button" role="menuitem"
             @pointerenter="closeCreateMenu()" @click="selectMenuAction('rename')">
-            <SharedIcon name="file-code" />重命名
+            <SharedIcon name="coo-rename" />重命名
           </button>
           <button v-if="menu.row.filePath" type="button" role="menuitem" :disabled="busy || nestedEditor || compositionDraftPending"
             @pointerenter="closeCreateMenu()" @click="selectMenuAction('move')">
@@ -123,7 +123,7 @@
           </button>
           <button v-if="!multiMenu && !menu.row.newPackageTarget" type="button" role="menuitem" :disabled="!clipboard"
             @pointerenter="closeCreateMenu()" @click="selectMenuAction('paste')">
-            <SharedIcon name="upload" />粘贴
+            <SharedIcon name="coo-paste" />粘贴
           </button>
         </div>
         <div v-if="menu.creating" ref="createMenu" class="particle-workspace-menu" role="menu" aria-label="新建"
@@ -133,7 +133,7 @@
           </button>
           <div v-if="!menu.row.newPackageTarget" class="menu-divider" role="separator"></div>
           <button v-for="type in menu.row.newPackageTarget ? [] : projectTypes" :key="type" type="button" role="menuitem" @click="showCreateForm(type)">
-            <SharedIcon name="file-code" />{{ projectLabel(type) }}
+            <SharedIcon class="project-icon" :name="getProjectFormat(type).icon" />{{ projectLabel(type) }}
             <small>{{ PARTICLE_PROJECT_EXTENSIONS[type] }}</small>
           </button>
         </div>
@@ -175,7 +175,7 @@
         <label v-else>
           <span>{{ form.source?.snapshot ? '包名' : form.type === 'package' ? '子包名' : form.type || form.action ? '项目名称' : '根包名' }}</span>
           <input ref="valueInput" v-model.trim="form.value" type="text" required
-            :placeholder="form.action ? undefined : form.type === 'package' ? 'effects.fire' : form.type ? getProjectDefinition(form.type).defaultName : 'cn.coostack.effects'" />
+            :placeholder="form.action ? undefined : form.type === 'package' ? 'effects.fire' : form.type ? getProjectFormat(form.type).defaultName : 'cn.coostack.effects'" />
         </label>
         <fieldset v-if="form.type && !['pointsbuilder', 'package'].includes(form.type)" class="mapping-options">
           <legend>映射</legend>
@@ -200,11 +200,12 @@ import { useRoute, useRouter } from 'vue-router';
 import ParticleProjectTree from './ParticleProjectTree.vue';
 import SharedIcon from './SharedIcon.vue';
 import WorkspaceMinecraftSettings from './WorkspaceMinecraftSettings.vue';
-import { createProjectPayload, getProjectDefinition, PARTICLE_PROJECT_EXTENSIONS } from '../modules/projects/project-types.js';
-import { buildParticleProjectTree, particleProjectPathKey } from '../modules/projects/particle-project-tree.js';
+import { getProjectFormat, PARTICLE_PROJECT_EXTENSIONS } from '../modules/projects/project-format.ts';
+import { buildParticleProjectTree } from '../modules/projects/particle-project-tree.js';
+import { particleProjectPathKey, workspaceProjectFiles } from '../modules/projects/workspace-files.ts';
 import { useExplorerSplit } from '../modules/projects/use-explorer-split.js';
 import { dispatchProjectCloseRequest, getElectronShell, openProjectResult, workspaceProjectFromRoute } from '../services/shell/electron-shell.js';
-import { exportWorkspaceBatch, workspaceProjectFiles } from '../services/shell/workspace-batch.js';
+import { exportWorkspaceBatch } from '../services/shell/workspace-batch.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -265,7 +266,7 @@ const moveTargets = computed(() => {
   buildParticleProjectTree(workspace.value.modules).forEach(visit);
   return packages;
 });
-const projectLabel = (type) => type === 'generator' ? 'Emitter' : getProjectDefinition(type).shortLabel;
+const projectLabel = (type) => getProjectFormat(type).workspaceLabel;
 const formTitle = computed(() => {
   const { action, type, mainModule, row, source } = form.value;
   if (action === 'delete') return row.createTarget ? '删除包' : '删除项目';
@@ -443,7 +444,7 @@ function showCreateForm(type) {
     error.value = compositionReturnMessage;
     return;
   }
-  const definition = getProjectDefinition(type);
+  const definition = getProjectFormat(type);
   void showForm({ type, ...(newPackageTarget || createTarget || packageTarget), value: definition?.defaultName || '', mapping: type === 'display' ? 'mojmap' : 'yarn' });
 }
 
@@ -550,6 +551,7 @@ function submitForm() {
       closeForm();
       return;
     }
+    const { createProjectPayload } = await import('../modules/projects/project-types.js');
     const payload = createProjectPayload(type, value, { packageName, mapping });
     const result = unwrap(await shell.createParticleWorkspaceProject({
       type, root, modulePath, packageName, name: value, text: JSON.stringify(payload, null, 2)
@@ -755,6 +757,7 @@ button.explorer-handle:hover { color: var(--text); background: var(--panel); }
 .resizing .particle-editor { pointer-events: none; }
 .particle-editor { min-width: 0; min-height: 0; height: 100%; overflow: hidden; background: var(--bg); }
 .workspace-empty { display: grid; align-content: center; justify-items: center; gap: 12px; height: 100%; padding: 16px; text-align: center; }
+.workspace-empty > .shared-icon { width: 36px; height: 36px; color: var(--muted); }
 .workspace-empty h1 { margin: 0 0 4px; font-size: 22px; overflow-wrap: anywhere; }
 .workspace-empty p { margin: 0; color: var(--danger-text, var(--danger)); }
 .workspace-empty button, .dialog-actions button { border: 1px solid var(--line2); padding: 7px 12px; }

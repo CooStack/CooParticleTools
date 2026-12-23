@@ -64,10 +64,12 @@ const workspace = {
         const start = width();
         const widths = [];
         button.click();
-        for (let i = 0; i < 45; i++) {
+        // Respect the monitor refresh rate. A fixed frame count cuts the slide short on 240 Hz displays.
+        const deadline = performance.now() + 2000;
+        while (performance.now() < deadline) {
           await new Promise(requestAnimationFrame);
           widths.push(width());
-          if (i > 0 && (expanding ? width() >= 288 : width() === 0)) break;
+          if (expanding ? width() >= 288 : width() === 0) break;
         }
         return { start, end: width(), widths };
       }, expanding);

@@ -1,4 +1,15 @@
 /* Shared by the shell, standalone editor documents and dock pop-outs. */
+.coo-action-icon {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    flex: none;
+    vertical-align: middle;
+    pointer-events: none;
+    background: currentColor;
+    mask: no-repeat center / contain;
+}
+
 @property --cp-glass-blur {
     syntax: "<length>";
     inherits: true;
@@ -97,8 +108,8 @@
     --code-type: #b8d3ec;
 }
 
-:root:has(> body:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"])),
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) {
+:root:has(> body:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"])),
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) {
     /* Foreground on a tinted surface is not the ink used on a solid danger fill. */
     --danger-text: var(--danger);
     --danger-wash: color-mix(in srgb, var(--danger) 8%, var(--solid));
@@ -203,14 +214,14 @@
     }
 }
 
-body:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) {
+body:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) {
     background: var(--bg);
     color: var(--text);
     font: 400 14px/1.55 var(--font-sans);
 }
 
 /* Material belongs to independently framed surfaces, not every row within them. */
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.topbar, .generator-topbar, .surface, .workspace-nav,
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) :is(.topbar, .generator-topbar, .surface, .workspace-nav,
     .layout > .panel, .plugins-header, .workbench-header, .animation-header,
     .preview-editor-column, .viewer-hud > .surface, .viewer-wrap > .preview-title-row,
     .points-tools-group, .coo-dock-theme .dv-groupview > .dv-tabs-and-actions-container) {
@@ -220,7 +231,7 @@ body:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-
     backdrop-filter: var(--glass-blur);
 }
 
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.project-row, .recent-row, .plugin-row, .project-type-option) {
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) :is(.project-row, .recent-row, .plugin-row, .project-type-option) {
     border-radius: var(--radius);
     background: var(--panel);
     border: 1px solid var(--glass-border);
@@ -230,20 +241,20 @@ body:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-
         border-color var(--liquid-duration) ease-out, box-shadow var(--liquid-duration) ease-out;
 }
 
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.project-row, .recent-row, .plugin-row, .project-type-option):hover {
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) :is(.project-row, .recent-row, .plugin-row, .project-type-option):hover {
     background: var(--glass-fill-3);
     border-color: var(--glass-flyout-border);
     box-shadow: var(--glass-shadow-hover);
 }
 
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.project-type-option.active, .project-type-option.selected,
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) :is(.project-type-option.active, .project-type-option.selected,
     .project-type-option[aria-checked="true"], .card.selected, .node-item.selected,
     .queue-card.selected) {
     background: var(--selection-fill);
     border-color: var(--focus-color);
 }
 
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.modal, .app-preferences-modal, .create-dialog, .generator-settings-modal,
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) :is(.modal, .app-preferences-modal, .create-dialog, .generator-settings-modal,
     .binding-dialog, .tick-dialog, .particle-gallery-dialog, .delete-dialog, dialog) {
     background: var(--solid);
     color: var(--text);
@@ -253,13 +264,13 @@ body:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-
     box-shadow: var(--glass-shadow-modal);
 }
 
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.modal-mask, .dialog-backdrop, .generator-settings-mask, .tick-dialog-backdrop),
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) dialog::backdrop {
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) :is(.modal-mask, .dialog-backdrop, .generator-settings-mask, .tick-dialog-backdrop),
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) dialog::backdrop {
     background: var(--scrim);
     backdrop-filter: none;
 }
 
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.app-titlebar-dropdown, .topbar-submenu, .snap-render-popover,
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) :is(.app-titlebar-dropdown, .topbar-submenu, .snap-render-popover,
     .dv-tabs-overflow-container, .tick-completions, .tick-menu-panel, .particle-workspace-menu,
     .animation-timeline-menu, .generator-autocomplete-listbox) {
     background: var(--glass-flyout);
@@ -270,7 +281,7 @@ body:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-
     box-shadow: var(--glass-shadow-modal);
 }
 
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.btn, button.btn, .tab, .config-tab, .right-tab, .iconbtn,
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) :is(.btn, button.btn, .tab, .config-tab, .right-tab, .iconbtn,
     .icon-btn, .topbar-menu-trigger, .primary-action, .app-window-button,
     .coo-dock-theme .dv-tabs-container > .dv-tab, nav a) {
     border-radius: var(--radius3);
@@ -279,17 +290,17 @@ body:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-
         transform var(--speed) ease-out;
 }
 
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.btn, button.btn):not(.primary, .danger, .active) {
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) :is(.btn, button.btn):not(.primary, .danger, .active) {
     background: var(--btn-bg);
     border-color: var(--line2);
     color: var(--text);
 }
 
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.btn, button.btn):not(.primary, .danger, .active, :disabled):hover {
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) :is(.btn, button.btn):not(.primary, .danger, .active, :disabled):hover {
     background: var(--btn-bg-hover);
 }
 
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(button.btn.primary, .btn.primary, button.primary-action) {
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) :is(button.btn.primary, .btn.primary, button.primary-action) {
     background: var(--accent);
     color: var(--accent-ink);
     border-color: var(--accent);
@@ -297,19 +308,19 @@ body:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-
     font-weight: 600;
 }
 
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(button.btn.primary, .btn.primary, button.primary-action):not(:disabled):hover {
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) :is(button.btn.primary, .btn.primary, button.primary-action):not(:disabled):hover {
     background: var(--accent-hover);
     border-color: var(--accent-hover);
     box-shadow: var(--glass-bold-hover);
     transform: translateY(-2px);
 }
 
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(button.btn.primary, .btn.primary, button.primary-action):not(:disabled):active {
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) :is(button.btn.primary, .btn.primary, button.primary-action):not(:disabled):active {
     box-shadow: none;
     transform: scale(.97);
 }
 
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.tab.active, .config-tab.active, .right-tab.active,
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) :is(.tab.active, .config-tab.active, .right-tab.active,
     .coo-dock-theme .dv-groupview .dv-tabs-container > .dv-tab.dv-active-tab) {
     color: var(--accent-text);
     background: var(--selection-fill);
@@ -317,13 +328,13 @@ body:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-
     box-shadow: inset 0 -2px var(--accent);
 }
 
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.btn.danger, button.btn.danger) {
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) :is(.btn.danger, button.btn.danger) {
     color: var(--danger-ink);
     background: var(--danger);
     border-color: var(--danger);
 }
 
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(input:not([type="range"], [type="checkbox"], [type="radio"], [type="color"], [type="file"], [type="hidden"]),
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) :is(input:not([type="range"], [type="checkbox"], [type="radio"], [type="color"], [type="file"], [type="hidden"]),
     textarea, .cp-select-trigger) {
     color: var(--text);
     background: var(--input-bg);
@@ -333,15 +344,15 @@ body:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-
     transition: border-color var(--speed) ease-out, box-shadow var(--speed) ease-out;
 }
 
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(input:not([type="range"], [type="checkbox"], [type="radio"], [type="color"], [type="file"], [type="hidden"]),
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) :is(input:not([type="range"], [type="checkbox"], [type="radio"], [type="color"], [type="file"], [type="hidden"]),
     textarea, .cp-select-trigger):focus {
     border-color: var(--focus-color);
     box-shadow: inset 0 -2px var(--focus-color);
 }
 
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(input, textarea)::placeholder { color: var(--muted2); opacity: 1; }
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) :is(input, textarea)::placeholder { color: var(--muted2); opacity: 1; }
 
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(button.btn, button.primary-action):disabled {
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) :is(button.btn, button.primary-action):disabled {
     opacity: 1;
     color: var(--muted2);
     background: var(--card2);
@@ -349,22 +360,22 @@ body:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-
     box-shadow: none;
     cursor: default;
 }
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) input:is([type="range"], [type="checkbox"], [type="radio"]) { accent-color: var(--accent); }
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) select option { color: var(--text); background: var(--solid); }
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) input:is([type="range"], [type="checkbox"], [type="radio"]) { accent-color: var(--accent); }
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) select option { color: var(--text); background: var(--solid); }
 
 /* Keep custom focus rings visible even when scoped component styles reset outline. */
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(button, a[href], input, select, textarea, summary, [tabindex], [role="tab"]):focus-visible {
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) :is(button, a[href], input, select, textarea, summary, [tabindex], [role="tab"]):focus-visible {
     outline: 2px solid var(--focus-color) !important;
     outline-offset: 2px !important;
 }
 
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(.tok-kw, .tok-str, .tok-com, .tok-num, .tok-fn, .tok-type) { font-weight: 400; }
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) .tok-kw { color: var(--code-kw); }
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) .tok-str { color: var(--code-str); }
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) .tok-com { color: var(--code-com); }
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) .tok-num { color: var(--code-num); }
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) .tok-fn { color: var(--code-fn); }
-:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) .tok-type { color: var(--code-type); }
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) :is(.tok-kw, .tok-str, .tok-com, .tok-num, .tok-fn, .tok-type) { font-weight: 400; }
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) .tok-kw { color: var(--code-kw); }
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) .tok-str { color: var(--code-str); }
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) .tok-com { color: var(--code-com); }
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) .tok-num { color: var(--code-num); }
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) .tok-fn { color: var(--code-fn); }
+:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) .tok-type { color: var(--code-type); }
 
 .glass-pref-field { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .glass-pref-field input[type="range"] { flex: 1; width: 100%; min-width: 0; }
@@ -372,8 +383,8 @@ body:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-
 [data-theme]:not([data-theme^="glass-"]) .glass-pref-row { display: none !important; }
 
 @media (prefers-reduced-motion: reduce) {
-    :is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) { --liquid-duration: 0ms; --speed: 0ms; }
-    :is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) :is(button, a, input, textarea, .cp-select-panel, .dv-tab, .project-row, .plugin-row) {
+    :is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) { --liquid-duration: 0ms; --speed: 0ms; }
+    :is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) :is(button, a, input, textarea, .cp-select-panel, .dv-tab, .project-row, .plugin-row) {
         transition: none !important;
         animation: none !important;
         transform: none !important;
@@ -381,8 +392,8 @@ body:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-
 }
 
 @media (forced-colors: active) {
-    :root:has(> body:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"])),
-    :is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"]) {
+    :root:has(> body:is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"])),
+    :is([data-theme^="glass-"], [data-theme^="corporate-"], [data-theme^="macos-vibrancy-"], [data-theme^="japanese-fresh-"], [data-theme^="claude-"]) {
         --glass-fill-2: Canvas;
         --glass-flyout: Canvas;
         --control-border: CanvasText;

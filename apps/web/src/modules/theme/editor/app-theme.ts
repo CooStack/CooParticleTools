@@ -2,8 +2,8 @@
  * The one theme store for the whole product.
  *
  * Every builder used to keep its own localStorage key (pb_theme_v2 /
- * pe_theme_v2 / a shader key / CPB_...), which is why the emitter, points,
- * composition and shader tools each remembered a different theme. They all read
+ * pe_theme_v2 / CPB_...), which is why the emitter, points and composition
+ * tools each remembered a different theme. They all read
  * and write this module instead, so picking a theme anywhere applies everywhere.
  *
  * The shell and the builder iframes are same-origin, so a write here raises a
