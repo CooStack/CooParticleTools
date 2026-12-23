@@ -1,10 +1,11 @@
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Vector3, type Scene } from 'three';
 import { createMinecraftObject, type GridBlend } from '../minecraft/renderer';
-import type { EvaluatedNode, Vec3 } from './scene';
+import type { EvaluatedNode } from './scene';
 
-type Visual = EvaluatedNode & { clipId?: string; motionOrigin?: Vec3 };
+type Visual = EvaluatedNode & { clipId?: string };
+type DrawPose = (clipId: string, node: EvaluatedNode) => void;
 type Model = Awaited<ReturnType<typeof createMinecraftObject>>;
-type Slot = { pivot: Group; signature: string; node: Visual; offset: Vector3 };
+type Slot = { pivot: Group; signature: string; node: Visual; previous?: Visual };
 type Resource = { users: Set<Group>; model?: Model; error?: string };
 
 /** One matrix per draw. Resource loads may complete after a seek or document switch. */
@@ -55,11 +56,26 @@ export function createDisplayLayer(root: string, scene: Scene, onError: (message
     });
     return resource;
   }
-  function interpolate(alpha: number) {
-    for (const { pivot, node, offset } of moving) {
-      pivot.matrix.setPosition(position.copy(node.worldPosition).addScaledVector(offset, 1 - alpha));
+  function drawPose(clipId: string, node: EvaluatedNode) {
+    const slot = slots.get(JSON.stringify([clipId, node.id]));
+    if (!slot?.previous) return;
+    slot.pivot.matrix.fromArray(node.modelMatrix);
+    slot.pivot.matrixWorldNeedsUpdate = true;
+  }
+  function interpolate(alpha: number, sample?: (alpha: number, draw: DrawPose) => void) {
+    if (!moving.length) return;
+    for (const slot of moving) {
+      const { pivot, previous, node } = slot;
+      if (!previous) continue;
+      // 从已提交的两帧采样，绝不以上次渲染结果为起点。暂停时还原整个模型矩阵。
+      if (alpha === 0) pivot.matrix.fromArray(previous.modelMatrix);
+      else if (alpha === 1) {
+        pivot.matrix.fromArray(node.modelMatrix);
+        slot.previous = undefined;
+      } else pivot.matrix.setPosition(position.lerpVectors(previous.worldPosition, node.worldPosition, alpha));
       pivot.matrixWorldNeedsUpdate = true;
     }
+    if (alpha > 0 && alpha < 1) sample?.(alpha, drawPose);
     if (alpha === 1) moving.length = 0;
   }
   function sync(nodes: Visual[], tick = 0, smooth = false) {
@@ -84,18 +100,14 @@ export function createDisplayLayer(root: string, scene: Scene, onError: (message
         pivot.userData = { displayId: node.id, clipId: node.clipId };
         pivot.matrixAutoUpdate = false;
         group.add(pivot);
-        slot = { pivot, signature, node, offset: new Vector3() };
+        slot = { pivot, signature, node };
         slots.set(key, slot);
         const resource = resources.get(signature) ?? load(signature, { ...request, externalItem: item });
         resource.users.add(pivot);
         attach(resource, pivot);
-      } else if (smooth) {
-        // Interpolate committed origins, not the last drawn subframe or local action keys.
-        // A detached member no longer shares the clip's motion, even on its switch tick.
-        const last = slot.node;
-        if (last.motionOrigin && node.motionOrigin) slot.offset.subVectors(last.motionOrigin, node.motionOrigin);
-        else slot.offset.subVectors(last.worldPosition, node.worldPosition);
-        if (slot.offset.lengthSq()) moving.push(slot);
+      } else {
+        slot.previous = smooth ? slot.node : undefined;
+        if (smooth) moving.push(slot);
       }
       slot.node = node;
       const { pivot } = slot;

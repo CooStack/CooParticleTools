@@ -9,7 +9,8 @@ import { actionDuration, arrayPoints, createAction, createArray, createNode, det
 import { buildDisplayTree, canEditDisplayMember, displayAffectedCount, displayKinds as kinds, displaySourceId,
   duplicateDisplayNodes, enterDisplayFormation, groupDisplayNodes, isDisplayMember, memberNumber, moveDisplayNodes, removeDisplayNodes,
   selectedDisplayRoots, type DisplayPlacement } from '../../modules/display/tree';
-import { mountViewport, type TransformMode } from '../../modules/display/viewport';
+import { mountViewport } from '../../modules/display/viewport';
+import { snapHint, type TransformMode } from '../../modules/display/transform-snap';
 import MinecraftResourceBrowser from '../../modules/minecraft/MinecraftResourceBrowser.vue';
 import { getMinecraftSource, minecraftResourceDragType, minecraftSourceChanged, resourceLocation,
   type MinecraftSelection, type MinecraftResource } from '../../modules/minecraft/resources';
@@ -143,6 +144,7 @@ void readResources();
 window.addEventListener(minecraftSourceChanged, readResources);
 onBeforeUnmount(() => window.removeEventListener(minecraftSourceChanged, readResources));
 const selectedItems = computed(() => selection.value.flatMap(id => {
+  if (id === activeId.value && shown.value) return [shown.value];
   const current = frame.value.nodes.find(n => n.id === id);
   if (current) return [withoutPoint(current)];
   const base = project.value.nodes.find(n => n.id === id);
@@ -566,24 +568,35 @@ watch(canvas, el => {
   panelResize.observe(host.value!);
   if (project.value.nodes.length) pick(project.value.nodes[0].id);
   guard(() => {
-    view = mountViewport(el, root, { select: pick, camera: value => camera.value = value, drag: flag => dragging.value = flag,
-      error: message => renderError.value = message, edit(property, value) {
-        if (property === 'position' && member.value !== null) {
-          const point = arrayPoints(node.value!.array!)[member.value];
-          for (const axis of axes) value[axis] -= point[axis];
+    let starts: { id: string; value: Vec3 }[] = [];
+    view = mountViewport(el, root, { select: pick, camera: value => camera.value = value,
+      error: message => renderError.value = message,
+      drag(flag) {
+        dragging.value = flag;
+        starts = flag ? selectedItems.value.map(n => ({ id: n.id, value: { ...n[mode.value] } })) : [];
+      },
+      cancel() { starts = []; cancel(); },
+      transform(property, delta) {
+        for (const { id, value } of starts) {
+          const next = { ...value };
+          for (const axis of axes) next[axis] = property === 'scale' ? value[axis] * delta[axis] : value[axis] + delta[axis];
+          edit(property, next, false, [id]);
         }
-        edit(property, value);
       } });
     view.focus(frame.value.nodes);
   });
 }, { flush: 'post' });
 watchEffect(() => {
-  if (canvas.value && view) view.sync(frame.value.nodes, tick.value, current.value.instance, mode.value, local.value, !playing.value);
+  if (canvas.value && view) view.sync(frame.value.nodes, tick.value, current.value.instance, mode.value, local.value,
+    !playing.value && !dragging.value && !readOnlyMember.value);
 }, { flush: 'post' });
 function shortcut(e: KeyboardEvent) {
   if (pointsTarget.value || confirmation.value || e.isComposing || e.defaultPrevented || (e.target as HTMLElement).closest('input, textarea, select, [contenteditable], [role=dialog], [role=menu], .cp-select, .timeline-toggle')) return;
   const key = e.key.toLowerCase();
-  if (e.ctrlKey || e.metaKey) {
+  if (dragging.value && e.target === canvas.value) {
+    if (key !== 'escape') return;
+    view?.cancel();
+  } else if (e.ctrlKey || e.metaKey) {
     if (key === 'z' || key === 'y') step(e.shiftKey || key === 'y' ? 1 : -1);
     else if (key === 'd' && !(e.target as Element).closest('[data-display-panel="timeline"]')) applyTree('duplicate', selection.value);
     else if (key === 's') void command('save-project');
@@ -647,13 +660,13 @@ onBeforeUnmount(() => { cancelAnimationFrame(clock); panelResize.disconnect(); l
       <section data-display-panel="preview" @dragover.prevent @drop.prevent="drop">
         <canvas ref="canvas" aria-label="展示实体视口" tabindex="0" />
         <div class="row display-tools">
-          <button v-for="tool in modes" :key="tool" :aria-pressed="mode === tool" :aria-label="labels[tool]" :title="labels[tool] + modeShortcuts[tool]" @click="mode = tool">
+          <button v-for="tool in modes" :key="tool" :aria-pressed="mode === tool" :aria-label="labels[tool]" :title="`${labels[tool]}${modeShortcuts[tool]} · ${snapHint(tool)}`" @click="mode = tool">
             <SharedIcon :name="modeIcons[tool]" /><span class="tool-label">{{ labels[tool] }}</span>
           </button>
           <button @click="local = !local">{{ local ? '局部轴' : '世界轴' }}</button>
           <button title="全景" aria-label="全景" @click="view?.focus(frame.nodes)"><SharedIcon name="coo-focus" /><span class="tool-label">全景</span></button>
         </div>
-        <small class="display-foot">{{ node?.name || '未选中' }}{{ isMember ? ` · 第 ${memberNumber(activeId)} 个` : '' }} · {{ action?.name || '初始布局' }} · {{ visibleObjects }} 个可见展示物</small>
+        <small class="display-foot">{{ node?.name || '未选中' }}{{ isMember ? ` · 第 ${memberNumber(activeId)} 个` : '' }} · {{ action?.name || '初始布局' }} · {{ visibleObjects }} 个可见展示物<template v-if="node && !playing && !readOnlyMember"> · {{ snapHint(mode) }}</template></small>
       </section>
       <aside data-display-panel="inspector" @pointerdown.capture="dragging = !!($event.target as Element).closest('.numeric-input__stepper')" @pointerup.capture="dragging = false" @pointercancel.capture="cancel">
         <CollapsibleCard v-if="!node" title="工程">

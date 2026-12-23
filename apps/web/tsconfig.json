@@ -17,6 +17,7 @@
     "src/pages/DisplayPage.vue",
     "src/modules/display/**/*.ts",
     "src/modules/animation/space.ts",
+    "src/modules/animation/display-motion.ts",
     "src/modules/animation/kotlin-motion.ts",
     "src/components/animation/AnimationSpace.vue",
     "src/modules/minecraft/**/*.ts",

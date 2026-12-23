@@ -4,6 +4,7 @@ import { createDisplayProject, createAction, createNode } from '../src/modules/d
 import { newClip, compileScore, vector } from '../src/modules/animation/score.js';
 import { sampleSpaces } from '../src/modules/animation/space.ts';
 import { createPlayback } from '../src/modules/animation/playback.js';
+import { displayMotion } from '../src/modules/animation/display-motion.ts';
 import { assetCatalog } from '../src/modules/animation/assets.js';
 import { createProjectPayload } from '../src/modules/projects/project-types.js';
 
@@ -49,6 +50,42 @@ test('action clock, per-instance edits and override ranges survive save/reopen w
   assert.equal(items(13)[1].resource, 'minecraft:apple');
   assert.equal(items(14)[1].resource, 'minecraft:diamond_sword');
   assert.equal(source.nodes[1].resource, 'minecraft:diamond_sword');
+});
+
+test('cached subframes keep their action clock, follow animated anchors and do not bridge cuts', () => {
+  const { a, b, item, tip, source, project, compile } = scene();
+  source.actions[0].loop = true;
+  a.actions = [{ tick: 12, actionId: a.actionId }, { tick: 15, actionId: '' }];
+  a.members = { [item.id]: { overrides: [{ tick: 12, until: 12, values: { position: vector(7) } }] } };
+  b.bindings = [{ tick: 0, target: a.id, nodeId: tip.id }];
+  const player = createPlayback(project, compile());
+  const subframe = tick => {
+    const { motionEntries } = player.seek(tick);
+    const poses = {};
+    displayMotion(motionEntries, [], vector())(.5, (clip, node) => {
+      if (node.id === item.id) poses[clip] = node.modelMatrix.slice(12, 15);
+    });
+    return poses;
+  };
+  assert.deepEqual(subframe(10), { a: [2, 9.5, 0], b: [4, 10.5, 0] });
+  assert.deepEqual(subframe(12).a, [2, 1.5, 0]);
+  assert.deepEqual(subframe(13).a, [7, .5, 0]);
+  assert.deepEqual(subframe(15).a, [2, 2.5, 0]);
+  assert.deepEqual(player.seek(15).displays.find(n => n.clipId === a.id && n.id === item.id).worldPosition, vector(2));
+  assert.deepEqual(subframe(10).b, [4, 10.5, 0]);
+});
+
+test('emitted displays use their own action age and both committed birth coordinates', () => {
+  const { source, item } = scene();
+  const birth = { clipId: 'emitter', displayKey: 'first', displayTick: 4, ...vector(10), prevX: 2, prevY: 0, prevZ: 0,
+    displayEmission: { action: source.actions[0].id, asset: { project: source }, rotation: vector(), scale: vector(1, 1, 1) } };
+  const sample = displayMotion(undefined, [birth, { ...birth, displayKey: 'second', displayTick: 2 }], vector());
+  const poses = {};
+  sample(.25, (clip, node) => {
+    if (node.id.endsWith(`:${item.id}`)) poses[`${clip}:${node.id.split(':')[0]}`] = node.modelMatrix.slice(12, 15);
+  });
+  assert.deepEqual(poses, { 'emitter:first': [6, 3.25, 0], 'emitter:second': [6, 1.25, 0] });
+  assert.equal(birth.displayTick, 4);
 });
 
 test('follower before target in score samples animated anchor and respects target lifetime', () => {

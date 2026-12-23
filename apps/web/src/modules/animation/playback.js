@@ -3,6 +3,7 @@ import { normalizeGeneratorProject } from '../generator/defaults.js';
 import { withPreviewRandom } from '../preview/random-context.js';
 import { writesAt,driverAt, vector } from './score.js';
 import { emitterSpace, sampleSpaces } from './space.ts';
+import { displayMotionInputs } from './display-motion.ts';
 import { Matrix4, Vector3 } from 'three';
 
 // 可见点可能增减，不能按合并后的数组下标匹配上一帧。
@@ -97,9 +98,8 @@ export function createPlayback(project, score, createComposition) {
       if (cursor < tick && yieldNow?.()) return null;
     }
     const frame = { points: [...players.values()].flatMap(p => p.points),
-      displays: [...players].flatMap(([clipId,p]) => (p.nodes ?? []).map(node => ({
-        ...node, clipId, motionOrigin: node.independentMotion ? undefined : p.position
-      }))),
+      motionEntries: displayMotionInputs(score.entries, tick, enabled),
+      displays: [...players].flatMap(([clipId,p]) => (p.nodes ?? []).map(node => ({ ...node, clipId }))),
       instances: [...players].filter(([,p]) => p.position).map(([id,p]) => ({
       id, active: p.active, position: p.position, variables: p.variables, count: p.nodes?.length ?? p.points.length,
       ...(p.nodes && { nodes: p.nodes })

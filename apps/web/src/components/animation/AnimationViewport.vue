@@ -2,6 +2,7 @@
 import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import { Raycaster, Vector2 } from 'three';
 import { createDisplayLayer } from '../../modules/display/layer';
+import { displayMotion } from '../../modules/animation/display-motion';
 import { evaluateEmittedDisplay } from '../../modules/generator/display-preview';
 import PreviewCanvas from '../PreviewCanvas.vue';
 import SharedIcon from '../SharedIcon.vue';
@@ -11,21 +12,32 @@ import { createTransformGizmo } from '../../modules/pointsbuilder/editor/transfo
 import { Box3,Vector3,BufferGeometry,Float32BufferAttribute,Group,LineSegments,LineBasicMaterial,Points,PointsMaterial } from 'three';
 import { variableAt,vectorTrace } from '../../modules/animation/keyframes.js';
 import { parseGeneratorVectorLiteral } from '../../modules/generator/bindings.js';
-const props = defineProps({ displays:Array, root:String, points:Array, interpolationMs:Number, path:Object, origin:Object, selection:Object, cameraState:Object, vectorTrack:Object, pointTarget:Object, spatialGuide:Array, tick:Number });
+const props = defineProps({ displays:Array, motionEntries:Object, root:String, points:Array, interpolationMs:Number, path:Object, origin:Object, selection:Object, cameraState:Object, vectorTrack:Object, pointTarget:Object, spatialGuide:Array, tick:Number });
 const emit = defineEmits(['pick-display','move-member','selection','anchors','camera','move-point','select-control','select-keyframe']);
 const displayError=ref('');
+const motionError = ref('');
 const particles=computed(()=>props.points.filter(p=>!p.displayEmission));
-let layer, press;
+let layer, press, motion;
 function syncDisplays(){
   if(!layer)return;
   const nodes=[...(props.displays||[])];
+  const births = [];
   for(const point of props.points)if(point.displayEmission){
-    for(const node of evaluateEmittedDisplay(point,ctx.camera.position))nodes.push({...node,clipId:point.clipId,motionOrigin:point});
+    births.push(point);
+    for(const node of evaluateEmittedDisplay(point,ctx.camera.position))nodes.push({...node,clipId:point.clipId});
   }
+  motion = props.interpolationMs > 0 ? displayMotion(props.motionEntries, births, ctx.camera.position) : undefined;
+  motionError.value = '';
   layer.sync(nodes,props.tick,props.interpolationMs>0);
 }
 function interpolateDisplays(alpha){
-  layer?.interpolate(alpha);
+  try {
+    layer?.interpolate(alpha, motion);
+  } catch (error) {
+    motion = undefined;
+    layer.interpolate(1);
+    motionError.value = `动作插值失败：${error.message}`;
+  }
 }
 function pickDisplay(event){
   if(!layer.group.children.length||gizmo.blocks(event)||!press||Math.hypot(event.clientX-press.x,event.clientY-press.y)>4)return;
@@ -211,7 +223,7 @@ onBeforeUnmount(()=>{ctx?.controls.removeEventListener('change',camera);overlay?
 </script>
 <template>
   <PreviewCanvas bare :points="particles" :interpolation-ms="interpolationMs" @ready="ready" @interpolate="interpolateDisplays" />
-  <output v-if="displayError" class="display-error" role="alert">{{ displayError }}</output>
+  <output v-if="motionError || displayError" class="display-error" role="alert">{{ motionError || displayError }}</output>
   <button v-if="vectorTrack" class="focus-trace" title="聚焦变量轨迹" aria-label="聚焦变量轨迹" @click="focusTrace"><SharedIcon name="coo-focus"/></button>
 </template>
 <style scoped>

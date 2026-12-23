@@ -1,7 +1,7 @@
 import { Euler, Matrix4, Vector3, MathUtils } from 'three';
 import { evaluateScene, type DisplayProject, type Vec3 } from '../display/scene.ts';
 
-interface EmittedPoint extends Vec3 {
+export interface EmittedPoint extends Vec3 {
   displayEmission: { asset: { project: DisplayProject }; rotation: Vec3; scale: Vec3; action: string };
   displayTick: number;
   displayKey: string;

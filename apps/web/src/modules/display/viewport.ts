@@ -2,14 +2,15 @@ import { Euler, Group, Matrix4, Object3D, Plane, Quaternion, Raycaster, Vector2,
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { createThreePointsPreview } from '../preview/three-points-preview.js';
 import { createDisplayLayer } from './layer';
+import { snapTranslation, transformSnap, type TransformMode } from './transform-snap';
 import type { EvaluatedNode, Vec3 } from './scene';
 
-export type TransformMode = 'position' | 'rotation' | 'scale' | 'pivot';
 interface Handlers {
   error(message: string): void;
   select(id: string, append: boolean): void;
-  edit(property: TransformMode, value: Vec3): void;
+  transform(property: TransformMode, delta: Vec3): void;
   drag(active: boolean): void;
+  cancel(): void;
   camera(position: Vec3): void;
 }
 const vector = (v: Vector3) => ({ x: v.x, y: v.y, z: v.z });
@@ -32,39 +33,83 @@ export function mountViewport(canvas: HTMLCanvasElement, root: string, handlers:
   let active: EvaluatedNode | undefined;
   let down: Vector2 | undefined;
   let dragging = false;
+  let changed = false;
+  let moved = false;
+  let snap: ReturnType<typeof transformSnap> = null;
   const initial = new Vector3();
   const axis = new Quaternion();
   const cameraChanged = () => handlers.camera(vector(camera.position));
   controls.addEventListener('change', cameraChanged);
   cameraChanged();
+  function modifiers(event: KeyboardEvent | PointerEvent) {
+    const next = transformSnap(event);
+    if (snap === next) return;
+    snap = next;
+    gizmo.setRotationSnap(snap && MathUtils.degToRad(snap.degrees));
+    gizmo.setScaleSnap(snap && snap.step);
+  }
+  function keyChange(event: KeyboardEvent) {
+    if (!dragging || event.repeat || (event.key !== 'Control' && event.key !== 'Shift')) return;
+    modifiers(event);
+    // 复用手柄的最后一条射线，从原始拖动量重算；松键不必再挪鼠标。
+    if (moved) gizmo.pointerMove(null);
+  }
+  function pointerMove(event: PointerEvent) {
+    if (dragging) modifiers(event);
+  }
   gizmo.addEventListener('mouseDown', () => {
     down = undefined;
     controls.enabled = false;
     initial.copy(target.position);
     axis.copy(target.quaternion);
     dragging = true;
+    moved = changed = false;
     handlers.drag(true);
   });
   gizmo.addEventListener('objectChange', () => {
     if (!active || !dragging) return;
-    const result = new Vector3().copy(active[mode]);
-    if (mode === 'scale') result.multiply(target.scale);
+    moved = true;
+    const delta = new Vector3();
+    if (mode === 'scale') delta.copy(target.scale);
     else if (mode === 'rotation') {
-      const start = new Euler(result.x * MathUtils.DEG2RAD, result.y * MathUtils.DEG2RAD, result.z * MathUtils.DEG2RAD);
+      const base = active.rotation;
+      const start = new Euler(base.x * MathUtils.DEG2RAD, base.y * MathUtils.DEG2RAD, base.z * MathUtils.DEG2RAD);
       const relative = axis.clone().invert().multiply(target.quaternion);
       const euler = new Euler().setFromQuaternion(new Quaternion().setFromEuler(start).multiply(relative));
       for (const key of ['x', 'y', 'z'] as const) {
-        const angle = MathUtils.radToDeg(euler[key]);
-        result[key] = angle + 360 * Math.round((result[key] - angle) / 360);
+        const angle = MathUtils.radToDeg(euler[key]) - base[key];
+        delta[key] = angle - 360 * Math.round(angle / 360);
       }
-    } else result.add(target.position.clone().sub(initial));
-    handlers.edit(mode, vector(result));
+    } else {
+      delta.subVectors(target.position, initial);
+      if (snap && gizmo.axis) {
+        const value = new Vector3().addVectors(active[mode], delta);
+        snapTranslation(value, gizmo.axis, snap.step, gizmo.space === 'local' ? axis : null, origin.matrix, mode === 'pivot');
+        delta.subVectors(value, active[mode]);
+        target.position.copy(initial).add(delta);
+      }
+    }
+    const neutral = mode === 'scale' ? 1 : 0;
+    for (const key of ['x', 'y', 'z'] as const) {
+      if (Math.abs(delta[key] - neutral) < 1e-12) delta[key] = neutral;
+    }
+    const wasChanged = changed;
+    changed = delta.x !== neutral || delta.y !== neutral || delta.z !== neutral;
+    if (wasChanged || changed) handlers.transform(mode, vector(delta));
   });
   gizmo.addEventListener('mouseUp', () => {
     controls.enabled = true;
     dragging = false;
-    handlers.drag(false);
+    if (changed) handlers.drag(false);
+    else handlers.cancel();
   });
+  function cancel() {
+    down = undefined;
+    if (!dragging) return;
+    dragging = changed = false;
+    gizmo.reset();
+    gizmo.pointerUp(null);
+  }
   function rayAt(event: MouseEvent) {
     const rect = canvas.getBoundingClientRect();
     const ray = new Raycaster();
@@ -90,6 +135,12 @@ export function mountViewport(canvas: HTMLCanvasElement, root: string, handlers:
     }
     if (!e.shiftKey) handlers.select('', false);
   }
+  canvas.addEventListener('pointerdown', modifiers, true);
+  canvas.addEventListener('pointermove', pointerMove, true);
+  canvas.addEventListener('pointercancel', cancel);
+  window.addEventListener('blur', cancel);
+  window.addEventListener('keydown', keyChange, true);
+  window.addEventListener('keyup', keyChange, true);
   canvas.addEventListener('pointerdown', pointerDown);
   canvas.addEventListener('pointerup', pointerUp);
   return {
@@ -131,14 +182,15 @@ export function mountViewport(canvas: HTMLCanvasElement, root: string, handlers:
       controls.target.copy(center);
       controls.update();
     },
-    cancel() {
-      if (!dragging) return;
-      dragging = false;
-      gizmo.reset();
-      gizmo.pointerUp(null);
-    },
+    cancel,
     dispose() {
       resize.disconnect();
+      canvas.removeEventListener('pointerdown', modifiers, true);
+      canvas.removeEventListener('pointermove', pointerMove, true);
+      canvas.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('blur', cancel);
+      window.removeEventListener('keydown', keyChange, true);
+      window.removeEventListener('keyup', keyChange, true);
       canvas.removeEventListener('pointerdown', pointerDown);
       canvas.removeEventListener('pointerup', pointerUp);
       controls.removeEventListener('change', cameraChanged);

@@ -47,8 +47,7 @@ export interface SpaceEntry {
   life: number;
   path?: Path;
 }
-type SpaceNode = EvaluatedNode & { independentMotion?: boolean };
-export interface SpacePose { position: Vec3; matrix: number[]; nodes?: SpaceNode[] }
+export interface SpacePose { position: Vec3; matrix: number[]; nodes?: EvaluatedNode[] }
 const vec = (p: Vec3) => new Vector3(p.x, p.y, p.z);
 const plain = ({x, y, z}: Vector3): Vec3 => ({ x, y, z });
 const position = (m: Matrix4) => new Vector3().setFromMatrixPosition(m);
@@ -173,7 +172,7 @@ function sceneAt(entry: SpaceEntry, age: number, root: Matrix4) {
   const { actionId, tick } = actionAt(clip, age);
   const overrides = { ...clip.overrides };
   for (const [id, member] of Object.entries(clip.members ?? {})) {
-    for (const row of member.overrides ?? []) if (row.tick <= age && age <= row.until) {
+    for (const row of member.overrides ?? []) if (row.tick <= age && age < row.until + 1) {
       overrides[id] = { ...overrides[id], ...row.values };
     }
   }
@@ -204,7 +203,8 @@ function moveMember(member: MemberMotion, age: number, start: number, world: Mat
 }
 
 // 切换时的姿态只依赖切换 tick，不依赖上次播放位置。
-export function sampleSpaces(entries: SpaceEntry[], tick: number, enabled: (entry: SpaceEntry) => boolean = () => true) {
+export function sampleSpaces(entries: SpaceEntry[], tick: number, enabled: (entry: SpaceEntry) => boolean = () => true,
+  targets = entries) {
   const byId = new Map(entries.map(e => [e.clip.id, e]));
   const cache = new Map<string, SpacePose | undefined>();
   const resolving = new Set<string>();
@@ -238,7 +238,7 @@ export function sampleSpaces(entries: SpaceEntry[], tick: number, enabled: (entr
     return parent.clone().multiply(start.invert()).multiply(previous).multiply(localMatrix(e, switched).invert()).multiply(local);
   }
   function membersAt(e: SpaceEntry, age: number, root: Matrix4) {
-    const nodes: SpaceNode[] = sceneAt(e, age, root);
+    const nodes = sceneAt(e, age, root);
     if (!e.clip.members) return nodes;
     const changes = new Map<string, Matrix4>();
     const hidden = new Set<string>();
@@ -255,7 +255,6 @@ export function sampleSpaces(entries: SpaceEntry[], tick: number, enabled: (entr
       if (hidden.has(node.id)) node.visible = false;
       if (change) {
         changes.set(node.id, change);
-        node.independentMotion = true;
         const moved = original.premultiply(change);
         node.worldMatrix = moved.toArray();
         node.worldPosition = plain(position(moved));
@@ -306,7 +305,7 @@ export function sampleSpaces(entries: SpaceEntry[], tick: number, enabled: (entr
     return pose;
   }
   const result = new Map<string, SpacePose>();
-  for (const entry of entries) {
+  for (const entry of targets) {
     if (tick < entry.start || tick >= entry.start + entry.life || !enabled(entry)) continue;
     const pose = resolve(entry, tick);
     if (pose) result.set(entry.clip.id, pose);

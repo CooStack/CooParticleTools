@@ -1,18 +1,29 @@
 <script setup lang="ts">
-import { computed, provide, ref } from 'vue';
+import { computed, provide, ref, useId } from 'vue';
 import NumericInput from '../NumericInput.vue';
 import CustomSelect from '../CustomSelect.vue';
+import SharedIcon from '../SharedIcon.vue';
+import DisplayKeyCurve from './DisplayKeyCurve.vue';
 import { defaultHandles } from '../../modules/bezier/keyframe.ts';
 import { beginNumericScrub } from '../../modules/controls/numeric-scrub';
 import type { DisplayKey, DisplayTrack } from '../../modules/display/project';
 
 const props = defineProps<{ track: DisplayTrack; frame: DisplayKey; label: string; duration: number }>();
 const emit = defineEmits<{ time: [value: number | string]; duplicate: []; remove: []; drag: [active: boolean] }>();
+const curveId = useId();
+const previousTick = computed(() => props.track.keys.reduce((latest, key) =>
+  key.tick < props.frame.tick ? Math.max(latest, key.tick) : latest, -1));
 const scrubbing = ref(false);
 provide(beginNumericScrub, () => {
+  const { frame } = props;
+  const implicit = !frame.handles;
   scrubbing.value = true;
   emit('drag', true);
-  return () => { scrubbing.value = false; emit('drag', false); };
+  return () => {
+    if (implicit && frame.handles?.every((value, i) => value === defaultHandles[i])) delete frame.handles;
+    scrubbing.value = false;
+    emit('drag', false);
+  };
 });
 const axes = ['x', 'y', 'z'] as const;
 const vector = computed(() => {
@@ -42,12 +53,15 @@ function setHandle(index: number, value: string | number) {
   <div class="frame-fields" role="group" :aria-label="`${label}关键帧属性`">
     <div class="row">
       <strong>{{ label }}帧</strong>
+      <button v-if="vector" class="curve-trigger" type="button" :popovertarget="curveId" title="编辑到达曲线">
+        <SharedIcon name="spline" />曲线
+      </button>
       <label class="frame-time">时间
         <NumericInput aria-label="关键帧时间" :model-value="frame.tick" :min="0" :max="duration" integer :step="1" @commit="emit('time', $event)" />
         tick
       </label>
-      <button type="button" @click="emit('duplicate')">复制帧</button>
-      <button type="button" @click="emit('remove')">删除帧</button>
+      <button type="button" aria-label="复制帧" title="复制帧" @click="emit('duplicate')"><SharedIcon name="coo-duplicate" /></button>
+      <button type="button" aria-label="删除帧" title="删除帧" @click="emit('remove')"><SharedIcon name="coo-keyframe-remove" /></button>
     </div>
     <template v-if="vector">
       <div class="coordinates">
@@ -65,20 +79,24 @@ function setHandle(index: number, value: string | number) {
         </CustomSelect>
         <label v-if="track.property === 'rotation'"><input type="checkbox" v-model="track.shortest" />最短转动（整轨）</label>
       </div>
-      <div v-if="frame.interpolation === 'bezier'" class="coordinates handles" aria-label="到达曲线控制点">
-        <label v-for="(part, i) in ['X1', 'Y1', 'X2', 'Y2']" :key="part">{{ part }}
-          <NumericInput :aria-label="part" :model-value="(frame.handles || defaultHandles)[i]"
-            :min="i % 2 ? undefined : 0" :max="i % 2 ? undefined : 1" @commit="setHandle(i, $event)" />
-        </label>
-      </div>
+      <DisplayKeyCurve v-slot="{ inPanel }" :panel-id="curveId" :label="label" :frame="frame" :previous-tick="previousTick" @drag="emit('drag', $event)">
+        <div v-if="inPanel || frame.interpolation === 'bezier'" class="coordinates handles" aria-label="到达曲线控制点">
+          <label v-for="(part, i) in ['X1', 'Y1', 'X2', 'Y2']" :key="part">{{ part }}
+            <NumericInput :aria-label="part" :disabled="frame.interpolation !== 'bezier'" :model-value="(frame.handles || defaultHandles)[i]"
+              :min="i % 2 ? undefined : 0" :max="i % 2 ? undefined : 1"
+              @update:model-value="scrubbing && setHandle(i, $event)" @commit="setHandle(i, $event)" />
+          </label>
+        </div>
+      </DisplayKeyCurve>
     </template>
     <small v-else>此属性在关键帧时切换。可在属性面板修改该时刻的值。</small>
   </div>
 </template>
 
 <style scoped>
-.frame-fields { display: grid; gap: 8px; min-width: 0; max-width: 420px; grid-template-columns: minmax(0,1fr); }
+.frame-fields { display: grid; gap: 8px; min-width: 0; max-width: 420px; grid-template-columns: minmax(0,1fr); anchor-scope: --frame-curve; }
 .frame-fields > .row:first-child strong { margin-inline-end: auto; }
+.curve-trigger { display: inline-flex; align-items: center; gap: 4px; anchor-name: --frame-curve; }
 .frame-time { display: inline-flex; align-items: center; gap: 4px; }
 .frame-time :deep(.numeric-input) { width: 78px; }
 .coordinates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
